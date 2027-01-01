@@ -2415,7 +2415,7 @@ describe('live Workspace Shell replies', () => {
         expect.anything()
       )
     );
-    expect(await screen.findByText('Fixed Review unavailable')).toBeVisible();
+    expect(await screen.findByText('Review not loaded')).toBeVisible();
     click('Back to Draft');
     expect(title()).toHaveTextContent('Draft');
     expect(get('Review')).toBeEnabled();

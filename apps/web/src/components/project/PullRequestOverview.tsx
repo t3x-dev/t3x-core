@@ -30,7 +30,7 @@ function checksStatus(checks: readonly PullRequestCheck[], outdated: boolean) {
 
 function checksValue(checks: readonly PullRequestCheck[], ran: boolean) {
   if (!ran) return 'Not run yet';
-  if (!checks.length) return 'None in this project';
+  if (!checks.length) return 'Schema not set';
   return passedCheckCount(checks);
 }
 
@@ -94,7 +94,7 @@ export function PullRequestOverview({
     : loading
       ? 'Loading changes…'
       : terminal
-        ? 'No comparison was recorded'
+        ? 'No comparison'
         : 'Not compared yet';
   const openChanges = () => onOpenTab('structured-diff');
   return (

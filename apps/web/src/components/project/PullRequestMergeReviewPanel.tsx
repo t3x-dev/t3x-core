@@ -5,6 +5,7 @@ import type { MergeSchemaResolution } from '@t3x-dev/api-client';
 import { ChevronLeft, ChevronRight, Copy, RotateCw } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChangeValue } from '@/components/changes/ChangeValue';
+import { RunStatus } from '@/components/checks/RunStatus';
 import { StatusLabel } from '@/components/page/PageLayout';
 import { displayName } from '@/domain/changes/changePresentation';
 import { formatChangeValue } from '@/domain/diff/structuredStateDiff';
@@ -202,7 +203,7 @@ export function PullRequestMergeReviewPanel({
       return;
     }
     if (version !== editVersion.current) return;
-    setSaveError(error instanceof Error ? error.message : 'Could not save the conflict decisions.');
+    setSaveError(error instanceof Error ? error.message : 'Decisions not saved');
     setSaveState('error');
   }, []);
   useEffect(() => {
@@ -248,9 +249,7 @@ export function PullRequestMergeReviewPanel({
           loaded.source_commit_id !== pullRequest.sourceCommitId ||
           loaded.target_commit_id !== pullRequest.targetBaseCommitId
         )
-          throw new Error(
-            'The comparison does not match the reviewed branch versions. Rerun readiness.'
-          );
+          throw new Error('Comparison version changed');
         const restored = savedChoices(loaded);
         revision.current = loaded.decision_revision;
         dirty.current = false;
@@ -274,7 +273,7 @@ export function PullRequestMergeReviewPanel({
               ? { kind: 'schema_migration', branch }
               : null
           );
-          setLoadError(error instanceof Error ? error.message : 'Could not load the merge review.');
+          setLoadError(error instanceof Error ? error.message : 'Comparison not loaded');
         }
       });
     return () => {
@@ -539,7 +538,7 @@ export function PullRequestMergeReviewPanel({
   if (!draftId) {
     return (
       <div className={styles.emptyState}>
-        <p>The merge has not been prepared for these commits yet.</p>
+        <p>Comparison not run</p>
         {!readOnly ? (
           <button
             className={styles.primaryButton}
@@ -572,7 +571,7 @@ export function PullRequestMergeReviewPanel({
   if (review.nodes.length === 0 && !review.schema_merge) {
     if (review.relations?.length)
       return <MergeRelations relations={review.relations} branches={pullRequest} />;
-    return <div className={styles.emptyState}>These commits merge without any field changes.</div>;
+    return <div className={styles.emptyState}>No field changes</div>;
   }
 
   const conflictNodes = review.nodes.filter(({ path }) => conflicts.some((c) => c.path === path));
@@ -633,10 +632,8 @@ export function PullRequestMergeReviewPanel({
               {saveState === 'error'
                 ? 'Local choices · not saved'
                 : open.length
-                  ? open.length === 1
-                    ? 'For the conflict that is left'
-                    : `For the ${open.length} conflicts that are left`
-                  : 'All conflicts decided'}
+                  ? `Open conflicts: ${open.length}`
+                  : 'Open conflicts: 0'}
             </span>
             <button
               disabled={locked || open.length === 0}
@@ -754,19 +751,19 @@ export function PullRequestMergeReviewPanel({
                       </button>
                       <span>
                         {!schemaInputValid ? (
-                          'Fix the invalid values to save.'
+                          'Invalid values'
                         ) : pendingSchema.length ? (
-                          `Choose ${pendingSchema.length} remaining Schema value${pendingSchema.length === 1 ? '' : 's'}.`
+                          `Open Schema values: ${pendingSchema.length}`
                         ) : open[0] ? (
                           <button
                             type="button"
                             className={detailStyles.textButton}
                             onClick={() => showChange(open[0])}
                           >
-                            Resolve remaining content conflicts ({open.length})
+                            Open conflicts: {open.length}
                           </button>
                         ) : saveState === 'saved' && !checking && !rerunning ? (
-                          'Saved to this draft · recheck pending'
+                          'Recheck required'
                         ) : null}
                       </span>
                     </div>
@@ -785,9 +782,7 @@ export function PullRequestMergeReviewPanel({
             </colgroup>
             <thead>
               <tr>
-                {reading && (
-                  <th title="Personal marks for these versions in this tab only">Read</th>
-                )}
+                {reading && <th title="Read marks">Read</th>}
                 <th>Place</th>
                 <th>
                   <span title={pullRequest.targetBaseCommitId}>{pullRequest.targetBranch}</span>
@@ -1008,7 +1003,7 @@ function MergeRelations({
       </header>
       {unverified ? (
         <p>
-          Unverified external references will be kept. Check the project and path before merging.
+          <RunStatus status="warning" label="Unverified references" />
         </p>
       ) : null}
       <ul>
@@ -1254,18 +1249,19 @@ function FieldChange({
   const base = format(slot.base);
   const incoming = format(slot.source);
   const reason = !ancestor
-    ? 'No common ancestor is recorded.'
+    ? 'No common ancestor'
     : incoming === before
-      ? 'Both branches contain the same value.'
+      ? 'Same value'
       : before === base
-        ? `Only ${source} changed this field.`
+        ? `Changed on ${source}`
         : incoming === base
-          ? `Only ${target} changed this field.`
-          : 'Both branches changed this field.';
+          ? `Changed on ${target}`
+          : 'Changed on both branches';
   return (
     <div className={styles.fieldDetail}>
       <p>
-        {reason} {before === after ? `The result keeps ${target} unchanged here.` : null}
+        {reason}
+        {before === after ? ` · Result: ${target}` : null}
       </p>
       {before === after ? (
         <pre>{after ?? 'Absent'}</pre>
@@ -1305,10 +1301,10 @@ function AutoMergedFields({
 }) {
   const explanation =
     node.status === 'source_only'
-      ? `New in ${sourceBranch}; the merge adds it.`
+      ? `Added on ${sourceBranch}`
       : node.status === 'target_only'
-        ? `Only in ${targetBranch}; the merge keeps it.`
-        : 'Select a field to compare its current and proposed values.';
+        ? `Only on ${targetBranch}`
+        : 'Fields';
   return (
     <>
       <p className={styles.hint}>{explanation}</p>

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useRef } from 'react';
+import { RunStatus } from '@/components/checks/RunStatus';
 import { CheckBlocks } from '@/components/page/Facts';
 import { When } from '@/components/shared/When';
 import { shortHash } from '@/domain/format/formatters';
@@ -128,7 +129,6 @@ export function PullRequestChecksPanel({
   repositoryPath,
   reportHref,
   outdated,
-  canRecheck,
   recheck,
   rerunning,
   requiresRecheck,
@@ -139,7 +139,6 @@ export function PullRequestChecksPanel({
   repositoryPath?: string;
   reportHref?: string;
   outdated: boolean;
-  canRecheck: boolean;
   /** Runs the same checks again. A moved branch does this by itself. */
   recheck?: {
     label: string;
@@ -184,33 +183,20 @@ export function PullRequestChecksPanel({
     return Number.isFinite(date) && date > latest ? date : latest;
   }, 0);
   const guidance = rerunning
-    ? 'Checking the current branch heads. The list shows the last saved results.'
+    ? { status: 'running', label: 'Running' }
     : requiresRecheck
-      ? 'Save and recheck the edited values in Changes before merging.'
+      ? { status: 'stale', label: 'Recheck required' }
       : outdated
-        ? 'The branch heads no longer match this comparison. Run the checks again before merging.'
-        : terminal
-          ? checks.length
-            ? pr.status === 'merged'
-              ? 'These results describe the recorded comparison before merge.'
-              : 'These results describe the comparison before this PR was closed without merging.'
-            : null
-          : pr.status === 'draft'
-            ? 'Run checks when this draft is ready. This also changes its status.'
-            : canRecheck && !ran
-              ? 'Run checks against the current branch heads.'
-              : !checks.length
-                ? null
-                : pr.readinessCurrent === true
-                  ? null
-                  : 'The current branch heads have not been confirmed.';
+        ? { status: 'stale', label: 'Outdated' }
+        : terminal || !checks.length || pr.readinessCurrent === true
+          ? null
+          : { status: 'not_verified', label: 'Not confirmed' };
   return (
     <div className={detailStyles.overviewGrid}>
       <section className={detailStyles.overviewMain} aria-label="Checks">
         <header className={styles.heading}>
           <h2>{outdated ? 'Previous checks' : terminal ? 'Recorded checks' : 'Checks'}</h2>
           {checks.length > 0 && <span>{passedCheckCount(checks)}</span>}
-          {outdated && <strong>Outdated</strong>}
           {checks.length > 0 && <CheckBlocks checks={checks} />}
           {recheck && (
             <button
@@ -227,17 +213,15 @@ export function PullRequestChecksPanel({
         </header>
         {initialCheckId && !current && (
           <output className={styles.empty}>
-            The linked result is no longer in this PR summary.{' '}
-            {checks.length > 0 && 'Select a current check below.'}
+            <RunStatus status="not_observed" label="Result not found" />
           </output>
         )}
         {checks.length === 0 && (
           <p className={styles.empty}>
             {!ran ? (
-              'No checks have run for this pull request.'
+              <RunStatus status="not_observed" label="Not run" />
             ) : (
               <>
-                This project has no checks. Add a{' '}
                 {projectId ? (
                   <Link
                     href={
@@ -251,7 +235,7 @@ export function PullRequestChecksPanel({
                 ) : (
                   'Schema'
                 )}
-                , and every pull request is checked against its rules.
+                <RunStatus status="not_applicable" label="Not set" />
               </>
             )}
           </p>
@@ -322,8 +306,8 @@ export function PullRequestChecksPanel({
             />
           </dl>
           {guidance && (
-            <p className={styles.guidance} data-outdated={outdated || undefined}>
-              {guidance}
+            <p className={styles.guidance}>
+              <RunStatus {...guidance} />
             </p>
           )}
         </section>
@@ -336,7 +320,7 @@ export function PullRequestChecksPanel({
               </p>
             )}
             <Link className={styles.run} prefetch={false} href={summaryHref}>
-              {reportHref ? 'Back to Run' : 'View details in Run'}{' '}
+              {reportHref ? 'Back to Run' : 'Open in Run'}{' '}
               <ArrowRight aria-hidden="true" size={14} />
             </Link>
           </section>

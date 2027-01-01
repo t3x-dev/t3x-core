@@ -220,7 +220,6 @@ export function ProjectChecksPage({ projectId, recordId: routeRecordId }: Projec
                 type="search"
                 aria-label="Search run records"
                 placeholder="Search runs, IDs or versions"
-                title="Try list/title, main · r31, Review #20, Commit #10, a hash or PR #2"
                 defaultValue={params.get('q') ?? ''}
                 // biome-ignore lint/a11y/noAutofocus: it opens because the person pressed Find a run.
                 autoFocus={finding}
@@ -284,7 +283,7 @@ export function ProjectChecksPage({ projectId, recordId: routeRecordId }: Projec
         <output className={styles.empty}>Loading runs…</output>
       ) : current.error ? (
         <div role="alert" className={styles.empty}>
-          <h2>Runs did not load</h2>
+          <h2>Runs not loaded</h2>
           <p>{current.error}</p>
           <Button variant="outline" onClick={() => refresh()}>
             Try again
@@ -342,24 +341,17 @@ export function ProjectChecksPage({ projectId, recordId: routeRecordId }: Projec
       ) : scoped ? (
         <div className={styles.empty}>
           <h2>
-            {pagination.cursor && params.has('result')
-              ? 'No older matches'
-              : 'No runs match this scope'}
+            {pagination.cursor && params.has('result') ? 'No older matches' : 'No matching runs'}
           </h2>
           {pagination.cursor && params.has('result') ? (
             <Button variant="outline" onClick={() => pagination.openPage(null)}>
               Newest records
             </Button>
           ) : null}
-          <p>Clear the search and filters to see the newest run records.</p>
         </div>
       ) : schema.check?.record ? null : (
         <div className={styles.start}>
-          <StartRow
-            icon={ListChecks}
-            title="No checks or runs yet"
-            detail="Drafts and pull requests that need a decision are in Reviews."
-          >
+          <StartRow icon={ListChecks} title="No runs">
             <Link href={workspaceHref} prefetch={false} data-primary>
               Open Workspace
             </Link>

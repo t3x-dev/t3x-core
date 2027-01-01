@@ -59,7 +59,7 @@ export function PullRequestTitle({
         setError(undefined);
         onSave({ title: name, description: words.description })
           .then(() => setWords(undefined))
-          .catch((cause) => setError(formatUserFacingError(cause, 'Your words were not saved.')))
+          .catch((cause) => setError(formatUserFacingError(cause, 'Not saved')))
           .finally(() => setSaving(false));
       }}
       onKeyDown={(event) => {

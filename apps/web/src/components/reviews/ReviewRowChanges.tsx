@@ -42,7 +42,7 @@ function PullRequestChanges({ projectId, repositoryPath, review, href }: Props) 
     () => (data ? pullRequestChanges(data.review, data.review.choices ?? {}) : []),
     [data]
   );
-  if (error) return <p>The changes could not be compared.</p>;
+  if (error) return <p>Comparison not loaded</p>;
   if (!data) return <output>Loading changes…</output>;
   const { schema } = data;
   const place = { projectId, repositoryPath };

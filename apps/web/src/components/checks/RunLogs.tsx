@@ -26,13 +26,7 @@ export function RunLogs(props: Props) {
   if (!source)
     return (
       <section className={s.empty}>
-        <h2>
-          {requested
-            ? 'Selected excerpt unavailable'
-            : unavailable
-              ? 'Log referenced but not readable here'
-              : 'No log excerpt recorded'}
-        </h2>
+        <h2>{requested ? 'Log not found' : unavailable ? 'Log not stored' : 'No log'}</h2>
         {requested && sources.length ? (
           <button
             type="button"
@@ -43,13 +37,7 @@ export function RunLogs(props: Props) {
           >
             Show available excerpts
           </button>
-        ) : (
-          <p>
-            {unavailable
-              ? 'The record refers to log data without including readable text.'
-              : 'This record includes no readable execution output. Its check results remain in Overview.'}
-          </p>
-        )}
+        ) : null}
       </section>
     );
   return <LogViewer {...props} source={source} key={source.id} />;
@@ -109,7 +97,7 @@ function LogViewer({
       await navigator.clipboard.writeText(source.body);
       setNotice('Excerpt copied');
     } catch {
-      setNotice('Could not copy. Select text in the log to copy it manually.');
+      setNotice('Copy failed');
     }
   }
   function download() {
@@ -117,7 +105,7 @@ function LogViewer({
       downloadTextFile(excerptFilename(recordId, source), source.body, 'text/plain;charset=utf-8');
       setNotice('Excerpt download requested');
     } catch {
-      setNotice('Could not download this excerpt.');
+      setNotice('Download failed');
     }
   }
   return (
@@ -164,10 +152,7 @@ function LogViewer({
       </header>
       <div className={s.scope}>
         {source.truncated ? <strong>Truncated excerpt</strong> : <span>Saved excerpt</span>}
-        <span>Line numbers, copy and download refer to this excerpt only.</span>
-        {unavailable > 0 ? (
-          <span>Other log references without readable text · {unavailable}</span>
-        ) : null}
+        {unavailable > 0 ? <span>Logs not stored: {unavailable}</span> : null}
         {notice ? <output>{notice}</output> : null}
       </div>
       <div className={s.bar}>
@@ -205,7 +190,7 @@ function LogViewer({
         ) : null}
         <span>
           {filtering
-            ? `${matches.length} of ${lines.length} lines match`
+            ? `${matches.length} of ${lines.length} lines`
             : `${lines.length} ${lines.length === 1 ? 'line' : 'lines'}`}
         </span>
         {filtering ? (
@@ -221,11 +206,7 @@ function LogViewer({
           </button>
         ) : null}
         <span className={s.spacer} />
-        {current ? (
-          <span>Line {current.number}</span>
-        ) : filtering && matches.length ? (
-          <span>Select a line number for context</span>
-        ) : null}
+        {current ? <span>Line {current.number}</span> : filtering && matches.length ? null : null}
         {current && filtering ? (
           <button type="button" onClick={() => setContext(!showAll)}>
             {showAll ? 'Back to matches' : 'Show context'}
@@ -237,11 +218,9 @@ function LogViewer({
           </button>
         ) : null}
       </div>
-      {selected && !current ? (
-        <p className={s.message}>The selected line is outside the visible results.</p>
-      ) : null}
+      {selected && !current ? <p className={s.message}>Line hidden by filter</p> : null}
       {!visible.length ? (
-        <p className={s.message}>No matching lines in this excerpt.</p>
+        <p className={s.message}>No matching lines</p>
       ) : (
         <ol className={s.body} aria-label="Log lines">
           {visible.map((row) => (

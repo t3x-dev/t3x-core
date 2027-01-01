@@ -1,6 +1,12 @@
 import { ItemList, ItemRow } from '@/components/page/PageLayout';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
-import { fixedIssueNumbers, issueHref, issueStatus, issuesToFix } from '@/domain/project/issues';
+import {
+  fixedIssueNumbers,
+  issueHref,
+  issueStatus,
+  issuesToFix,
+  placeName,
+} from '@/domain/project/issues';
 import { useProjectIssues, useProjectNumber } from '@/hooks/projects/useProjectIssues';
 import styles from './Issues.module.css';
 
@@ -75,15 +81,15 @@ export function IssueToFix({
       </span>
       <Select value="" disabled={disabled} onValueChange={(number) => onPick(Number(number))}>
         <SelectTrigger aria-label="Fixes an issue" className="w-full">
-          {open[0]?.changedHere
-            ? `#${open[0].issue.number} is about a value here`
-            : 'Pick an issue'}
+          {open[0]?.changedHere && open[0].issue.about
+            ? `#${open[0].issue.number} · ${placeName(open[0].issue.about.path)}`
+            : 'Select issue'}
         </SelectTrigger>
         <SelectContent position="popper" align="end">
           {open.map(({ issue, changedHere }) => (
             <SelectItem key={issue.number} value={String(issue.number)}>
               #{issue.number} {issue.title}
-              {changedHere && ' (about a value you changed)'}
+              {changedHere && issue.about && ` · ${placeName(issue.about.path)}`}
             </SelectItem>
           ))}
         </SelectContent>

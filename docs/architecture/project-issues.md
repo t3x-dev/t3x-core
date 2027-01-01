@@ -27,6 +27,18 @@ changes content.
   before keeps what it had until its owner agrees to more. Drafts and sources are never public.
   Visitors have their own routes here too. They comment where `public_issues` is `everyone`, and
   cannot resolve, close or merge.
+- **Changes from a copy.** A copy remembers the commit it was made from (`project_origins`). Where
+  the original has `public_reading: all` and `public_issues: everyone`, the person who edits the
+  copy can send the changes of a branch back from the normal New pull request page (`POST
+  /v1/projects/{copy}/original/pull-requests`). The page shows one named branch into one `main`, that
+  of the original. A branch keeps its name. Work on `main` of the copy gets a branch name that says
+  what it is, such as `fix/opening-hours`, never the name of a person. The branch in the original
+  starts at the commit that was copied, so the normal
+  comparison, checks and merge apply and newer work in the original is never undone. Sending again
+  while the pull request is open adds a commit to it, and work after a merge starts at
+  what was merged, in a new pull request. If someone else committed to that branch, the copy starts a new one.
+  Only values are sent, never the Schema, and
+  the sender gets no other right in the original.
 - **Words of strangers.** A comment by a visitor carries `from_visitor`. It is left out of the
   comments that Workspace AI and connected apps work from, because anyone can write one. People
   read it on the page of the pull request.

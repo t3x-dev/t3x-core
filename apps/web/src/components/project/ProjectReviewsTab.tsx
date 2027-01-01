@@ -15,16 +15,20 @@ import {
   SearchX,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { RunStatus } from '@/components/checks/RunStatus';
 import { IssueToFix } from '@/components/issues/FixedIssues';
+import { readFailure } from '@/components/layout/ApiStatus';
 import { ItemList, ItemRow, PageTitle, StatusLabel } from '@/components/page/PageLayout';
-import { ReviewSections } from '@/components/reviews/ReviewSections';
+import { ReviewNote, ReviewSections } from '@/components/reviews/ReviewSections';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { changeHeadline } from '@/domain/changes/changePresentation';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { shortHash } from '@/domain/format/formatters';
 import type { ItemStatus } from '@/domain/format/itemStatus';
+import { getBranchNameError, normalizeBranchName } from '@/domain/project/branchName';
 import {
   checksRan,
   checkTitle,
@@ -47,6 +51,7 @@ import { REVIEW_STATES } from '@/domain/project/reviews';
 import { prReportHref } from '@/domain/project/runNavigation';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { PR_LIST_FRESH_MS, pullRequestListKey } from '@/hooks/projects/usePrefetchPullRequestList';
+import { useProjectOriginal, useSendToOriginal } from '@/hooks/projects/useProjectOriginal';
 import type {
   ApiProjectPullRequest,
   ApiProjectPullRequestActivity,
@@ -213,6 +218,7 @@ const ACTIVITY_LABELS: Record<ApiProjectPullRequestActivity['type'], string> = {
   checks_reran: 'Checked',
   commented: 'Commented',
   comment_answered: 'Comment answered',
+  copy_sent: 'Changes sent from a copy',
   comment_resolved: 'Comment resolved',
   comment_reopened: 'Comment unresolved',
   base_updated: 'Reviewed versions updated',
@@ -300,7 +306,7 @@ function toCompareCandidate(
 
 type CommandProblem = { message: string; denied?: boolean };
 function commandProblem(error: unknown, action: 'close' | 'merge'): CommandProblem {
-  const message = error instanceof Error ? error.message : `Unable to ${action} this pull request.`;
+  const message = error instanceof Error ? error.message : `Pull request: ${action} failed`;
   if (
     error &&
     typeof error === 'object' &&
@@ -311,9 +317,7 @@ function commandProblem(error: unknown, action: 'close' | 'merge'): CommandProbl
   ) {
     return {
       denied: true,
-      message:
-        message +
-        ` Ask someone with ${action === 'merge' ? 'merge access on the target branch' : 'project edit access'} to finish, or refresh after permissions change.`,
+      message: message + ` · Required: ${action === 'merge' ? 'merge access' : 'edit access'}`,
     };
   }
   return { message };
@@ -341,6 +345,7 @@ export function ProjectReviewsTab({
   initialPullRequestNumber,
   startNew = false,
   startFrom,
+  startIntoOriginal = false,
   reviewSource,
   initialDetailTab,
   initialCheckId,
@@ -355,6 +360,8 @@ export function ProjectReviewsTab({
   startNew?: boolean;
   /** The branch that the new pull request brings in. */
   startFrom?: string;
+  /** Send the changes of this copy to the project it came from. */
+  startIntoOriginal?: boolean;
   reviewSource?: string | null;
   initialDetailTab?: string;
   initialCheckId?: string;
@@ -524,6 +531,9 @@ export function ProjectReviewsTab({
     targetBranch: 'main',
   });
   const [apiError, setApiError] = useState<string | null>(null);
+  const [intoOriginal, setIntoOriginal] = useState(startIntoOriginal || !startFrom);
+  const original = useProjectOriginal(projectId, { enabled: canEdit && view === 'create' });
+  const originalName = original.data?.name;
   const [conflictDecision, setConflictDecision] = useState<MergeChoiceDecision | null>(null);
   const [conflictProgress, setConflictProgress] = useState<MergeResolutionProgress | null>(null);
   const [resolutionError, setResolutionError] = useState<string | null>(null);
@@ -562,9 +572,7 @@ export function ProjectReviewsTab({
       })
       .catch((err) => {
         if (!cancelled)
-          setDetailError(
-            err instanceof Error ? err.message : 'Could not load pull request details.'
-          );
+          setDetailError(err instanceof Error ? err.message : 'Pull request not loaded');
       })
       .finally(() => {
         if (!cancelled) setDetailLoadingId(null);
@@ -629,9 +637,7 @@ export function ProjectReviewsTab({
       })
       .catch((err) => {
         if (!cancelled) {
-          setCompareError(
-            err instanceof Error ? err.message : 'Could not load comparable branches'
-          );
+          setCompareError(err instanceof Error ? err.message : 'Branches not loaded');
         }
       })
       .finally(() => {
@@ -833,7 +839,7 @@ export function ProjectReviewsTab({
         if (refresh) refreshComparison((epoch) => epoch + 1);
       })
       .catch((err) => {
-        setDetailError(err instanceof Error ? err.message : 'Could not load pull request details.');
+        setDetailError(err instanceof Error ? err.message : 'Pull request not loaded');
       })
       .finally(() => finishDetail(pullRequest.id));
   };
@@ -867,7 +873,7 @@ export function ProjectReviewsTab({
         setSelectedId(mapped.id);
       })
       .catch((err) => {
-        setDetailError(err instanceof Error ? err.message : 'Could not load pull request details.');
+        setDetailError(err instanceof Error ? err.message : 'Pull request not loaded');
       })
       .finally(() => finishDetail(`pr-${number}`));
   };
@@ -922,7 +928,7 @@ export function ProjectReviewsTab({
         ) {
           setComparisonStale(true);
         }
-        setApiError(err instanceof Error ? err.message : 'Could not create pull request');
+        setApiError(err instanceof Error ? err.message : 'Pull request not created');
       })
       .finally(() => {
         setCreating(false);
@@ -1056,9 +1062,7 @@ export function ProjectReviewsTab({
         setConflictProgress(null);
       })
       .catch((err) => {
-        setReadinessError(
-          err instanceof Error ? err.message : 'Could not rerun pull request readiness.'
-        );
+        setReadinessError(err instanceof Error ? err.message : 'Checks not started');
       })
       .finally(() => {
         setRerunningId(null);
@@ -1083,6 +1087,29 @@ export function ProjectReviewsTab({
   );
 
   const onlyOneBranch = baseBranches.length === 1 && !compareCandidates.length;
+  // A copy can also send its changes to the project it came from.
+  if (
+    view === 'create' &&
+    originalName &&
+    original.data &&
+    (intoOriginal || (onlyOneBranch && !compareLoading && !compareError))
+  ) {
+    return (
+      <PullRequestIntoOriginal
+        projectId={projectId}
+        repositoryPath={repositoryPath}
+        originalName={originalName}
+        mainHasChanges={original.data.changes > 0}
+        startFrom={startFrom}
+        ownBranches={baseBranches.filter((branch) => branch !== 'main')}
+        onBack={() => setView('list')}
+        onChooseOwn={() => setIntoOriginal(false)}
+      />
+    );
+  }
+  if (view === 'create' && original.isLoading && (startIntoOriginal || onlyOneBranch)) {
+    return <output className={listStyles.page}>Comparing with the original…</output>;
+  }
   // With one branch there is nothing to compare, so the form would only be a dead end.
   if (view === 'create' && !compareLoading && !compareError && onlyOneBranch) {
     return (
@@ -1196,9 +1223,7 @@ export function ProjectReviewsTab({
             fresh.checks.length !== ids.size ||
             fresh.checks.some((check) => !ids.has(check.id))
           ) {
-            throw new Error(
-              'The PR, branch versions or checks changed. Review the latest version before merging.'
-            );
+            throw new Error('Pull request version changed');
           }
         }}
         closeError={closeError}
@@ -1276,8 +1301,8 @@ export function ProjectReviewsTab({
     const outdated =
       (pullRequest.status === 'ready' || pullRequest.status === 'blocked') &&
       readinessCurrent === false;
-    const { status, outcome, note } =
-      REVIEW_STATES[outdated ? 'pr_outdated' : (`pr_${pullRequest.status}` as const)];
+    const state = outdated ? 'pr_outdated' : (`pr_${pullRequest.status}` as const);
+    const { status, outcome, note } = REVIEW_STATES[state];
     const open = openRowId === id;
     return (
       <ItemRow
@@ -1293,7 +1318,7 @@ export function ProjectReviewsTab({
         onOpen={() => setOpenRowId(open ? undefined : id)}
       >
         <div className={listStyles.details}>
-          {note && <p>{note}</p>}
+          {note && <ReviewNote status={state}>{note}</ReviewNote>}
           {description && <p className={listStyles.description}>{description}</p>}
           <footer>
             <Button
@@ -1356,7 +1381,7 @@ export function ProjectReviewsTab({
               New pull request
             </Button>
           ) : !canEdit ? (
-            <span className={listStyles.resultCount}>Read-only access</span>
+            <RunStatus status="not_applicable" label="Read only" />
           ) : null
         }
       >
@@ -1478,7 +1503,7 @@ export function ProjectReviewsTab({
         ) : listError ? (
           <section className={listStyles.empty} role="alert">
             <CircleAlert aria-hidden="true" />
-            <h2>Could not load pull requests</h2>
+            <h2>Pull requests not loaded</h2>
             <p>{listError}</p>
             <Button onClick={listRead.refetch} type="button" variant="outline">
               Try again
@@ -1499,22 +1524,9 @@ export function ProjectReviewsTab({
               {hasListFilters
                 ? `No matching ${mode} pull requests`
                 : !hasAnyPullRequests
-                  ? 'Propose your first change'
+                  ? 'No pull requests'
                   : `No ${mode} pull requests`}
             </h2>
-            <p>
-              {hasListFilters
-                ? query.trim()
-                  ? 'Try a different search or switch tabs to search other pull requests.'
-                  : 'Choose another status or clear the filters.'
-                : !hasAnyPullRequests
-                  ? 'Create a pull request to review changes between branches.'
-                  : mode === 'merged'
-                    ? 'Merged pull requests will appear here.'
-                    : mode === 'closed'
-                      ? 'Pull requests closed without merging will appear here.'
-                      : 'New proposals will appear here when they are opened.'}
-            </p>
           </section>
         )}
       </div>
@@ -1588,7 +1600,7 @@ function describeCheckStates(pr: ProjectPullRequest) {
   if (!states.length)
     return pr.status === 'open' || pr.status === 'checking' ? 'No results yet' : 'None recorded';
   if (pr.readinessCurrent === false && (pr.status === 'ready' || pr.status === 'blocked'))
-    return `${states.length} ${states.length === 1 ? 'check' : 'checks'} from an earlier version`;
+    return 'Checks outdated';
   const passed = states.filter((check) => check.status === 'passed').length;
   return `${passed} of ${states.length} checks passed`;
 }
@@ -1623,14 +1635,14 @@ function getCreateComparisonState({
   if (creating) {
     return {
       label: 'Creating pull request',
-      detail: 'Opening the pull request with these revisions…',
+      detail: 'Creating',
       tone: 'pending',
     };
   }
   if (compareLoading) {
     return {
       label: 'Comparing branches',
-      detail: 'Loading branch comparisons...',
+      detail: 'Loading',
       tone: 'pending',
     };
   }
@@ -1640,7 +1652,7 @@ function getCreateComparisonState({
   if (!selectedCandidate) {
     return {
       label: 'No comparable branches',
-      detail: 'No other committed branches can be compared with this base.',
+      detail: 'No comparable branches',
       tone: 'muted',
     };
   }
@@ -1649,57 +1661,176 @@ function getCreateComparisonState({
       label: selectedCandidate.openPullRequestNumber
         ? `PR #${selectedCandidate.openPullRequestNumber} already open`
         : 'Pull request already open',
-      detail: `This source branch already has an open pull request into ${selectedCandidate.baseBranch}.`,
+      detail: 'Already open',
       tone: 'warning',
     };
   }
   if (selectedCandidate.status === 'unavailable') {
     return {
       label: 'Comparison unavailable',
-      detail:
-        'This comparison includes a State format that pull requests cannot read. Choose a different source or base branch.',
+      detail: 'State format not supported',
       tone: 'warning',
     };
   }
   if (selectedCandidate.status === 'base_empty' || !selectedCandidate.baseCommitId) {
     return {
-      label: 'Base has no commit',
-      detail: 'Choose a base branch with a commit to compare these changes.',
+      label: 'No commit on base',
+      detail: 'No commit on base',
       tone: 'warning',
     };
   }
   if (selectedCandidate.aheadBy === null || selectedCandidate.aheadBy <= 0) {
     return {
-      label: 'No new commits to propose',
-      detail:
-        (selectedCandidate.behindBy ?? 0) > 0
-          ? `Everything on ${selectedCandidate.branch} is already in ${selectedCandidate.baseBranch}. If ${selectedCandidate.baseBranch} went back since then, “Go back to this commit” in History brings it in again.`
-          : `${selectedCandidate.statusLabel}. The source branch has no commits ahead of this base.`,
+      label: 'No new commits',
+      detail: `${selectedCandidate.aheadBy ?? 0} ahead · ${selectedCandidate.behindBy ?? 0} behind`,
       tone: 'muted',
     };
   }
   if (selectedCandidate.status === 'no_changes') {
     return {
-      label: 'No semantic changes',
-      detail: 'These branches have no structured changes to propose.',
+      label: 'No changes',
+      detail: 'No changes',
       tone: 'muted',
     };
   }
   if (canCreate) {
     return {
       label: 'Ready to create',
-      detail: 'Review the changes before opening this pull request.',
+      detail: 'Ready to create',
       tone: 'ready',
     };
   }
   return {
     label: 'Select branches',
-    detail: 'Choose a source and base branch to continue.',
+    detail: 'Select branches',
     tone: 'muted',
   };
 }
 
+/** The same page for the changes of a copy. They go to the public project that it came from. */
+function PullRequestIntoOriginal({
+  projectId,
+  repositoryPath,
+  originalName,
+  mainHasChanges,
+  startFrom,
+  ownBranches,
+  onBack,
+  onChooseOwn,
+}: {
+  projectId: string;
+  repositoryPath?: string;
+  originalName: string;
+  mainHasChanges: boolean;
+  startFrom?: string;
+  /** The branches of the copy besides main. */
+  ownBranches: string[];
+  onBack: () => void;
+  onChooseOwn: () => void;
+}) {
+  const router = useRouter();
+  const [chosen, setBranch] = useState(startFrom);
+  const branch = chosen ?? (mainHasChanges ? 'main' : (ownBranches[0] ?? 'main'));
+  const main = useProjectOriginal(projectId).data;
+  const [typedName, setTypedName] = useState<string>();
+  const [text, setText] = useState({ title: '', description: '' });
+  const titleEdited = useRef(false);
+  const { data, error: unread, isLoading, refetch } = useProjectOriginal(projectId, { branch });
+  const { send, sending, error } = useSendToOriginal(projectId);
+  // Work on main of the copy gets a branch of its own, so nobody has to choose between two mains.
+  const mainName = main?.branch_exists ? main.branch : (typedName ?? main?.branch ?? '');
+  const shownName = branch === 'main' ? mainName || 'New branch' : branch;
+  const open = data?.pull_request ?? undefined;
+  const ready = !!data?.changes && !data.up_to_date;
+  const naming = ready && branch === 'main' && !data.branch_exists;
+  const nameError = naming ? getBranchNameError(mainName, []) : null;
+  const candidate = (name: string): PullRequestCompareCandidate => ({
+    id: name,
+    branch: name === 'main' ? mainName || 'New branch' : name,
+    baseBranch: 'main',
+    title: '',
+    description: '',
+    headCommitId: '',
+    baseCommitId: null,
+    updatedAt: '',
+    aheadBy: 0,
+    behindBy: 0,
+    yopsChanges: null,
+    changedNodes: null,
+    outputImpacts: null,
+    sourceRefs: null,
+    schema: '',
+    status: 'no_changes',
+    statusLabel: '',
+    openPullRequestNumber: null,
+  });
+  const selected: PullRequestCompareCandidate | null = data
+    ? {
+        ...candidate(branch),
+        headCommitId: data.head,
+        baseCommitId: data.base,
+        aheadBy: data.changes,
+        changedNodes: data.changes,
+        status: ready ? 'ready' : data.up_to_date ? 'already_open' : 'no_changes',
+        statusLabel: 'No new commits',
+        openPullRequestNumber: data.up_to_date ? data.pull_request : null,
+      }
+    : null;
+  const openOriginal = (name: string, number: number) =>
+    router.push(pullRequestsHref('', `/${name}`, number));
+  return (
+    <PullRequestCreateView
+      acrossProjects={{
+        addTo: ready ? open : undefined,
+        name: originalName,
+        onChooseOwn: ownBranches.length ? onChooseOwn : undefined,
+        branchName: naming
+          ? { value: mainName, error: nameError, onChange: setTypedName }
+          : undefined,
+      }}
+      comparisonStale={false}
+      projectId={projectId}
+      repositoryPath={repositoryPath}
+      baseBranches={['main']}
+      canCreate={ready && !!text.title.trim() && !(naming && (!mainName || nameError))}
+      candidates={[...(mainHasChanges || branch === 'main' ? ['main'] : []), ...ownBranches].map(
+        candidate
+      )}
+      compareError={unread ? readFailure(unread) : null}
+      compareLoading={isLoading}
+      creating={sending}
+      error={error ? readFailure(error) : null}
+      form={{ ...text, sourceBranch: shownName, targetBranch: 'main' }}
+      onBack={onBack}
+      onChange={(next) => {
+        if (next.title !== text.title) titleEdited.current = true;
+        setText({ title: next.title, description: next.description });
+      }}
+      onCreate={async () => {
+        if (!data || sending) return;
+        const sent = await send({
+          branch,
+          new_branch: naming ? mainName : undefined,
+          expected_commit: data.head,
+          title: text.title.trim(),
+          description: text.description,
+        });
+        if (sent) openOriginal(sent.name, sent.number);
+        else void refetch();
+      }}
+      onOpenExisting={(number) => openOriginal(originalName, number)}
+      onRefresh={() => void refetch()}
+      onSelectCandidate={(next) => setBranch(next.id)}
+      onSuggestTitle={(title) => {
+        if (!titleEdited.current) setText((current) => ({ ...current, title }));
+      }}
+      selectedCandidate={selected}
+    />
+  );
+}
+
 function PullRequestCreateView({
+  acrossProjects,
   comparisonStale,
   projectId,
   repositoryPath,
@@ -1720,6 +1851,15 @@ function PullRequestCreateView({
   onSuggestTitle,
   selectedCandidate,
 }: {
+  /** Set when the changes go to another project, perhaps into a pull request that is open there. */
+  acrossProjects?: {
+    addTo?: number;
+    name: string;
+    /** Compare inside the copy instead. */
+    onChooseOwn?: () => void;
+    /** Names the branch for work that has none yet. */
+    branchName?: { value: string; error: string | null; onChange: (name: string) => void };
+  };
   projectId: string;
   repositoryPath?: string;
   baseBranches: string[];
@@ -1765,7 +1905,7 @@ function PullRequestCreateView({
   const fieldPreview = usePullRequestChangePreview(projectId, comparable?.headCommitId, baseline);
   // A branch that was described keeps its own words.
   const suggestion =
-    selectedCandidate?.title === `Merge ${selectedCandidate?.branch}` &&
+    (acrossProjects || selectedCandidate?.title === `Merge ${selectedCandidate?.branch}`) &&
     (fieldPreview.changes?.length || fieldPreview.moves?.length)
       ? changeHeadline(previewChanges(fieldPreview.changes ?? [], fieldPreview.moves))
       : undefined;
@@ -1783,7 +1923,7 @@ function PullRequestCreateView({
     comparisonStale && !compareLoading && !compareError
       ? {
           label: 'Refresh comparison',
-          detail: 'Refresh to check both branches again. Your text will be kept.',
+          detail: 'Comparison outdated',
           tone: 'warning',
         }
       : getCreateComparisonState({
@@ -1888,18 +2028,20 @@ function PullRequestCreateView({
               </code>
             </small>
           </div>
-          <Button
-            className={createStyles.swapButton}
-            disabled={compareLoading || creating || !form.sourceBranch}
-            onClick={() =>
-              update({ sourceBranch: form.targetBranch, targetBranch: form.sourceBranch })
-            }
-            type="button"
-            variant="canvas-outline"
-          >
-            <ArrowLeftRight aria-hidden="true" />
-            Swap
-          </Button>
+          {!acrossProjects && (
+            <Button
+              className={createStyles.swapButton}
+              disabled={compareLoading || creating || !form.sourceBranch}
+              onClick={() =>
+                update({ sourceBranch: form.targetBranch, targetBranch: form.sourceBranch })
+              }
+              type="button"
+              variant="canvas-outline"
+            >
+              <ArrowLeftRight aria-hidden="true" />
+              Swap
+            </Button>
+          )}
           {!compareError && !comparisonStale && (
             <Button
               aria-label="Refresh branch comparisons"
@@ -1917,13 +2059,13 @@ function PullRequestCreateView({
             </Button>
           )}
         </div>
-        {form.sourceBranch && !compareLoading ? (
+        {form.sourceBranch && !compareLoading && acrossProjects ? (
           <p className={createStyles.effect}>
-            Only <strong>{form.targetBranch}</strong> changes. <strong>{form.sourceBranch}</strong>{' '}
-            stays as it is.
+            <strong>main</strong> · <strong>{acrossProjects.name}</strong>{' '}
+            <RunStatus status="not_observed" label="Public" />
           </p>
         ) : null}
-        {comparable && baseline ? (
+        {comparable && baseline && !acrossProjects ? (
           <div className={createStyles.baseline}>
             <span>
               {diverged ? 'Common ancestor' : 'Comparison baseline'}{' '}
@@ -1937,7 +2079,6 @@ function PullRequestCreateView({
             <span>
               {comparable.aheadBy} ahead · {comparable.behindBy} behind
             </span>
-            {diverged ? <span>Excludes changes made only on {comparable.baseBranch}.</span> : null}
           </div>
         ) : null}
         {state.tone !== 'ready' && (
@@ -1949,12 +2090,7 @@ function PullRequestCreateView({
             <div id={`${createId}-reason`}>
               {compareError?.includes('t3x.dev/semantic-content') ? (
                 <>
-                  <p>
-                    {form.sourceBranch
-                      ? 'The server cannot compare the State formats on these branches.'
-                      : 'Branch comparisons could not load because a State format is unsupported.'}{' '}
-                    You can’t create a pull request yet.
-                  </p>
+                  <p>State format not supported</p>
                   <details>
                     <summary>Technical details</summary>
                     {compareError}
@@ -1984,15 +2120,7 @@ function PullRequestCreateView({
             <div className={createStyles.sectionHeading}>
               <h2 id={`${createId}-preview-title`}>Change preview</h2>
             </div>
-            {!comparable && (
-              <p>
-                {compareError
-                  ? 'Preview unavailable until branch comparisons load.'
-                  : selectedCandidate?.status === 'unavailable'
-                    ? 'Field changes cannot be determined for this comparison.'
-                    : 'Select branches with commits to preview their changes.'}
-              </p>
-            )}
+            {!comparable && <p>No comparison</p>}
             {fieldPreview.loading ? (
               <output className={cn('block', createStyles.inlineMessage)}>
                 Loading field changes…
@@ -2047,7 +2175,6 @@ function PullRequestCreateView({
                 View PR #{existingNumber}
                 <ArrowRight aria-hidden="true" />
               </Button>
-              <p>The text below stays in this form. It won’t change PR #{existingNumber}.</p>
             </div>
           ) : null}
           <div className={createStyles.formFields}>
@@ -2060,19 +2187,41 @@ function PullRequestCreateView({
                 value={form.title}
               />
             </label>
-            <label>
-              <span>
-                Description <small>Optional</small>
-              </span>
-              <textarea
-                aria-label="Description"
-                disabled={creating}
-                onChange={(event) => update({ description: event.target.value })}
-                placeholder="Describe what changed and why."
-                value={form.description}
-              />
-            </label>
-            {form.targetBranch === 'main' && projectId && (
+            {acrossProjects?.branchName && (
+              <label>
+                <span>Branch name</span>
+                <input
+                  aria-invalid={!!acrossProjects.branchName.error}
+                  aria-label="Branch name"
+                  disabled={creating}
+                  onChange={(event) =>
+                    acrossProjects.branchName?.onChange(normalizeBranchName(event.target.value))
+                  }
+                  placeholder="fix/opening-hours"
+                  value={acrossProjects.branchName.value}
+                />
+                <small
+                  className="!ml-0 mt-1.5 block"
+                  role={acrossProjects.branchName.error ? 'alert' : undefined}
+                >
+                  {acrossProjects.branchName.error}
+                </small>
+              </label>
+            )}
+            {!acrossProjects?.addTo && (
+              <label>
+                <span>
+                  Description <small>Optional</small>
+                </span>
+                <textarea
+                  aria-label="Description"
+                  disabled={creating}
+                  onChange={(event) => update({ description: event.target.value })}
+                  value={form.description}
+                />
+              </label>
+            )}
+            {form.targetBranch === 'main' && projectId && !acrossProjects && (
               <IssueToFix
                 projectId={projectId}
                 description={form.description}
@@ -2087,11 +2236,6 @@ function PullRequestCreateView({
             )}
           </div>
 
-          {canCreate && (
-            <p className={createStyles.checks}>
-              Checks run after opening. The server verifies both branch tips before creating the PR.
-            </p>
-          )}
           <div className={createStyles.actionBar}>
             <p aria-hidden="true" className={createStyles.mobileStatus}>
               {state.label}
@@ -2133,7 +2277,11 @@ function PullRequestCreateView({
               ) : (
                 <GitPullRequest aria-hidden="true" />
               )}
-              {creating ? 'Creating...' : 'Create pull request'}
+              {creating
+                ? 'Creating...'
+                : acrossProjects?.addTo
+                  ? `Add to pull request #${acrossProjects.addTo}`
+                  : 'Create pull request'}
             </Button>
             <button
               className={createStyles.backLink}
@@ -2143,6 +2291,16 @@ function PullRequestCreateView({
             >
               Back to pull requests
             </button>
+            {acrossProjects?.onChooseOwn && (
+              <button
+                className={createStyles.backLink}
+                disabled={creating}
+                onClick={acrossProjects.onChooseOwn}
+                type="button"
+              >
+                Merge inside my copy instead
+              </button>
+            )}
           </div>
         </aside>
       </div>
@@ -2360,28 +2518,31 @@ function PullRequestDetailView({
   const migrationAction = checksOutdated
     ? null
     : (pullRequest.requiredAction ?? reviewState.requiredAction);
+  /** The recorded reason, for the one case where the page can show no comparison. */
+  const comparisonError = pullRequest.checks?.find(
+    (check) => check.kind === 'merge_simulation' && check.status === 'failed'
+  )?.detail;
   const comparisonBlocker = !terminal
     ? draft
-      ? 'Running checks moves this PR out of draft. It will be ready or blocked.'
+      ? 'Checks not run'
       : awaitingResults
-        ? 'Checks are running. Refresh this PR to see the latest results.'
+        ? 'Checks running'
         : checksOutdated
           ? rerunning
-            ? 'A branch moved, so the checks run again.'
-            : 'A branch moved after these checks ran. Run them again.'
+            ? 'Checks running'
+            : 'Checks outdated'
           : migrationAction
-            ? `Schema migration required on ${migrationAction.branch}. Commit a validated Schema on that branch, then rerun checks.`
+            ? `Schema migration: ${migrationAction.branch}`
             : reviewState.error
-              ? 'Merge is blocked until the comparison is available. Retry comparison in Changes or rerun readiness.'
+              ? 'Comparison not loaded'
               : reviewState.loading
-                ? 'Loading the reviewed comparison before merging…'
+                ? 'Comparison loading'
                 : !reviewState.review
-                  ? (pullRequest.checks?.find(
-                      (check) => check.kind === 'merge_simulation' && check.status === 'failed'
-                    )?.detail ??
-                    (firstCheck
-                      ? 'Run checks to prepare the merge comparison.'
-                      : 'Prepare a merge comparison by rerunning readiness.'))
+                  ? comparisonError
+                    ? 'Comparison failed'
+                    : firstCheck
+                      ? 'Checks not run'
+                      : 'Comparison not run'
                   : null
     : null;
   const openChange = (path: string, field?: string) => {
@@ -2517,49 +2678,45 @@ function PullRequestDetailView({
     : comparisonBlocker
       ? comparisonBlocker
       : saveState === 'error'
-        ? (reviewState.saveError ?? 'Your decisions were not saved. Review the problem in Changes.')
+        ? (reviewState.saveError ?? 'Decisions not saved')
         : progress?.schemaInvalid
-          ? 'Fix the invalid Schema or content value in Changes to save.'
+          ? 'Invalid values'
           : progress?.schemaAttention || progress?.requiresRecheck
             ? progress.open
-              ? 'Resolve the remaining content conflicts, then recheck the combined result.'
+              ? 'Conflicts open'
               : progress.requiresRecheck
-                ? 'Check the result of your decisions, then merge.'
-                : 'Review the Schema and content issues in Changes.'
+                ? 'Recheck required'
+                : 'Schema issues'
             : unblocked
               ? saveState === 'saving'
-                ? 'All conflicts decided. Saving decisions…'
-                : 'All conflicts decided. Merge is ready.'
+                ? 'Decisions saving'
+                : 'Ready to merge'
               : progress && progress.unresolved > 0
-                ? progress.open === 1
-                  ? '1 change still needs a decision.'
-                  : `${progress.open} changes still need a decision.`
+                ? `Open decisions: ${progress.open}`
                 : pullRequest.status === 'blocked'
-                  ? 'Review the blocked checks and unresolved changes.'
+                  ? 'Blocked'
                   : ready
-                    ? 'Ready to merge.'
+                    ? 'Ready to merge'
                     : pullRequest.status === 'checking'
-                      ? 'Checks are running.'
-                      : 'Run checks to confirm merge readiness.';
+                      ? 'Checks running'
+                      : 'Checks not run';
   const error = readinessError ?? detailError ?? resolutionError;
   const revision =
     savedDecision?.key === reviewKey && savedDecision.state === 'saved'
       ? savedDecision.revision
       : reviewState.review?.decision_revision;
   const checkSummary = [
-    progress?.total
-      ? `${progress.total} of ${progress.total} conflicts decided`
-      : 'No unresolved conflicts',
+    progress?.total ? `Conflicts: ${progress.total} of ${progress.total} decided` : 'Conflicts: 0',
     checks.length
       ? `Checks: ${passedCheckCount(checks)}`
       : checksRan(pullRequest.checks ?? [])
         ? ''
-        : 'No recorded checks',
+        : 'Checks not run',
     unblocked &&
     pullRequest.checks?.some(
       (item) => item.kind === 'conflict_resolution' && item.status === 'blocked'
     )
-      ? 'Conflict check blocked earlier · decisions saved since then'
+      ? 'Conflict decisions saved'
       : '',
     ...checks.filter((item) => item.status === 'warning').map((item) => 'Warning: ' + item.label),
   ]
@@ -2603,8 +2760,7 @@ function PullRequestDetailView({
         />
         {!terminal && !canEdit ? (
           <div className={detailStyles.footerSummary}>
-            Read-only access. Project edit permission is required to save choices, run checks, merge
-            or close.
+            <RunStatus status="not_applicable" label="Read only" />
           </div>
         ) : null}
       </header>
@@ -2650,32 +2806,45 @@ function PullRequestDetailView({
               : next === 'conflict'
                 ? { label: 'Resolve conflicts', onPress: toConflict }
                 : next === 'failed'
-                  ? { label: 'See what failed', onPress: () => onChangeTab('checks') }
+                  ? { label: 'Failed checks', onPress: () => onChangeTab('checks') }
                   : undefined
           }
         >
-          <strong>
-            {detailLoading
-              ? 'Loading pull request details…'
-              : waitsForReviewer
-                ? 'Needs another reviewer.'
-                : status === 'Ready'
-                  ? 'Ready to merge.'
-                  : migrationAction
-                    ? `Schema migration needed on ${migrationAction.branch}.`
-                    : readinessMessage}
-          </strong>
-          {waitsForReviewer && <span>Somebody else reviews and merges your pull request.</span>}
+          <RunStatus
+            status={
+              detailLoading || rerunning || awaitingResults
+                ? 'running'
+                : waitsForReviewer
+                  ? 'warning'
+                  : status === 'Ready'
+                    ? 'passed'
+                    : pendingConflict || next === 'check'
+                      ? 'warning'
+                      : 'failed'
+            }
+            label={
+              detailLoading
+                ? 'Pull request loading'
+                : waitsForReviewer
+                  ? 'Review required'
+                  : status === 'Ready'
+                    ? 'Ready to merge'
+                    : migrationAction
+                      ? `Schema migration: ${migrationAction.branch}`
+                      : readinessMessage
+            }
+          />
+          {comparisonError && readinessMessage === 'Comparison failed' && (
+            <details>
+              <summary>Error</summary>
+              {comparisonError}
+            </details>
+          )}
           {status === 'Ready' && (
-            <span>
-              No conflicts with {pullRequest.targetBranch}
-              {checks.length > 0 && ` · Checks: ${passedCheckCount(checks)}`}
-            </span>
+            <span>Conflicts: 0{checks.length > 0 && ` · Checks: ${passedCheckCount(checks)}`}</span>
           )}
           {status === 'Ready' && !waitsForReviewer && unreviewed > 0 && (
-            <span>
-              {unreviewed} {unreviewed === 1 ? 'change was' : 'changes were'} not reviewed yet.
-            </span>
+            <span>Unreviewed: {unreviewed}</span>
           )}
           {!terminal && saveState !== 'idle' ? (
             <small data-state={saveState}>
@@ -2683,12 +2852,12 @@ function PullRequestDetailView({
                 ? 'Saving decisions…'
                 : saveState === 'saved'
                   ? progress?.requiresRecheck
-                    ? 'Draft saved · recheck pending'
+                    ? 'Recheck required'
                     : 'Decisions saved'
                   : 'Save failed'}
               {saveState === 'error' && detailTab !== 'structured-diff' ? (
                 <button onClick={() => onChangeTab('structured-diff')} type="button">
-                  Review save error
+                  Save error
                 </button>
               ) : null}
             </small>
@@ -2697,7 +2866,7 @@ function PullRequestDetailView({
           (conflictProgress?.schemaAttention || conflictProgress?.schemaInvalid) &&
           detailTab !== 'structured-diff' ? (
             <button type="button" onClick={() => onChangeTab('structured-diff')}>
-              Review Schema and content
+              Schema and content
             </button>
           ) : null}
         </PullRequestFinishActions>
@@ -2711,13 +2880,12 @@ function PullRequestDetailView({
       {migrationAction ? (
         <output className={detailStyles.notice}>
           <span>
-            Schema migration required on {migrationAction.branch}.{' '}
+            Schema migration{' '}
             <Link
               href={`/project/${encodeURIComponent(projectId)}?tab=workspaces&branch=${encodeURIComponent(migrationAction.branch)}`}
             >
               Open {migrationAction.branch} Workspace
-            </Link>{' '}
-            to bind and validate Schema, commit, then rerun checks.
+            </Link>
           </span>
         </output>
       ) : null}
@@ -2791,7 +2959,6 @@ function PullRequestDetailView({
                   {!terminal && canEdit && (
                     <PullRequestClose
                       source={pullRequest.sourceBranch}
-                      target={pullRequest.targetBranch}
                       busy={busy}
                       closing={closing}
                       unsaved={Boolean(progress?.schemaInvalid || saveState === 'error')}
@@ -2808,7 +2975,7 @@ function PullRequestDetailView({
                         setSourceDeleted({ pullRequestId: pullRequest.id, deleted })
                       }
                     >
-                      This pull request is merged, so {pullRequest.sourceBranch} can go.
+                      Branch {pullRequest.sourceBranch}
                     </DeleteBranch>
                   )}
                   {pullRequest.status === 'closed' && canEdit && !tidy?.deleted && (
@@ -2822,7 +2989,7 @@ function PullRequestDetailView({
                         onReopen()
                           .catch((cause) =>
                             setReopenError(
-                              formatUserFacingError(cause, 'This pull request was not reopened.')
+                              formatUserFacingError(cause, 'Pull request not reopened')
                             )
                           )
                           .finally(() => setReopening(false));
@@ -2840,7 +3007,6 @@ function PullRequestDetailView({
                   repositoryPath={repositoryPath}
                   reportHref={reportHref}
                   outdated={checksOutdated}
-                  canRecheck={canRecheck}
                   recheck={
                     canRecheck &&
                     canEdit &&

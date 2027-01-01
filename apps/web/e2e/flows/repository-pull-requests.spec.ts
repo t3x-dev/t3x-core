@@ -91,7 +91,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
       'aria-selected',
       'true'
     );
-    await expect(page.getByRole('link', { name: 'Inspect Values follow the Schema in Run' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Inspect Schema validation in Run' })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('prlist-checks.png'),
       animations: 'disabled',
@@ -113,7 +113,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await expect(page).toHaveURL(/prTab=overview/);
     await page.reload();
     const changes = page.getByRole('region', { name: 'Changes in this pull request' });
-    await expect(changes).toContainText('1 not reviewed yet');
+    await expect(changes).toContainText('1 unreviewed');
     await expect(changes.getByRole('button', { name: 'Review prd.title' })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('proverview-resume.png'),
@@ -138,7 +138,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
       (item: { kind: string }) => item.kind === 'review_requirement'
     );
     expect(inspected).toBeDefined();
-    const title = 'Values follow the Schema';
+    const title = 'Schema validation';
     const openCheck = page.getByRole('link', { name: `Inspect ${title} in Run`, exact: true });
     await expect(openCheck).toBeVisible();
     await openCheck.focus();
@@ -205,7 +205,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Previous checks' })).toBeVisible();
     await expect(page.getByTitle(advanced, { exact: true })).toBeVisible();
-    await expect(page.getByText(/A branch moved, so the checks run again/)).toBeVisible();
+    await expect(page.getByText('Checks running')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Merge PR' })).toHaveCount(0);
     await page.screenshot({
       path: testInfo.outputPath('prchecks-old.png'),
@@ -230,7 +230,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     });
     await page.goto(original);
     // An old link opens the run it came from. The newer run is one click away.
-    await expect(page.getByText(/An earlier run/)).toBeVisible();
+    await expect(page.getByText('Earlier run')).toBeVisible();
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
     const runs = page.getByRole('list', { name: 'Runs' });
     await expect(runs.getByRole('link', { name: /^Run 1 / })).toHaveAttribute('aria-current', 'true');
@@ -260,7 +260,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
       loading.resolve();
     }
     await expect(page.getByRole('button', { name: 'Merge PR' })).toBeEnabled();
-    await expect(page.getByText(/linked result is no longer in this PR summary/)).toBeVisible();
+    await expect(page.getByText('Result not found')).toBeVisible();
     await expect(page.locator('article[aria-current="location"]')).toHaveCount(0);
     await page.screenshot({
       path: testInfo.outputPath('prjourney-replaced.png'),
@@ -290,14 +290,14 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
         expect.objectContaining({ kind: 'merge_simulation', status: 'pending' }),
       ])
     );
-    await expect(page.getByText('No checks have run for this pull request.')).toBeVisible();
+    await expect(page.getByText('Not run', { exact: true })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('prchecks-draft.png'),
       animations: 'disabled',
     });
     await startChecks.click();
     await expect(page.getByRole('button', { name: 'Rerun readiness' })).toBeEnabled();
-    await expect(page.getByRole('link', { name: 'View details in Run' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open in Run' })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('prchecks-started.png'),
       animations: 'disabled',
@@ -441,7 +441,7 @@ test('create from the inspected revisions only and reopen the existing PR', asyn
     expect(after.activity.filter((item: { type: string }) => item.type === 'closed')).toHaveLength(
       1
     );
-    await expect(page.getByText(/closed without merging.*was not changed/)).toBeVisible();
+    await expect(page.getByText(/Closed without merging/).first()).toBeVisible();
     await expect(page.getByRole('link', { name: /Result commit/ })).toHaveCount(0);
     await page.screenshot({
       path: testInfo.outputPath('prfinish-close-receipt.png'),
@@ -449,7 +449,7 @@ test('create from the inspected revisions only and reopen the existing PR', asyn
     });
     await existing.click();
     await page.getByRole('tab', { name: 'Overview' }).click();
-    await expect(page.getByText('Closed without merging.', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/Closed without merging/).first()).toBeVisible();
     await expect(page.getByRole('link', { name: /Result commit/ })).toHaveCount(0);
     await expect(close).toHaveCount(0);
     await expect(page.getByText('Loading changes…')).toHaveCount(0);
@@ -459,12 +459,11 @@ test('create from the inspected revisions only and reopen the existing PR', asyn
       animations: 'disabled',
     });
     const trail = page.getByRole('region', { name: 'Conversation' });
-    await trail.getByRole('button', { name: /automatic events?$/ }).click();
+    await trail.getByRole('button', { name: /^All events/ }).click();
     await expect(trail.getByRole('listitem')).toHaveCount(after.activity.length);
     const row = trail
       .getByRole('listitem')
       .filter({ has: page.getByRole('heading', { name: 'Closed', exact: true }) });
-    await expect(row).toContainText('closed without merging');
     const closer = after.activity.find((item: { type: string }) => item.type === 'closed').actor_id;
     await expect(row).toContainText(closer === 'current-user'
         ? 'Actor not recorded'

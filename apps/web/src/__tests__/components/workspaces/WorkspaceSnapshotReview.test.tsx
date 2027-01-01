@@ -169,9 +169,7 @@ describe('WorkspaceSnapshotReview', () => {
       state: { ...controller.state, loading: false, error: 'Offline', latestUnavailable: true },
     });
     rerender(<div>{snapshot}</div>);
-    expect(screen.getByRole('alert', { name: 'Fixed Review unavailable' })).toHaveTextContent(
-      'Use Refresh to try loading this fixed snapshot again.'
-    );
+    expect(screen.getByRole('alert', { name: 'Review not loaded' })).toBeVisible();
     expect(screen.queryByText('No Content or Schema changes available to review.')).toBeNull();
   });
 
@@ -510,7 +508,7 @@ it.each([
     />
   );
   expect(screen.getByRole('region', { name: 'Changes' })).toBeVisible();
-  expect(screen.getByText(/shared Run includes the recorded operations/)).toBeVisible();
+  expect(screen.getByText('Draft and Schema not shared')).toBeVisible();
   expect(
     screen.queryByRole('link', {
       name: /Back to source|Compose|Current draft|Workspace check history/,
@@ -565,12 +563,10 @@ it('keeps recovery explicit on a stale decision and disables actions during refr
     />
   );
   expect(screen.getByRole('alert')).toHaveTextContent('Workspace revision changed');
-  expect(screen.getByText('Checking for a decision update…')).toBeVisible();
+  expect(screen.getByText('Loading decision…')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Commit' })).toBeDisabled();
   const recovery = new URL(
-    screen
-      .getByRole('link', { name: 'open the current draft and prepare a new review' })
-      .getAttribute('href')!,
+    screen.getByRole('link', { name: 'Open current draft' }).getAttribute('href')!,
     'http://localhost'
   );
   expect(recovery.searchParams.get('draft')).toBe('workspace_prd_handoff');
@@ -601,9 +597,7 @@ it('keeps the fixed Review visible and offers refresh when its decision update f
     />
   );
   expect(screen.getByRole('heading', { name: 'Review' })).toBeVisible();
-  expect(
-    screen.getByRole('alert', { name: 'Could not refresh decision status' })
-  ).toHaveTextContent('You can still read this snapshot and its recorded checks.');
+  expect(screen.getByRole('alert', { name: 'Decision status not loaded' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Commit' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
   expect(load).toHaveBeenCalledOnce();
@@ -651,9 +645,9 @@ it('rechecks the branch without replacing edits and distinguishes acceptance fro
   );
   const rendered = render(pane(false));
   expect(refreshDraft).toHaveBeenCalledWith(true);
-  expect(screen.getByText(/This Review is out of date/)).toBeVisible();
+  expect(screen.getByText('Not committed · review outdated')).toBeVisible();
   rendered.rerender(pane(true));
-  expect(screen.getByText(/No commit was made. Your Draft is preserved/)).toBeVisible();
+  expect(screen.getByText('Not committed · branch changed')).toBeVisible();
   expect(screen.queryByText(/Accepted. No commit/)).toBeNull();
   expect(screen.queryByRole('link', { name: 'View in History' })).toBeNull();
 });
@@ -688,7 +682,7 @@ it('keeps the confirmed commit visible alongside a failed latest-status refresh'
       snapshotId={data.snapshot_id}
     />
   );
-  expect(screen.getByRole('alert', { name: 'Could not refresh decision status' })).toBeVisible();
+  expect(screen.getByRole('alert', { name: 'Decision status not loaded' })).toBeVisible();
   expect(screen.getByText(/^Committed/)).toBeVisible();
   expect(
     new URL(
@@ -798,9 +792,9 @@ it('restores the same Workspace view preference in a snapshot and respects an ex
 });
 
 it.each([
-  ['draft', 'The draft has changed since this review was prepared.'],
-  ['draft', 'These changes are still the same', true],
-  ['branch', 'The branch has moved since this review was prepared.'],
+  ['draft', '^Draft changed$'],
+  ['draft', 'Draft changed · same changes', true],
+  ['branch', '^Branch changed$'],
 ] as const)('replaces approval with the current draft once the %s moves on', (outdated, text, same_changes?: boolean) => {
   const data = { ...snapshotResponse(), outdated, same_changes };
   vi.mocked(useWorkspaceReviewSnapshot).mockReturnValue({

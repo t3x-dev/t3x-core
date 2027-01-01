@@ -75,11 +75,6 @@ export function runOverview(record: CheckRecord, view = checkRecordView(record))
         : schema
           ? 'Recorded commit only'
           : 'Recorded input only';
-  const note = stale
-    ? 'This evidence is stale. Check the current version before continuing.'
-    : pr
-      ? view.notice
-      : '';
   const decision = recordedDecision(record);
   const disposition = decision
     ? decision[0].toUpperCase() + decision.slice(1)
@@ -96,7 +91,6 @@ export function runOverview(record: CheckRecord, view = checkRecordView(record))
     execution,
     result,
     applicability,
-    note,
     stale,
     disposition,
     rationale,
