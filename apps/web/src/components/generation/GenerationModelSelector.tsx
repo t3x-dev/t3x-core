@@ -135,7 +135,8 @@ export function GenerationModelSelector({
       ? `${modelValueLabel} ${effortValueLabel}`
       : modelValueLabel;
   const canSelectEffort = reasoningSupported;
-  const panes: SelectorPane[] = ['model', 'provider', 'context'];
+  const panes: SelectorPane[] = ['model', 'context'];
+  if (!compact || providers.length > 1) panes.push('provider');
   if (canSelectEffort) panes.push('effort');
   const {
     value: activePane,
@@ -339,8 +340,10 @@ export function GenerationModelSelector({
         setFast={chooseFast}
         modelLabel={currentLabel}
         reasoning={reasoningSupported}
+        oneProvider={providers.length < 2}
         values={{
-          model: compactModelLabel(currentLabel, 'control'),
+          // The list names the plan. On the button the name matters, and its width cuts it.
+          model: compactModelLabel(currentLabel).replace(/ \(\w+\)$/, ''),
           context: contextLabel,
           effort: effortValueLabel,
           provider: vendorLabel,

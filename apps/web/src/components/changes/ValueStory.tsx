@@ -110,7 +110,8 @@ export function useValueStory(
     rule: field && {
       level,
       field,
-      value: found.value,
+      // The rule is about the whole list, so one item of it cannot fit or break it.
+      value: found.place.item === undefined ? found.value : undefined,
       words: readerWords(field)
         .map((word, i) => (i ? word[0].toLowerCase() + word.slice(1) : word))
         .join(', '),

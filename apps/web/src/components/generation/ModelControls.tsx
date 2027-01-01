@@ -23,6 +23,7 @@ export function ModelControls({
   modelLabel,
   values,
   reasoning,
+  oneProvider,
   children,
 }: {
   open: boolean;
@@ -33,6 +34,8 @@ export function ModelControls({
   modelLabel: string;
   values: Record<SelectorPane, string>;
   reasoning: boolean;
+  /** There is nothing to choose, so the provider is not offered. */
+  oneProvider: boolean;
   children: ReactNode;
 }) {
   const fast = useChatSessionStore((state) => state.fastEnabled);
@@ -76,6 +79,7 @@ export function ModelControls({
       >
         <div className={styles.toolbar}>
           {(Object.keys(panes) as SelectorPane[]).map((key) => {
+            if (key === 'provider' && oneProvider) return null;
             const { icon: Icon, label } = panes[key];
             const description = `${label} · ${values[key]}`;
             return (
