@@ -94,12 +94,6 @@ export {
 // Schema (table definitions and types)
 // (events outbox is already re-exported via schema.ts; do not add a duplicate line here)
 export * from './schema';
-// Extraction Feedback Schema (Anchoring L4)
-export * from './schema-extraction-feedback';
-// Observable Metrics Schema (event tracking)
-export * from './schema-metrics';
-// Node Modifications Schema (audit trail)
-export * from './schema-node-modifications';
 export * from './schema-transition-commits';
 // Tree State (source-of-truth for current trees)
 export * from './schema-tree-state';

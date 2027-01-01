@@ -713,7 +713,6 @@ projectRoutes.openapi(getProjectRoute, async (c) => {
         turns_count: stats.turnsCount,
         commits_count: stats.commitsCount,
         branches_count: stats.branchesCount,
-        drafts_count: stats.draftsCount,
         outputs_count: stats.outputsCount,
       }),
       extraction_style: project.extractionStyle ?? null,

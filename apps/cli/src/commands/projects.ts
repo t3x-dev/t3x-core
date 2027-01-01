@@ -75,7 +75,6 @@ export function registerShowProject(parent: Command): void {
         console.log(`  Turns: ${project.turns_count}`);
         console.log(`  Commits: ${project.commits_count}`);
         console.log(`  Branches: ${project.branches_count}`);
-        console.log(`  Drafts: ${project.drafts_count}`);
       } catch (err) {
         spinner.stop();
         error(`Failed to get project: ${err instanceof Error ? err.message : String(err)}`);

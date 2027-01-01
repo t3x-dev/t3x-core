@@ -38,7 +38,6 @@ export interface Project {
   commits_count?: number;
   branches_count?: number;
   outputs_count?: number;
-  drafts_count?: number;
   default_provider?: string | null;
   default_model?: string | null;
   extraction_style?: ExtractionStyleConfig | null;

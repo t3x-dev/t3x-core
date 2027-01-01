@@ -336,7 +336,6 @@ describe('Projects Storage', () => {
         turnsCount: 0,
         commitsCount: 0,
         branchesCount: 0,
-        draftsCount: 0,
         outputsCount: 0,
       });
     });

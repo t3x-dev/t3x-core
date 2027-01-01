@@ -26,6 +26,6 @@ preparation receipt. A prepared receipt proves only which fixed bytes were
 created.
 
 An earlier version could also assign a receipt to a built-in `preview` slot. That was
-only a mark inside T3X, so it was removed in December 2026. The table
-`workspace_deployments` keeps the records. Deployment to an external runtime, backup
+only a mark inside T3X, so it was removed in December 2026. Its table went
+in January 2027. Deployment to an external runtime, backup
 completeness and runtime compatibility remain later work.

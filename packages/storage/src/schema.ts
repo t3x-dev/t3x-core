@@ -627,37 +627,6 @@ export const branches = pgTable(
 );
 
 /**
- * Drafts V2 - LLM-generated drafts pending adoption
- */
-export const agentDrafts = pgTable(
-  'agent_drafts',
-  {
-    draftId: text('draft_id').primaryKey(),
-    projectId: text('project_id')
-      .notNull()
-      .references(() => projects.projectId, { onDelete: 'cascade' }),
-    conversationId: text('conversation_id')
-      .notNull()
-      .references(() => conversations.conversationId, { onDelete: 'cascade' }),
-    baseCommitHash: text('base_commit_hash'),
-    turnAnchorHash: text('turn_anchor_hash'),
-    bridgeId: text('bridge_id').notNull(),
-    bridgePayloadJson: text('bridge_payload_json').notNull(),
-    mustHaveJson: text('must_have_json'),
-    mustntHaveJson: text('mustnt_have_json'),
-    llmConfigJson: text('llm_config_json').notNull(),
-    text: text('text').notNull(),
-    status: text('status').notNull().default('ephemeral'), // 'ephemeral' | 'adopted' | 'superseded'
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-    completedAt: timestamp('completed_at', { withTimezone: true }),
-  },
-  (table) => [
-    index('idx_agent_drafts_project').on(table.projectId),
-    index('idx_agent_drafts_base_commit').on(table.baseCommitHash),
-  ]
-);
-
-/**
  * Merge Drafts - Pending merge operations with user decisions
  *
  * Stores the intermediate state of a merge operation, allowing users to:
@@ -1327,9 +1296,6 @@ export type NewSourceTextRevision = typeof sourceTextRevisions.$inferInsert;
 
 export type Branch = typeof branches.$inferSelect;
 export type NewBranch = typeof branches.$inferInsert;
-
-export type AgentDraft = typeof agentDrafts.$inferSelect;
-export type NewAgentDraft = typeof agentDrafts.$inferInsert;
 
 export type SegmentEmbedding = typeof segmentEmbeddings.$inferSelect;
 export type NewSegmentEmbedding = typeof segmentEmbeddings.$inferInsert;

@@ -498,23 +498,6 @@ CREATE TABLE IF NOT EXISTS transition_command_receipts (
 CREATE INDEX IF NOT EXISTS idx_transition_command_receipts_result
   ON transition_command_receipts(project_id, transition_id, result_digest);
 
--- Agent Drafts (formerly drafts_v2)
-CREATE TABLE IF NOT EXISTS agent_drafts (
-  draft_id TEXT PRIMARY KEY,
-  project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-  conversation_id TEXT NOT NULL REFERENCES conversations(conversation_id) ON DELETE CASCADE,
-  base_commit_hash TEXT,
-  turn_anchor_hash TEXT,
-  bridge_id TEXT NOT NULL,
-  bridge_payload_json TEXT NOT NULL,
-  must_have_json TEXT,
-  mustnt_have_json TEXT,
-  llm_config_json TEXT NOT NULL,
-  text TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'ephemeral',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  completed_at TIMESTAMPTZ
-);
 
 -- Segment Embeddings
 CREATE TABLE IF NOT EXISTS segment_embeddings (
@@ -639,8 +622,6 @@ CREATE INDEX IF NOT EXISTS idx_source_text_revisions_turn
   ON source_text_revisions(turn_hash, updated_at);
 CREATE INDEX IF NOT EXISTS idx_source_text_revisions_project ON source_text_revisions(project_id);
 CREATE INDEX IF NOT EXISTS idx_branches_project ON branches(project_id);
-CREATE INDEX IF NOT EXISTS idx_agent_drafts_project ON agent_drafts(project_id);
-CREATE INDEX IF NOT EXISTS idx_agent_drafts_base_commit ON agent_drafts(base_commit_hash);
 CREATE INDEX IF NOT EXISTS idx_segment_embeddings_turn ON segment_embeddings(turn_hash);
 CREATE INDEX IF NOT EXISTS idx_segment_embeddings_model ON segment_embeddings(embedding_model);
 CREATE INDEX IF NOT EXISTS idx_leaves_commit ON leaves(commit_hash);
@@ -649,20 +630,6 @@ CREATE INDEX IF NOT EXISTS idx_leaves_type ON leaves(type);
 CREATE INDEX IF NOT EXISTS idx_pins_project ON pins(project_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_pins_unique ON pins(project_id, type, ref_id);
 
--- Leaf History
-CREATE TABLE IF NOT EXISTS leaf_history (
-  id TEXT PRIMARY KEY,
-  leaf_id TEXT NOT NULL REFERENCES leaves(id) ON DELETE CASCADE,
-  output TEXT NOT NULL,
-  config JSONB NOT NULL,
-  model TEXT NOT NULL,
-  generated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  created_by TEXT,
-  attempt_number INTEGER NOT NULL DEFAULT 1,
-  prompt_used TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_leaf_history_leaf ON leaf_history(leaf_id);
-CREATE INDEX IF NOT EXISTS idx_leaf_history_generated_at ON leaf_history(generated_at);
 
 -- Merge Drafts
 CREATE TABLE IF NOT EXISTS merge_drafts (
@@ -988,78 +955,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_drafts_open_workspace_branch
     AND status <> 'abandoned'
     AND COALESCE(workspace_state_json->>'status', 'draft') <> 'committed';
 
--- Extraction Feedback (Anchoring L4)
-CREATE TABLE IF NOT EXISTS extraction_feedback (
-  id TEXT PRIMARY KEY,
-  project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-  draft_id TEXT NOT NULL,
-  sp_id TEXT NOT NULL,
-  action TEXT NOT NULL,
-  original_text TEXT,
-  inference_type TEXT,
-  zone TEXT,
-  low_coverage BOOLEAN DEFAULT FALSE,
-  edited_text TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_extraction_feedback_project ON extraction_feedback(project_id);
-CREATE INDEX IF NOT EXISTS idx_extraction_feedback_draft ON extraction_feedback(draft_id);
 
--- Knowledge Conflicts (S15 conflict detection persistence)
-CREATE TABLE IF NOT EXISTS knowledge_conflicts (
-  id TEXT PRIMARY KEY,
-  project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-  new_node_id TEXT NOT NULL,
-  new_commit_hash TEXT NOT NULL,
-  existing_node_id TEXT NOT NULL,
-  existing_commit_hash TEXT NOT NULL,
-  cosine REAL NOT NULL,
-  jaccard REAL NOT NULL,
-  status TEXT NOT NULL DEFAULT 'open',
-  resolution TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_knowledge_conflicts_project ON knowledge_conflicts(project_id);
-CREATE INDEX IF NOT EXISTS idx_knowledge_conflicts_status ON knowledge_conflicts(status);
 
--- Metrics Events (S17 Observable Metrics)
-CREATE TABLE IF NOT EXISTS metrics_events (
-  id TEXT PRIMARY KEY,
-  project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-  event_type TEXT NOT NULL,
-  value REAL NOT NULL,
-  metadata JSONB,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_metrics_events_project ON metrics_events(project_id);
-CREATE INDEX IF NOT EXISTS idx_metrics_events_type ON metrics_events(event_type);
-CREATE INDEX IF NOT EXISTS idx_metrics_events_created_at ON metrics_events(created_at);
 
--- Node Modifications (audit trail)
-CREATE TABLE IF NOT EXISTS node_modifications (
-  id TEXT PRIMARY KEY,
-  draft_id TEXT NOT NULL,
-  sp_id TEXT NOT NULL,
-  action TEXT NOT NULL,
-  previous_text TEXT,
-  new_text TEXT,
-  actor TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_nmod_draft ON node_modifications(draft_id);
-CREATE INDEX IF NOT EXISTS idx_nmod_sp ON node_modifications(sp_id);
 
--- Leaf Output Edits (Item 17 — Constraint Reverse Learning)
-CREATE TABLE IF NOT EXISTS leaf_output_edits (
-  id TEXT PRIMARY KEY,
-  leaf_id TEXT NOT NULL REFERENCES leaves(id) ON DELETE CASCADE,
-  project_id TEXT NOT NULL,
-  original_output TEXT NOT NULL,
-  modified_output TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_leaf_output_edits_leaf ON leaf_output_edits(leaf_id);
-CREATE INDEX IF NOT EXISTS idx_leaf_output_edits_project ON leaf_output_edits(project_id);
 
 -- YOps Log (Phase 2 — semantic yops tracking)
 CREATE TABLE IF NOT EXISTS yops_log (
@@ -1074,20 +973,6 @@ CREATE TABLE IF NOT EXISTS yops_log (
 CREATE INDEX IF NOT EXISTS idx_yops_log_conv ON yops_log(conversation_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_yops_log_project ON yops_log(project_id);
 
--- Node Relations (Ring 4 — Inter-node relationships)
-CREATE TABLE IF NOT EXISTS node_relations (
-  id TEXT PRIMARY KEY,
-  project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-  commit_hash TEXT NOT NULL,
-  source_id TEXT NOT NULL,
-  target_id TEXT NOT NULL,
-  type TEXT NOT NULL,
-  reasoning TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_nr_commit ON node_relations (commit_hash);
-CREATE INDEX IF NOT EXISTS idx_nr_project ON node_relations (project_id);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_nr_pair ON node_relations(commit_hash, source_id, target_id, type);
 
 -- Trees (source-of-truth for current tree state)
 CREATE TABLE IF NOT EXISTS trees (
@@ -1110,20 +995,6 @@ CREATE INDEX IF NOT EXISTS idx_trees_type ON trees(type);
 CREATE INDEX IF NOT EXISTS idx_trees_conv_topic ON trees(conversation_id, topic_id);
 CREATE INDEX IF NOT EXISTS idx_trees_manual ON trees(conversation_id, manual_edited) WHERE manual_edited = TRUE;
 
--- Tree Relations (source-of-truth for current relations)
-CREATE TABLE IF NOT EXISTS tree_relations (
-  id TEXT PRIMARY KEY,
-  conversation_id TEXT NOT NULL REFERENCES conversations(conversation_id) ON DELETE CASCADE,
-  topic_id TEXT,
-  from_tree_id TEXT NOT NULL,
-  to_tree_id TEXT NOT NULL,
-  type TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_trel_conversation ON tree_relations(conversation_id);
-CREATE INDEX IF NOT EXISTS idx_trel_topic ON tree_relations(conversation_id, topic_id);
-CREATE INDEX IF NOT EXISTS idx_trel_from ON tree_relations(from_tree_id);
-CREATE INDEX IF NOT EXISTS idx_trel_to ON tree_relations(to_tree_id);
 
 -- API Keys
 CREATE TABLE IF NOT EXISTS api_keys (

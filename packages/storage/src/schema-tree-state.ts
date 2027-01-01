@@ -45,29 +45,3 @@ export const trees = pgTable(
 
 export type TreeRecord = typeof trees.$inferSelect;
 export type TreeInsert = typeof trees.$inferInsert;
-
-// ── Tree Relations ──
-
-export const treeRelations = pgTable(
-  'tree_relations',
-  {
-    id: text('id').primaryKey(),
-    conversationId: text('conversation_id')
-      .notNull()
-      .references(() => conversations.conversationId, { onDelete: 'cascade' }),
-    topicId: text('topic_id'),
-    fromTreeId: text('from_tree_id').notNull(),
-    toTreeId: text('to_tree_id').notNull(),
-    type: text('type').notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => ({
-    convIdx: index('idx_trel_conversation').on(table.conversationId),
-    topicIdx: index('idx_trel_topic').on(table.conversationId, table.topicId),
-    fromIdx: index('idx_trel_from').on(table.fromTreeId),
-    toIdx: index('idx_trel_to').on(table.toTreeId),
-  })
-);
-
-export type TreeRelationRecord = typeof treeRelations.$inferSelect;
-export type TreeRelationInsert = typeof treeRelations.$inferInsert;

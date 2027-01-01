@@ -82,7 +82,6 @@ export const ProjectWithStatsSchema = ProjectSchema.extend({
   turns_count: z.number().int(),
   commits_count: z.number().int(),
   branches_count: z.number().int(),
-  drafts_count: z.number().int(),
   outputs_count: z.number().int(),
 });
 

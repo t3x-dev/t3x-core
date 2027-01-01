@@ -30,7 +30,6 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 import type { AnyDB } from '../adapters';
 import {
-  agentDrafts,
   branches,
   conversations,
   type NewProject,
@@ -43,7 +42,7 @@ import {
 import { events } from '../schema-events';
 import { statePresentations } from '../schema-presentations';
 import { transitionCommits, transitionObjects } from '../schema-transition-commits';
-import { leafOutputEdits, projectLogos } from '../schema-trees';
+import { projectLogos } from '../schema-trees';
 import { type CursorPage, decodeCursor, toCursorPage } from './pagination';
 import {
   repositoryAddress,
@@ -103,7 +102,6 @@ export interface ProjectStats {
   turnsCount: number;
   commitsCount: number;
   branchesCount: number;
-  draftsCount: number;
   outputsCount: number;
 }
 
@@ -546,8 +544,6 @@ export async function permanentDeleteProject(
     if (!project) return false;
     const history = await findProjectHistory(tx, projectId);
     await tx.delete(statePresentations).where(eq(statePresentations.projectId, projectId));
-    await tx.delete(leafOutputEdits).where(eq(leafOutputEdits.projectId, projectId));
-    await tx.execute(sql`DELETE FROM commit_rewrites WHERE project_id = ${projectId}`);
     await tx.delete(projects).where(eq(projects.projectId, projectId));
     await tx.delete(events).where(eq(events.projectId, projectId));
     await deleteUnusedHistory(tx, history);
@@ -668,7 +664,6 @@ export async function findProjectWithStats(
       stats: {
         ...projectListCounts,
         turnsCount: sql<number>`(select count(*)::int from ${turns} where ${eq(turns.projectId, projects.projectId)})`,
-        draftsCount: sql<number>`(select count(*)::int from ${agentDrafts} where ${eq(agentDrafts.projectId, projects.projectId)})`,
       },
     })
     .from(projects)

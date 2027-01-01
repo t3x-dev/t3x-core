@@ -80,7 +80,6 @@ export interface ProjectWithStats extends Project {
   turns_count: number;
   commits_count: number;
   branches_count: number;
-  drafts_count: number;
 }
 
 export interface CreateProjectInput {

@@ -528,59 +528,6 @@ export const leaves = pgTable(
 );
 
 // ═══════════════════════════════════════════════════════════════════════════
-// leaf_history: Generation History
-// ═══════════════════════════════════════════════════════════════════════════
-
-/**
- * LeafHistory stores a snapshot of each generation for a Leaf.
- *
- * Each time a Leaf generates output, a history entry is created.
- * This allows viewing and restoring previous outputs.
- */
-export const leafHistory = pgTable(
-  'leaf_history',
-  {
-    /** Unique ID: "lhist_" + nanoid(12) */
-    id: text('id').primaryKey(),
-
-    /** The leaf this history belongs to */
-    leafId: text('leaf_id')
-      .notNull()
-      .references(() => leaves.id, { onDelete: 'cascade' }),
-
-    /** Generated output content */
-    output: text('output').notNull(),
-
-    /** Configuration used for this generation */
-    config: jsonb('config').notNull().$type<{
-      prompt_template?: string;
-      model?: string;
-      max_tokens?: number;
-      [key: string]: unknown;
-    }>(),
-
-    /** LLM model used for generation */
-    model: text('model').notNull(),
-
-    /** When this output was generated */
-    generatedAt: timestamp('generated_at', { withTimezone: true }).notNull().defaultNow(),
-
-    /** Who triggered this generation */
-    createdBy: text('created_by'),
-
-    /** Attempt number within a generation cycle (1 = first attempt) */
-    attemptNumber: integer('attempt_number').notNull().default(1),
-
-    /** The actual prompt sent to LLM */
-    promptUsed: text('prompt_used'),
-  },
-  (table) => ({
-    leafIdx: index('idx_leaf_history_leaf').on(table.leafId),
-    generatedAtIdx: index('idx_leaf_history_generated_at').on(table.generatedAt),
-  })
-);
-
-// ═══════════════════════════════════════════════════════════════════════════
 // materials: Raw Imported Source Objects
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -737,60 +684,11 @@ export const conversationContexts = pgTable('conversation_contexts', {
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
-// leaf_output_edits: User Edit Tracking (Item 17 — Constraint Reverse Learning)
-// ═══════════════════════════════════════════════════════════════════════════
-
-/**
- * Tracks when a user manually edits a Leaf's output.
- * Each row stores the before/after text so the reverse-learning
- * pipeline can discover implicit constraints from edit patterns.
- */
-export const leafOutputEdits = pgTable(
-  'leaf_output_edits',
-  {
-    /** Unique ID: "ledit_" + uuid-slice */
-    id: text('id').primaryKey(),
-
-    /** The leaf whose output was edited */
-    leafId: text('leaf_id')
-      .notNull()
-      .references(() => leaves.id, { onDelete: 'cascade' }),
-
-    /**
-     * Project for easy querying (denormalized from leafId's leaf row).
-     *
-     * Fix 19 (no-fk note): The FK to projects is intentionally omitted here.
-     * Cascade integrity flows through leafId → leaves.id ON DELETE CASCADE,
-     * which in turn cascades from projects. Adding a redundant FK to projects
-     * would require explicit ordering during deletion and provides no additional
-     * safety beyond what the leafId FK already guarantees.
-     */
-    projectId: text('project_id').notNull(),
-
-    /** The output text before the edit */
-    originalOutput: text('original_output').notNull(),
-
-    /** The output text after the user's edit */
-    modifiedOutput: text('modified_output').notNull(),
-
-    /** When the edit was made */
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => ({
-    leafIdx: index('idx_leaf_output_edits_leaf').on(table.leafId),
-    projectIdx: index('idx_leaf_output_edits_project').on(table.projectId),
-  })
-);
-
-// ═══════════════════════════════════════════════════════════════════════════
 // Type Exports (for use in queries)
 // ═══════════════════════════════════════════════════════════════════════════
 
 export type LeafRecord = typeof leaves.$inferSelect;
 export type LeafInsert = typeof leaves.$inferInsert;
-
-export type LeafHistoryRecord = typeof leafHistory.$inferSelect;
-export type LeafHistoryInsert = typeof leafHistory.$inferInsert;
 
 export type MaterialRecord = typeof materials.$inferSelect;
 export type MaterialInsert = typeof materials.$inferInsert;
@@ -800,9 +698,6 @@ export type PinInsert = typeof pins.$inferInsert;
 
 export type ConversationContextRecord = typeof conversationContexts.$inferSelect;
 export type ConversationContextInsert = typeof conversationContexts.$inferInsert;
-
-export type LeafOutputEditRecord = typeof leafOutputEdits.$inferSelect;
-export type LeafOutputEditInsert = typeof leafOutputEdits.$inferInsert;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // api_keys: Authentication
