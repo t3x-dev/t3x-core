@@ -7,20 +7,15 @@ import { PageCheckSummary } from '@/components/checks/PageCheckSummary';
 
 const wrong = { place: ['price'], shown: '20', approved: '19' };
 it.each([
-  [
-    'Matches',
-    '2 of 2 values match the committed version.',
-    { total: 2, matched: 2, different: [] },
-    'page',
-  ],
+  ['Matches', 'Values: 2 of 2', { total: 2, matched: 2, different: [] }, 'page'],
   [
     'Differs',
-    /^1 of 2 values match\. The default page/,
+    'Values: 1 of 2 · Shared page: default',
     { total: 2, matched: 1, different: [wrong] },
     null,
   ],
-  ['Does not fit', /no longer fits/, null, null],
-  ['Not checked', /could not be compared/, null, 'page'],
+  ['Does not fit', 'Shared page: default', null, null],
+  ['Not checked', 'View page', null, 'page'],
 ])('says "%s" for the newest version', (label, detail, check, page) => {
   render(
     <PageCheckSummary
@@ -30,9 +25,7 @@ it.each([
       href="/mia/trip?share=page"
     />
   );
-  expect(screen.getByRole('region', { name: 'Page check' })).toHaveTextContent(
-    'Newest version of main'
-  );
+  expect(screen.getByRole('region', { name: 'Page check' })).toHaveTextContent('main aaaaaaa');
   expect(screen.getByText(label)).toBeVisible();
   expect(screen.getByText(detail)).toBeVisible();
   expect(screen.getByRole('link', { name: 'View page' })).toHaveAttribute(

@@ -87,7 +87,7 @@ describe('Schema check in Run', () => {
     render(<ProjectChecksPage projectId="p" />);
     const region = await summary();
     expect(await within(region).findByText('Passed')).toBeVisible();
-    expect(region).toHaveTextContent('Newest version of main');
+    expect(region).toHaveTextContent('main aaaaaaa');
     expect(within(region).getByRole('link', { name: 'View result' })).toHaveAttribute(
       'href',
       '/owner/repo/checks/review-2?check=validation'
@@ -107,7 +107,7 @@ describe('Schema check in Run', () => {
     });
     render(<ProjectChecksPage projectId="p" />);
     const region = await screen.findByRole('region', { name: 'Schema check' });
-    await waitFor(() => expect(region).toHaveTextContent('The content follows its schema.'));
+    await waitFor(() => expect(region).toHaveTextContent('Passed'));
     expect(region).toHaveTextContent('Checked');
     expect(within(region).queryByRole('link', { name: 'View result' })).toBeNull();
     expect(mocks.view).toHaveBeenCalledWith('p', 'main', HEAD, expect.anything());
@@ -125,10 +125,10 @@ describe('Schema check in Run', () => {
     render(<ProjectChecksPage projectId="p" />);
     const region = await summary();
     expect(await within(region).findByText('Failed')).toBeVisible();
-    expect(region).toHaveTextContent('4 problems found. Committed anyway with a recorded reason.');
+    expect(region).toHaveTextContent('Problems: 4 · Overridden');
     expect(region).toHaveTextContent('three is required.');
     expect(region).not.toHaveTextContent('four is required.');
-    expect(region).toHaveTextContent('1 more in the full result');
+    expect(region).toHaveTextContent('Problems not shown: 1');
   });
 
   it.each([
@@ -162,7 +162,7 @@ describe('Schema check in Run', () => {
     expect(await within(region).findByText('Passed')).toBeVisible();
     mocks.list.mockRejectedValue(new Error('offline'));
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-    await waitFor(() => expect(region).toHaveTextContent('could not be loaded'));
+    await waitFor(() => expect(region).toHaveTextContent('Not loaded'));
     expect(region).not.toHaveTextContent('Passed');
   });
 
@@ -170,7 +170,7 @@ describe('Schema check in Run', () => {
     serve([review(observed('passed'))]);
     mocks.query = 'kind=schema';
     const filtered = render(<ProjectChecksPage projectId="p" />);
-    expect(await screen.findByRole('heading', { name: 'No runs match this scope' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'No matching runs' })).toBeVisible();
     expect(screen.queryByRole('region', { name: 'Schema check' })).not.toBeInTheDocument();
     expect(mocks.branches).not.toHaveBeenCalled();
     filtered.unmount();
@@ -178,7 +178,7 @@ describe('Schema check in Run', () => {
     localStorage.clear();
     mocks.branches.mockResolvedValue({ branches: [], limit: 50, offset: 0 });
     render(<ProjectChecksPage projectId="p" />);
-    expect(await screen.findByRole('heading', { name: 'No checks or runs yet' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'No runs' })).toBeVisible();
     expect(screen.queryByRole('region', { name: 'Schema check' })).not.toBeInTheDocument();
   });
 });

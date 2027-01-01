@@ -156,7 +156,7 @@ describe('Repository Checks', () => {
       'tab=checks&q=missing&kind=review&workspace=w&pr=p&commit=c&cursor=older&returnTo=%2Fsource';
     mocks.list.mockResolvedValue({ records: [], next_cursor: null });
     render(<ProjectChecksPage projectId="p" />);
-    expect(await screen.findByRole('heading', { name: 'No runs match this scope' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'No matching runs' })).toBeVisible();
     expect(screen.queryByText(/Prepare a review/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(window.location.pathname + window.location.search).toBe(
@@ -168,7 +168,7 @@ describe('Repository Checks', () => {
     mocks.query = 'q=&kind=';
     mocks.list.mockResolvedValue({ records: [], next_cursor: null });
     render(<ProjectChecksPage projectId="p" />);
-    expect(await screen.findByRole('heading', { name: 'No checks or runs yet' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'No runs' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
       'href',
       '/owner/repo/workspace-shell'
@@ -345,9 +345,9 @@ describe('Repository Checks', () => {
     mocks.query = 'result=passed';
     mocks.list.mockResolvedValue({ records: [record], next_cursor: 'loop' });
     render(<ProjectChecksPage projectId="p" />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Runs did not load');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Runs not loaded');
     expect(mocks.list).toHaveBeenCalledTimes(2);
-    expect(screen.queryByText('No runs match this scope')).not.toBeInTheDocument();
+    expect(screen.queryByText('No matching runs')).not.toBeInTheDocument();
   });
   it('keeps distinct Transitions at the same revision in their original positions', async () => {
     const committed = {
@@ -506,7 +506,7 @@ describe('Repository Checks', () => {
     mocks.query = 'panel=trace';
     render(<ProjectChecksPage projectId="p" recordId="review:r12" />);
     expect(await screen.findByRole('tab', { name: 'Trace', selected: true })).toBeVisible();
-    expect(screen.getByText(/No execution steps recorded/)).toBeVisible();
+    expect(screen.getByText('No steps')).toBeVisible();
     expect(screen.getByRole('tab', { name: 'Overview' })).toBeVisible();
   });
   it('shows missing fields once in Overview and preserves the diagnostic in Findings', async () => {
@@ -625,7 +625,7 @@ describe('Repository Checks', () => {
     mocks.query = 'check=validation';
     render(<ProjectChecksPage projectId="p" recordId="review:r12" />);
     await screen.findByRole('button', { name: /Content validation/ });
-    expect(screen.getByText(/no business content is being submitted/)).toBeInTheDocument();
+    expect(screen.getByText('No content')).toBeInTheDocument();
     expect(screen.getAllByText('Not applicable').length).toBeGreaterThan(0);
     expect(screen.getByText('2 of 2 passed')).toBeVisible();
     expect(screen.queryByText('Not observed')).not.toBeInTheDocument();
@@ -685,7 +685,7 @@ describe('Repository Checks', () => {
       },
     });
     render(<ProjectChecksPage projectId="p" recordId="pr-1" repositoryPath="/owner/repo" />);
-    expect(await screen.findByText(/no longer in the saved PR summary/)).toBeVisible();
+    expect(await screen.findByText('Result not found')).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'New check' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /New check/ })).not.toHaveAttribute('aria-current');
   });
@@ -738,7 +738,7 @@ describe('Repository Checks', () => {
     expect(moved).toHaveTextContent('Blocked');
   });
 
-  it('labels PR data as replaceable current readiness', async () => {
+  it('says that a PR without results has not run, and leads back to it', async () => {
     mocks.detail.mockResolvedValue({
       id: 'pull-request:pr1',
       kind: 'pull-request',
@@ -753,7 +753,7 @@ describe('Repository Checks', () => {
     });
     mocks.pathname = '/project/p/checks/pull-request%3Apr1';
     render(<ProjectChecksPage projectId="p" recordId="pull-request:pr1" />);
-    expect(await screen.findByText(/Rerunning replaces these results/)).toBeInTheDocument();
+    expect(await screen.findByText('Not run')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open PR checks' })).toHaveAttribute(
       'href',
       '/project/p?tab=pull-requests&pr=1&prTab=checks&returnTo=' +
@@ -768,5 +768,44 @@ describe('Repository Checks', () => {
     expect(repositoryLocation('/owner/repo', '', href.searchParams.toString())).toBe(
       '/owner/repo/pull-requests?pr=1&prTab=checks&returnTo=' + encodeURIComponent(mocks.pathname)
     );
+  });
+
+  it('lists the earlier runs of a PR and opens the one that a link names', async () => {
+    const check = (checkId: string, status: string) => ({
+      checkId,
+      status,
+      kind: 'review_requirement',
+      title: 'Merged content against merged Schema',
+    });
+    const run = (number: number, status: string) => ({
+      number,
+      source_commit_hash: `source-${number}`,
+      target_commit_hash: 'target',
+      actor_id: 'user:kim',
+      created_at: record.created_at,
+      checks: [check(`c${number}`, status)],
+    });
+    mocks.detail.mockResolvedValue({
+      id: 'pull-request:pr1',
+      address: 'pr-1',
+      kind: 'pull-request',
+      created_at: record.created_at,
+      payload: {
+        number: 1,
+        title: 'Change',
+        source_branch: 'feature',
+        target_branch: 'main',
+        checks: [check('c2', 'passed')],
+        runs: [run(2, 'passed'), run(1, 'blocked')],
+      },
+    });
+    mocks.pathname = '/owner/repo/checks/pr-1';
+    mocks.query = 'check=c1';
+    render(<ProjectChecksPage projectId="p" recordId="pr-1" />);
+    expect(await screen.findByText('Earlier run')).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Schema validation' })).toBeVisible();
+    expect(screen.getByRole('link', { name: /^Run 1/ })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('link', { name: /^Run 1/ })).toHaveTextContent('0 of 1 passed');
+    expect(screen.getByRole('link', { name: /^Run 2/ })).toHaveAttribute('href', mocks.pathname);
   });
 });

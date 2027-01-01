@@ -13,10 +13,12 @@ import { checkExplanation, reviewEvidence } from '@/domain/project/runEvidence';
 import { orderedFindings } from '@/domain/project/runFindings';
 import { type LogSource, logTarget, runLogs } from '@/domain/project/runLogs';
 import { initialCheck, runOverview } from '@/domain/project/runOverview';
+import { runResult } from '@/domain/project/runRecords';
 import { validationTrace } from '@/domain/project/runTrace';
 import { useRunFields } from '@/hooks/projects/useRunFields';
 import { useRunLogSearch } from '@/hooks/projects/useRunPagination';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
+import { PullRequestRuns } from './PullRequestRuns';
 import styles from './RunDetails.module.css';
 import { FindingDetails, RunFindings } from './RunFindings';
 import { RunLogs } from './RunLogs';
@@ -172,14 +174,13 @@ export function RunDetails({
         <section className={styles.detail} aria-label="Selected check">
           {missingCheck ? (
             <p role="alert">
-              The linked result is no longer in the saved PR summary. Select a current check
+              <RunStatus status="not_observed" label="Result not found" />
               {facts.identity ? (
                 <>
                   {' '}
-                  for source <code title={facts.identity}>{shortHash(facts.identity)}</code>
+                  Source <code title={facts.identity}>{shortHash(facts.identity)}</code>
                 </>
               ) : null}
-              {'.'}
             </p>
           ) : selected ? (
             <>
@@ -230,7 +231,7 @@ export function RunDetails({
                     ) : null}
                   </div>
                   <pre>{selected.log}</pre>
-                  {selected.truncated ? <p>The stored log is truncated.</p> : null}
+                  {selected.truncated ? <p>Truncated log</p> : null}
                 </section>
               ) : null}
               {evidence.length ? (
@@ -251,8 +252,11 @@ export function RunDetails({
             </>
           ) : (
             <p>
-              No check results have been recorded for this PR.
-              {facts.archived ? null : ' Open the PR to run its checks.'}
+              {view.items.length || runResult(record, view).value === 'Not run yet' ? (
+                <RunStatus status="not_observed" label="Not run" />
+              ) : (
+                <RunStatus status="not_applicable" label="Schema not set" />
+              )}
             </p>
           )}
         </section>
@@ -327,6 +331,9 @@ export function RunDetails({
             />
           </TabsContent>
         </Tabs>
+      )}
+      {record.kind === 'pull-request' && (
+        <PullRequestRuns record={record} projectId={projectId} params={params} />
       )}
     </>
   );

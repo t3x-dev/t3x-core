@@ -33,14 +33,14 @@ export function usePullRequestChangePreview(
     ])
       .then(([head, baseline, recorded]) => {
         if (!head.content?.trees || !baseline.content?.trees)
-          throw new Error('Field preview is unavailable for these revisions.');
+          throw new Error('Preview not available');
         if (
           head.hash !== source ||
           baseline.hash !== base ||
           head.project_id !== projectId ||
           baseline.project_id !== projectId
         )
-          throw new Error('The comparison returned a different project or revision.');
+          throw new Error('Comparison version changed');
         const diff = committedStateDiff(baseline.content, head.content, recorded);
         const { changes, moves } = diff.moved ?? { changes: diff.changes, moves: undefined };
         if (!cancelled)
@@ -58,7 +58,7 @@ export function usePullRequestChangePreview(
           setResult({
             key,
             changes: [],
-            error: 'Field preview unavailable. The comparison summary remains below.',
+            error: 'Preview not available',
           });
       });
     return () => {

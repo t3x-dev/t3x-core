@@ -2,6 +2,7 @@
 
 import { GitBranch, Trash2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { RunStatus } from '@/components/checks/RunStatus';
 import { Button } from '@/components/ui/button';
 import { type BranchToDelete, useDeleteBranch } from '@/hooks/projects/useDeleteBranch';
 import styles from './PullRequestClose.module.css';
@@ -50,11 +51,7 @@ export function DeleteBranch({
       >
         <p>
           <strong>Delete {name}?</strong>
-          <span>
-            {asking === 'not_merged'
-              ? 'It has commits that are on no other branch. You can restore it right after.'
-              : 'Its commits stay. You can restore it right after.'}
-          </span>
+          {asking === 'not_merged' && <RunStatus status="warning" label="Unmerged commits" />}
         </p>
         <Button
           type="button"

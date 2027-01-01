@@ -46,14 +46,14 @@ it('asks once more when commits are only there', async () => {
   api.deleteBranch.mockRejectedValueOnce(new ApiError('BRANCH_NOT_MERGED', 'Not merged'));
   render(<Page />);
   press('Delete branch');
-  expect(await screen.findByText(/commits that are on no other branch/)).toBeVisible();
+  expect(await screen.findByText('Unmerged commits')).toBeVisible();
   // The safe answer has the place of the first button.
   await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus());
   press('Cancel');
   expect(api.deleteBranch).toHaveBeenCalledOnce();
   api.deleteBranch.mockRejectedValueOnce(new ApiError('BRANCH_NOT_MERGED', 'Not merged'));
   press('Delete branch');
-  await screen.findByText(/commits that are on no other branch/);
+  await screen.findByText('Unmerged commits');
   press('Delete branch');
   expect(await screen.findByText('idea is deleted.')).toBeVisible();
   expect(api.deleteBranch).toHaveBeenLastCalledWith('p', 'idea', 'sha256:head', true);
