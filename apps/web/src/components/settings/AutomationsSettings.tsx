@@ -1,34 +1,17 @@
 'use client';
 
-import { isRecipeStepAvailable, isRecipeTriggerAvailable } from '@t3x-dev/api-client';
-import { Webhook, Zap } from 'lucide-react';
+import { Webhook } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { AlertDialog } from '@/components/ui/alert-dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { useProjectDetail } from '@/hooks/projects/useProjectDetail';
-import { useRecipeCommands } from '@/hooks/recipes/useRecipeCommands';
 import { useAutomations } from '@/hooks/settings/useAutomations';
 import { useRowAction } from '@/hooks/settings/useRowAction';
 import { useWebhookCommands } from '@/hooks/webhooks/useWebhookCommands';
 import palette from '@/styles/management-palette.module.css';
-import type {
-  CreateRecipeInput,
-  CreateWebhookInput,
-  Recipe,
-  UpdateRecipeInput,
-  UpdateWebhookInput,
-  WebhookData,
-} from '@/types/api';
-import { RecipeForm } from './RecipeForm';
-import styles from './RecipeForm.module.css';
+import type { CreateWebhookInput, UpdateWebhookInput, WebhookData } from '@/types/api';
 import {
   IconTile,
   RowButton,
@@ -40,27 +23,18 @@ import {
   type Tone,
 } from './SettingsList';
 import { WebhookForm } from './WebhookForm';
+import styles from './WebhookForm.module.css';
 
-type Editor =
-  | { kind: 'recipe'; recipe: Recipe | null }
-  | { kind: 'webhook'; webhook: WebhookData | null };
-
-const STEPS: Record<string, string> = {
-  send_webhook: 'send a webhook',
-  run_eval: 'run validation',
-  export_report: 'export a report',
-};
 const words = (event: string) => (event === '*' ? 'every event' : event.replaceAll(/[._]/g, ' '));
 
-/** What T3X does by itself: recipes and webhooks, from every repository, in one list. */
+/** The webhooks of every repository, in one list. */
 export function AutomationsSettings() {
   const scope = useSearchParams().get('project')?.trim() ?? '';
   const { data, error, isLoading, refetch } = useAutomations();
   const scoped = useProjectDetail(scope || null, true).project;
-  const recipesApi = useRecipeCommands();
   const webhooksApi = useWebhookCommands();
   const { busy, run } = useRowAction();
-  const [editor, setEditor] = useState<Editor | null>(null);
+  const [editor, setEditor] = useState<{ webhook: WebhookData | null } | null>(null);
   const [removing, setRemoving] = useState<{
     id: string;
     name: string;
@@ -70,7 +44,6 @@ export function AutomationsSettings() {
   const [tests, setTests] = useState<Record<string, { label: string; tone: Tone }>>({});
 
   const inScope = ({ project_id }: { project_id: string | null }) => !scope || project_id === scope;
-  const recipes = data?.recipes.filter(inScope) ?? [];
   const webhooks = data?.webhooks.filter(inScope) ?? [];
   const known = (id: string | null) => data?.projects.find((row) => row.project_id === id);
   const project = (id: string | null) =>
@@ -80,7 +53,7 @@ export function AutomationsSettings() {
   const canCreate = scope ? scoped !== null && scoped.canEdit !== false : data !== null;
 
   const change = (id: string, action: () => Promise<unknown>, done: string) =>
-    run(id, () => action().then(refetch), done, 'Could not change this automation.');
+    run(id, () => action().then(refetch), done, 'Could not change this webhook.');
 
   async function test(webhook: WebhookData) {
     const id = webhook.webhook_id;
@@ -106,91 +79,28 @@ export function AutomationsSettings() {
 
   return (
     <SettingsGroup
-      title="Automations"
+      title="Webhooks"
       main
       action={
         canCreate && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <RowButton variant="default">New automation</RowButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className={palette.scope}>
-              <DropdownMenuItem onSelect={() => setEditor({ kind: 'recipe', recipe: null })}>
-                Recipe
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setEditor({ kind: 'webhook', webhook: null })}>
-                Webhook
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <RowButton variant="default" onClick={() => setEditor({ webhook: null })}>
+            New webhook
+          </RowButton>
         )
       }
     >
       {error ? (
         <SettingsNote error retry={refetch}>
-          {formatUserFacingError(error, 'Could not load your automations.')}
+          {formatUserFacingError(error, 'Could not load your webhooks.')}
         </SettingsNote>
       ) : !data ? (
         <SettingsNote>{isLoading ? 'Loading' : 'Not available'}</SettingsNote>
-      ) : recipes.length + webhooks.length === 0 ? (
-        <SettingsNote>No automations yet.</SettingsNote>
+      ) : webhooks.length === 0 ? (
+        <SettingsNote>
+          No webhooks yet. A webhook tells another tool when something happens here.
+        </SettingsNote>
       ) : (
-        <SettingsList label="Automations">
-          {recipes.map((recipe) => {
-            const starts =
-              isRecipeTriggerAvailable(recipe.trigger.event) &&
-              recipe.steps.every(isRecipeStepAvailable);
-            return (
-              <SettingsRow
-                key={recipe.id}
-                icon={
-                  <IconTile>
-                    <Zap />
-                  </IconTile>
-                }
-                name={recipe.name}
-                detail={project(recipe.project_id)}
-                title={`When ${words(recipe.trigger.event)}: ${recipe.steps
-                  .map(({ action }) => STEPS[action] ?? words(action))
-                  .join(', ')}`}
-                status={!recipe.enabled ? 'Off' : starts ? 'On' : 'Cannot start'}
-                tone={!recipe.enabled ? undefined : starts ? 'good' : 'bad'}
-                action={
-                  canEdit(recipe.project_id) && (
-                    <RowMenu
-                      label={`Manage ${recipe.name}`}
-                      disabled={busy === recipe.id}
-                      items={[
-                        { label: 'Edit', onSelect: () => setEditor({ kind: 'recipe', recipe }) },
-                        {
-                          label: recipe.enabled ? 'Turn off' : 'Turn on',
-                          onSelect: () =>
-                            void change(
-                              recipe.id,
-                              () =>
-                                recipesApi.updateRecipe(recipe.project_id, recipe.id, {
-                                  enabled: !recipe.enabled,
-                                }),
-                              `${recipe.name} is ${recipe.enabled ? 'off' : 'on'}`
-                            ),
-                        },
-                        {
-                          label: 'Delete',
-                          danger: true,
-                          onSelect: () =>
-                            setRemoving({
-                              id: recipe.id,
-                              name: recipe.name,
-                              run: () => recipesApi.deleteRecipe(recipe.project_id, recipe.id),
-                            }),
-                        },
-                      ]}
-                    />
-                  )
-                }
-              />
-            );
-          })}
+        <SettingsList label="Webhooks">
           {webhooks.map((webhook) => {
             const id = webhook.webhook_id;
             const name = URL.parse(webhook.url)?.host ?? webhook.url;
@@ -214,7 +124,7 @@ export function AutomationsSettings() {
                       label={`Manage ${name}`}
                       disabled={busy === id}
                       items={[
-                        { label: 'Edit', onSelect: () => setEditor({ kind: 'webhook', webhook }) },
+                        { label: 'Edit', onSelect: () => setEditor({ webhook }) },
                         {
                           label: 'Send test',
                           disabled: !webhook.active,
@@ -246,10 +156,9 @@ export function AutomationsSettings() {
       )}
 
       {editor && (
-        <AutomationEditor
-          editor={editor}
+        <WebhookEditor
+          webhook={editor.webhook}
           scope={scope}
-          projectName={project}
           onSaved={refetch}
           onClose={() => setEditor(null)}
         />
@@ -273,27 +182,23 @@ export function AutomationsSettings() {
   );
 }
 
-function AutomationEditor({
-  editor,
+function WebhookEditor({
+  webhook,
   scope,
-  projectName,
   onSaved,
   onClose,
 }: {
-  editor: Editor;
+  webhook: WebhookData | null;
   scope: string;
-  projectName: (id: string | null) => string;
   onSaved: () => void;
   onClose: () => void;
 }) {
   const local = process.env.NEXT_PUBLIC_AUTH_DISABLED?.toLowerCase() === 'true';
-  const recipesApi = useRecipeCommands();
   const webhooksApi = useWebhookCommands();
-  const existing = editor.kind === 'recipe' ? editor.recipe : editor.webhook;
-  const [projectId, setProjectId] = useState(existing?.project_id ?? scope);
+  const [projectId, setProjectId] = useState(webhook?.project_id ?? scope);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const asksProject = !existing && !scope;
+  const asksProject = !webhook && !scope;
 
   async function save(action: () => Promise<unknown>) {
     setBusy(true);
@@ -311,58 +216,27 @@ function AutomationEditor({
   return (
     <Sheet open onOpenChange={(open) => !open && !busy && onClose()}>
       <SheetContent className={`${palette.scope} ${styles.drawer}`}>
-        <SheetTitle>
-          {existing ? 'Edit' : 'New'} {editor.kind}
-        </SheetTitle>
+        <SheetTitle>{webhook ? 'Edit' : 'New'} webhook</SheetTitle>
         <SheetDescription className="sr-only">When it starts, and what it does.</SheetDescription>
-        {editor.kind === 'recipe' ? (
-          <RecipeForm
-            recipe={editor.recipe}
-            projectName={projectName(projectId)}
-            projectSelection={
-              asksProject ? { value: projectId, onChange: setProjectId } : undefined
-            }
-            loading={busy}
-            error={error}
-            onCancel={onClose}
-            onSubmit={(input) =>
-              save(() =>
-                editor.recipe
-                  ? recipesApi.updateRecipe(
-                      editor.recipe.project_id,
-                      editor.recipe.id,
-                      input as UpdateRecipeInput
-                    )
-                  : recipesApi.createRecipe(projectId, input as CreateRecipeInput)
-              )
-            }
-          />
-        ) : (
-          <WebhookForm
-            webhook={editor.webhook}
-            projectSelection={
-              asksProject
-                ? { value: projectId, onChange: setProjectId, required: !local }
-                : undefined
-            }
-            loading={busy}
-            error={error}
-            onCancel={onClose}
-            onSubmit={(input) =>
-              save(() =>
-                editor.webhook
-                  ? webhooksApi.updateWebhook(
-                      editor.webhook.webhook_id,
-                      input as UpdateWebhookInput
-                    )
-                  : webhooksApi.createWebhook({
-                      ...(input as CreateWebhookInput),
-                      project_id: projectId || undefined,
-                    })
-              )
-            }
-          />
-        )}
+        <WebhookForm
+          webhook={webhook}
+          projectSelection={
+            asksProject ? { value: projectId, onChange: setProjectId, required: !local } : undefined
+          }
+          loading={busy}
+          error={error}
+          onCancel={onClose}
+          onSubmit={(input) =>
+            save(() =>
+              webhook
+                ? webhooksApi.updateWebhook(webhook.webhook_id, input as UpdateWebhookInput)
+                : webhooksApi.createWebhook({
+                    ...(input as CreateWebhookInput),
+                    project_id: projectId || undefined,
+                  })
+            )
+          }
+        />
       </SheetContent>
     </Sheet>
   );

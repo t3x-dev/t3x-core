@@ -6,10 +6,10 @@ import {
   ensureMainBranch,
   insertConversation,
   insertProject,
-  insertSourceTextRevision,
   insertTurn,
   insertYOpsLogEntry,
   markConversationCommitted,
+  sourceTextRevisions,
 } from '@t3x-dev/storage';
 import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
@@ -161,7 +161,8 @@ describe('source evidence routes', () => {
       role: 'assistant',
       content: 'Prepared for review.',
     });
-    await insertSourceTextRevision(mockDB, {
+    await mockDB.insert(sourceTextRevisions).values({
+      revisionId: 'revision',
       projectId: project.projectId,
       conversationId: conversation.conversationId,
       turnHash: turn.turnHash,
@@ -174,6 +175,7 @@ describe('source evidence routes', () => {
       baseContent: turn.content,
       content: 'Move rollout to 20 percent.',
       spans: [],
+      baseContentHash: 'hash',
     });
     const commit = await commitConversation(
       project.projectId,

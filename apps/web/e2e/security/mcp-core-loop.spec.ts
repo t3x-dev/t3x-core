@@ -86,23 +86,16 @@ async function qualifyCore(input: {
     outsider,
     limited,
     readonly,
-    delivery,
-    deliveryReader,
-    foreignDelivery,
+    restorer,
+    foreignRestorer,
   ] = [
     mcpClient(input.operatorSession),
     mcpClient(agent.key),
     mcpClient(input.outsiderSession),
     mcpClient(otherKey.key),
     mcpClient(agent.key, 'read-only'),
-    mcpClient(
-      agent.key,
-      qualificationPhase === 'restore'
-        ? 'state:restore'
-        : 'delivery,delivery:prepare'
-    ),
-    mcpClient(input.operatorSession, 'delivery'),
-    mcpClient(input.outsiderSession, 'delivery:prepare,state:restore'),
+    mcpClient(agent.key, 'state:restore'),
+    mcpClient(input.outsiderSession, 'state:restore'),
   ];
   const revokeAgent = async () => {
     if (input.web) {
@@ -123,9 +116,8 @@ async function qualifyCore(input: {
         outsider,
         limited,
         readonly,
-        delivery,
-        deliveryReader,
-        foreignDelivery,
+        restorer,
+        foreignRestorer,
       ].map((client) => client.connect())
     );
     expect((await readonly.list()).tools.map(({ name }) => name)).not.toContain('t3x_commit');
@@ -572,21 +564,21 @@ async function qualifyCore(input: {
         source_commit_digest: committed.commit_digest,
       };
       await denied(readonly, restoreTool, restoreArgs);
-      await denied(foreignDelivery, restoreTool, restoreArgs);
-      await denied(delivery, restoreTool, {
+      await denied(foreignRestorer, restoreTool, restoreArgs);
+      await denied(restorer, restoreTool, {
         ...restoreArgs,
         expected_workspace_revision: restoreArgs.expected_workspace_revision + 1,
       });
-      await denied(delivery, restoreTool, {
+      await denied(restorer, restoreTool, {
         ...restoreArgs,
         expected_ref_head: committed.commit_digest,
       });
-      await denied(delivery, restoreTool, {
+      await denied(restorer, restoreTool, {
         ...restoreArgs,
         source_commit_digest: 'sha256:' + '0'.repeat(64),
       });
       const recovered = await invoke<{ schemaHash: string; issues: unknown[]; kind: string }>(
-        delivery,
+        restorer,
         restoreTool,
         restoreArgs
       );
@@ -596,9 +588,9 @@ async function qualifyCore(input: {
         sourceStateDigest: state.sourceState.digest,
         schemaHash: bound.schema_hash,
       });
-      expect(await invoke(delivery, restoreTool, restoreArgs)).toMatchObject({ kind: 'reused' });
+      expect(await invoke(restorer, restoreTool, restoreArgs)).toMatchObject({ kind: 'reused' });
       const afterRestore = await activity(one.workspace_id);
-      await denied(delivery, restoreTool, {
+      await denied(restorer, restoreTool, {
         ...restoreArgs,
         source_commit_digest: initialCommit,
         expected_workspace_revision: afterRestore.workspaceRevision,
@@ -656,7 +648,7 @@ async function qualifyCore(input: {
         request_id: randomUUID(),
       };
       const incomplete = await invoke<{ issues: unknown[]; schemaHash: string }>(
-        delivery,
+        restorer,
         restoreTool,
         incompatibleRestore
       );
@@ -671,54 +663,6 @@ async function qualifyCore(input: {
       expect(await activity(one.workspace_id)).toMatchObject({ compositionRevision: 1 });
       return;
     }
-    const deliveryTool = 't3x_workspace_delivery';
-    const listArgs = { action: 'list', project_id, workspace_id: one.workspace_id };
-    const deliveryState = await invoke<{
-      workspace_revision: number;
-      commit_digest: string;
-      targets: { id: string }[];
-    }>(deliveryReader, deliveryTool, listArgs);
-    expect(deliveryState.commit_digest).toBe(committed.commit_digest);
-    expect(deliveryState.targets.map((t) => t.id)).toContain('t3x:portable-artifact');
-    const prepareArgs = {
-      ...listArgs,
-      action: 'prepare',
-      request_id: randomUUID(),
-      workspace_revision: deliveryState.workspace_revision,
-      commit_digest: committed.commit_digest,
-    };
-    await denied(deliveryReader, deliveryTool, prepareArgs);
-    const portable = await invoke<{
-      receipt: { id: string; artifactDigest: string; status: string };
-      artifact: {
-        sourceCommit: { digest: string };
-        schemaDigest: string;
-        content: string;
-        byteLength: number;
-        byteDigest: string;
-      };
-    }>(delivery, deliveryTool, prepareArgs);
-    expect(portable.receipt.status).toBe('prepared');
-    expect(portable.artifact.schemaDigest).toBe(bound.schema_hash);
-    expect(portable.artifact.sourceCommit.digest).toBe(committed.commit_digest);
-    expect(portable.artifact.byteLength).toBe(Buffer.byteLength(portable.artifact.content));
-    expect(portable.artifact.byteDigest).toBe(
-      'sha256:' + createHash('sha256').update(portable.artifact.content).digest('hex')
-    );
-    expect(portable.receipt.artifactDigest).toBe(portable.artifact.byteDigest);
-    expect(await invoke(deliveryReader, deliveryTool, listArgs)).toMatchObject({
-      receipts: [expect.objectContaining({ id: portable.receipt.id })],
-    });
-    await denied(delivery, deliveryTool, {
-      ...prepareArgs,
-      workspace_revision: deliveryState.workspace_revision + 1,
-    });
-    await denied(delivery, deliveryTool, {
-      ...prepareArgs,
-      workspace_id,
-      request_id: randomUUID(),
-    });
-    await denied(foreignDelivery, deliveryTool, { ...prepareArgs, request_id: randomUUID() });
     // Two fixed Reviews observe one basis. Advancing it invalidates the loser.
     await write({
       ...valid,
@@ -739,20 +683,6 @@ async function qualifyCore(input: {
       expected_head: committed.commit_digest,
     });
     expect(advanced.commit_digest).not.toBe(committed.commit_digest);
-    expect(await invoke(delivery, deliveryTool, prepareArgs)).toEqual(portable);
-    await denied(delivery, deliveryTool, { ...prepareArgs, request_id: randomUUID() });
-    const latest = await invoke<{ workspace_revision: number }>(
-      deliveryReader,
-      deliveryTool,
-      listArgs
-    );
-    const next = await invoke<typeof portable>(delivery, deliveryTool, {
-      ...prepareArgs,
-      commit_digest: advanced.commit_digest,
-      workspace_revision: latest.workspace_revision,
-      request_id: randomUUID(),
-    });
-    expect(next.artifact.byteDigest).not.toBe(portable.artifact.byteDigest);
     await denied(machine, 'decide_transition', decideArgs(losingReview));
     const historical = await invoke(machine, 't3x_commit_result', {
       project_id,
@@ -772,9 +702,8 @@ async function qualifyCore(input: {
         outsider,
         limited,
         readonly,
-        delivery,
-        deliveryReader,
-        foreignDelivery,
+        restorer,
+        foreignRestorer,
       ].map((client) => client.close())
     );
   }

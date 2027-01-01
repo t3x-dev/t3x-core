@@ -25,7 +25,6 @@ import {
   insertProject,
   permanentDeleteProject,
   projects,
-  putBusinessRules,
   repositoryPathError,
   restoreProject,
   seedDemoWorkspace,
@@ -1192,68 +1191,5 @@ projectRoutes.openapi(verifyProjectRoute, async (c) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     return c.json({ success: false as const, error: { code: 'VERIFY_FAILED', message } }, 500);
-  }
-});
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Business Rules
-// ═══════════════════════════════════════════════════════════════════════════
-
-const BusinessRuleSchema = z.object({
-  id: z.string().min(1),
-  type: z.enum(['rule', 'llm']),
-  rule: z.string().optional(),
-  prompt: z.string().optional(),
-  message: z.string().optional(),
-  severity: z.enum(['error', 'warning']),
-});
-
-const putBusinessRulesRoute = createRoute({
-  method: 'put',
-  path: '/v1/projects/{id}/business-rules',
-  tags: ['Projects'],
-  summary: 'Update project business rules',
-  request: {
-    params: IdParamSchema,
-    body: {
-      content: {
-        'application/json': {
-          schema: z.strictObject({ rules: z.array(BusinessRuleSchema) }),
-        },
-      },
-    },
-  },
-  responses: {
-    200: {
-      description: 'Updated business rules',
-      content: {
-        'application/json': {
-          schema: SuccessResponseSchema(z.object({ rules: z.array(BusinessRuleSchema) })),
-        },
-      },
-    },
-    404: {
-      description: 'Project not found',
-      content: { 'application/json': { schema: ErrorResponseSchema } },
-    },
-  },
-});
-
-// @ts-expect-error - OpenAPI handler return type
-projectRoutes.openapi(putBusinessRulesRoute, async (c) => {
-  const { id } = c.req.valid('param');
-  const { rules } = c.req.valid('json');
-  try {
-    const db = await getDB();
-
-    // Access control check
-    const accessResult = await assertProjectAccess(c, db, id);
-    if (accessResult instanceof Response) return accessResult;
-
-    const updated = await putBusinessRules(db, id, rules);
-    return c.json({ success: true as const, data: { rules: updated } }, 200);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown error';
-    return c.json({ success: false as const, error: { code: 'PUT_RULES_FAILED', message } }, 500);
   }
 });

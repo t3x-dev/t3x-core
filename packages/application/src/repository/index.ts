@@ -8,5 +8,4 @@ export * from './merge-paths';
 export * from './pageCheck';
 export * from './pageDesign';
 export * from './statePresentation';
-export * from './workspaceDelivery';
 export * from './writers';

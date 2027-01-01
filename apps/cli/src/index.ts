@@ -28,7 +28,6 @@ import { registerDiffCommand } from './commands/diff.js';
 // Independent commands (unchanged)
 import { registerExportCommands } from './commands/export.js';
 import { registerExtractCommands } from './commands/extract.js';
-import { registerGateCommands } from './commands/gate.js';
 import { registerImportCommands } from './commands/import.js';
 import {
   registerCreateProject,
@@ -131,7 +130,6 @@ registerConfigCommands(configCmd);
 registerStatusCommands(program);
 registerExtractCommands(program);
 registerShareCommands(program);
-registerGateCommands(program);
 registerExportCommands(program);
 registerImportCommands(program);
 registerSchemaCommands(program);
@@ -154,7 +152,6 @@ hideCommand(findCommand(program, 'current-branch'));
 hideCommand(findCommand(program, 'health'));
 hideCommand(findCommand(program, 'status'));
 hideCommand(findCommand(program, 'share'));
-hideCommand(findCommand(program, 'gate'));
 hideCommand(findCommand(program, 'export'));
 hideCommand(findCommand(program, 'import'));
 hideCommand(findCommand(program, 'schema'));

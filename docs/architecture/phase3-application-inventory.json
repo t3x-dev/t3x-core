@@ -33,9 +33,9 @@
     }
   ],
   "apiRouteAuthorization": {
-    "routeFiles": 77,
-    "filesUsingGetDB": 75,
-    "filesUsingAssertProjectAccess": 56,
+    "routeFiles": 73,
+    "filesUsingGetDB": 71,
+    "filesUsingAssertProjectAccess": 52,
     "filesUsingRequireTransitionAuthority": 8,
     "getDBWithoutProjectAccess": [
       "packages/api/src/routes/auth-local.openapi.ts",

@@ -9,7 +9,6 @@ import {
   createDefaultProviderRegistry,
   DEFAULT_OPENAI_MODEL,
   getModelInfo,
-  type LLMProvider,
   type ProviderRegistry,
   type RegistryConfig,
   registerDefaultProviders,
@@ -108,16 +107,4 @@ export async function refreshProviderRegistryConfig(): Promise<void> {
 export function resetProviderRegistry(): void {
   registry = null;
   registryInit = null;
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Convenience Helpers
-// ═══════════════════════════════════════════════════════════════════════════
-
-/**
- * Get the LLM provider for generation, with fallback to legacy behavior.
- */
-export async function getLLMProvider(): Promise<LLMProvider | null> {
-  const reg = await getProviderRegistry();
-  return reg.getForRole<LLMProvider>('generation');
 }

@@ -10,7 +10,6 @@
 // Utils (pure functions - ID generation, hash computation, timestamps)
 export {
   computeJCSHash,
-  computeTextHash,
   computeTurnHash,
   generateBranchId,
   generateConstraintId,

@@ -7,7 +7,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeJCSHash,
-  computeTextHash,
   computeTurnHash,
   generateBranchId,
   generateConversationId,
@@ -179,41 +178,6 @@ describe('Storage Utils', () => {
 
         const hash1 = computeTurnHash({ ...base, parent_turn_hash: null });
         const hash2 = computeTurnHash({ ...base, parent_turn_hash: 'sha256:abc' });
-        expect(hash1).not.toBe(hash2);
-      });
-    });
-
-    describe('computeTextHash', () => {
-      it('returns sha256: prefixed hash', () => {
-        const hash = computeTextHash('Hello world');
-        expect(hash).toMatch(/^sha256:[a-f0-9]{64}$/);
-      });
-
-      it('produces same hash for identical text', () => {
-        const hash1 = computeTextHash('Test text');
-        const hash2 = computeTextHash('Test text');
-        expect(hash1).toBe(hash2);
-      });
-
-      it('produces different hash for different text', () => {
-        const hash1 = computeTextHash('Text A');
-        const hash2 = computeTextHash('Text B');
-        expect(hash1).not.toBe(hash2);
-      });
-
-      it('handles empty string', () => {
-        const hash = computeTextHash('');
-        expect(hash).toMatch(/^sha256:[a-f0-9]{64}$/);
-      });
-
-      it('handles unicode text', () => {
-        const hash = computeTextHash('Hello 世界 🌍');
-        expect(hash).toMatch(/^sha256:[a-f0-9]{64}$/);
-      });
-
-      it('is case sensitive', () => {
-        const hash1 = computeTextHash('Hello');
-        const hash2 = computeTextHash('hello');
         expect(hash1).not.toBe(hash2);
       });
     });

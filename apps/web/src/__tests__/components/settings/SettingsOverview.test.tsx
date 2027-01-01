@@ -53,7 +53,7 @@ vi.mock('@/hooks/access/useMcpDelegations', () => ({
   useConnectedApps: () => ({ data: { apps: [{ expiresAt: null }] } }),
 }));
 vi.mock('@/hooks/settings/useAutomations', () => ({
-  useAutomations: () => ({ data: { recipes: [{ enabled: false }], webhooks: [{ active: true }] } }),
+  useAutomations: () => ({ data: { webhooks: [{ active: false }, { active: true }] } }),
 }));
 vi.mock('@/hooks/accounts/useNamespaceCollaboration', () => ({
   useNamespaceCollaboration: () => ({
@@ -85,7 +85,7 @@ it('gives every page one line with what matters and a way in', () => {
   expect(row('AI models')).toHaveTextContent('GPT-5.4');
   expect(row('Connections')).toHaveTextContent(/1 app, 2 API keys.*1 to renew/);
   expect(row('Members')).toHaveTextContent(/2 people.*1 invited/);
-  expect(row('Automations')).toHaveTextContent(/2.*1 off/);
+  expect(row('Webhooks')).toHaveTextContent(/2.*1 off/);
   expect(screen.getByRole('link', { name: 'Open Members' })).toHaveAttribute(
     'href',
     '/settings/members?namespace=dana'

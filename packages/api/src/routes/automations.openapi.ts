@@ -9,7 +9,6 @@ import {
 } from '../lib/project-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 import { WebhookResponse } from '../schemas/webhook-contracts';
-import { RecipeResponseSchema } from './recipes.openapi';
 import { toMaskedWebhook } from './webhooks.openapi';
 
 export const automationsRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
@@ -18,10 +17,10 @@ const listAutomationsRoute = createRoute({
   method: 'get',
   path: '/v1/automations',
   tags: ['Automations'],
-  summary: 'List the recipes and webhooks of every project the caller may list',
+  summary: 'List the webhooks of every project the caller may list',
   responses: {
     200: {
-      description: 'All automations, and the projects they belong to',
+      description: 'All webhooks, and the projects they belong to',
       content: {
         'application/json': {
           schema: SuccessResponseSchema(
@@ -29,7 +28,6 @@ const listAutomationsRoute = createRoute({
               projects: z.array(
                 z.object({ project_id: z.string(), name: z.string(), can_edit: z.boolean() })
               ),
-              recipes: z.array(RecipeResponseSchema),
               webhooks: z.array(WebhookResponse),
             })
           ),
@@ -48,7 +46,7 @@ automationsRoutes.openapi(listAutomationsRoute, async (c) => {
   if (!authority && !isAuthenticationDisabled())
     return c.json(createError('FORBIDDEN', 'Project access denied'), 403);
   const db = await getDB();
-  const { projects, recipes, webhooks } = await listAutomations(db, { authority });
+  const { projects, webhooks } = await listAutomations(db, { authority });
   const actions = await listAuthorizedProjectActionsForPage(
     c,
     db,
@@ -62,7 +60,6 @@ automationsRoutes.openapi(listAutomationsRoute, async (c) => {
           ...project,
           can_edit: actions.get(project.project_id)?.includes('project:edit') ?? false,
         })),
-        recipes,
         webhooks: webhooks.map(toMaskedWebhook),
       },
     },

@@ -105,7 +105,6 @@ import {
   revisePresentationDef,
   revisePresentationHandler,
 } from './tools/state-presentation.js';
-import { workspaceDeliveryDef, workspaceDeliveryHandler } from './tools/workspace-delivery.js';
 
 // ── Toolset registry ──
 
@@ -150,7 +149,6 @@ const BUSINESS_TOOLS: ToolEntry[] = [
   { def: readPresentationDef, handler: readPresentationHandler },
   { def: revisePresentationDef, handler: revisePresentationHandler },
   { def: restoreContentDef, handler: restoreContentHandler },
-  { def: workspaceDeliveryDef, handler: workspaceDeliveryHandler },
   { def: workspaceValidationDef, handler: workspaceValidationHandler },
 ];
 
@@ -201,7 +199,7 @@ Transition lifecycle (only if the opt-in transition toolset and API backend are 
 t3x_committed_state reads and exports a committed State.`;
 
 const BUSINESS_INSTRUCTIONS = `Use the advertised T3X tools and their enabled actions. The API authorizes each request.
-When a tool returns isError, read the message, diagnostic reference, and any next action in its text response. Tell the user when an unexpected error blocks the task, a write's outcome is unconfirmed, or an authorized person must act. Include the failed operation, what is known, and the next action. Use the existing authorized reads to confirm an interrupted write before retrying. Read Run and Delivery statuses and Review findings even when the tool call succeeds.`;
+When a tool returns isError, read the message, diagnostic reference, and any next action in its text response. Tell the user when an unexpected error blocks the task, a write's outcome is unconfirmed, or an authorized person must act. Include the failed operation, what is known, and the next action. Use the existing authorized reads to confirm an interrupted write before retrying. Read Run statuses and Review findings even when the tool call succeeds.`;
 
 /** Sent only when the app can propose, so it never points at a tool the app does not have. */
 const PROPOSE_INSTRUCTIONS = `When the person settles something a connected repository records, or changes it, call t3x_propose_change in the same turn. They should not have to ask for it or fill in anything. A decision is a value, a choice, an addition or a removal they state as settled. Do not propose ideas they are still weighing, your own suggestions they have not accepted, or facts the repository does not cover. If you do not know which repository they mean, ask once.

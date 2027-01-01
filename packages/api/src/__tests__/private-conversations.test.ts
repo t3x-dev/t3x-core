@@ -6,10 +6,10 @@ import {
   findProjectById,
   insertConversation,
   insertProject,
-  insertSourceTextRevision,
   insertTurn,
   namespaceMemberships,
   projects,
+  sourceTextRevisions,
 } from '@t3x-dev/storage';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { createTestRateLimitStore, setupTestDB } from './setup';
@@ -29,7 +29,6 @@ let cleanup: () => Promise<void>;
 let projectId: string;
 let conversation: Conversation;
 let turn: Turn;
-let revisionId: string;
 const keys = { author: '', editor: '', outsider: '' };
 const userIds = { ...keys };
 
@@ -66,23 +65,22 @@ beforeAll(async () => {
   });
   const { conversationId } = conversation;
   turn = await insertTurn(db, { projectId, conversationId, role: 'user', content: WORDS });
-  revisionId = (
-    await insertSourceTextRevision(db, {
-      projectId,
-      conversationId,
-      turnHash: turn.turnHash,
-      turnRole: 'user',
-      action: 'replace',
-      startChar: 0,
-      endChar: 5,
-      selectedText: 'words',
-      replacementText: 'text',
-      baseContent: WORDS,
-      content: WORDS.replace('words', 'text'),
-      spans: [],
-      baseContentHash: 'hash',
-    } as never)
-  ).id;
+  await db.insert(sourceTextRevisions).values({
+    revisionId: 'revision',
+    projectId,
+    conversationId,
+    turnHash: turn.turnHash,
+    turnRole: 'user',
+    action: 'replace',
+    startChar: 0,
+    endChar: 5,
+    selectedText: 'words',
+    replacementText: 'text',
+    baseContent: WORDS,
+    content: WORDS.replace('words', 'text'),
+    spans: [],
+    baseContentHash: 'hash',
+  });
 });
 
 afterAll(async () => {
@@ -131,7 +129,6 @@ it('shows a conversation at no address to another member, and at every one to it
     '/v1/conversations',
     '/v1/conversations/{id}',
     '/v1/projects/{projectId}/sources/conversations/{conversationId}',
-    '/v1/source-text-revisions',
     '/v1/turns',
     '/v1/turns/{hash}',
     '/v1/turns/{hash}/chain',
@@ -146,7 +143,6 @@ it('lets no other member change it, or use it in work of their own', async () =>
     ['PUT', `/v1/conversations/${id}`, { title: 'Mine' }],
     ['PATCH', `/v1/conversations/${id}/rename`, { alias: 'mine' }],
     ['DELETE', `/v1/conversations/${id}`],
-    ['PATCH', `/v1/source-text-revisions/${revisionId}`, { status: 'saved' }],
     [
       'POST',
       '/v1/turns',

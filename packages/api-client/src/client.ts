@@ -42,13 +42,6 @@ import {
 } from './state-presentation.js';
 import type { ListProjectsParams, RepositoryAddress, RepositoryNameCheck } from './types';
 import {
-  type WorkspaceDeliveryInput,
-  type WorkspaceDeliveryList,
-  WorkspaceDeliveryListSchema,
-  type WorkspaceDeliveryResult,
-  WorkspaceDeliveryResultSchema,
-} from './workspace-delivery.js';
-import {
   type RunWorkspaceValidationInput,
   type WorkspaceValidationDetails,
   WorkspaceValidationDetailsSchema,
@@ -1295,35 +1288,6 @@ export class T3xClient {
       undefined,
       undefined,
       StatePresentationResultSchema
-    );
-  }
-
-  async listWorkspaceDeliveries(
-    projectId: string,
-    workspaceId: string
-  ): Promise<WorkspaceDeliveryList> {
-    return this.request(
-      'GET',
-      `/v1/projects/${encodeURIComponent(projectId)}/workspaces/${encodeURIComponent(workspaceId)}/deliveries`,
-      undefined,
-      undefined,
-      undefined,
-      WorkspaceDeliveryListSchema
-    );
-  }
-
-  async prepareWorkspaceDelivery(
-    projectId: string,
-    workspaceId: string,
-    input: WorkspaceDeliveryInput
-  ): Promise<WorkspaceDeliveryResult> {
-    return this.request(
-      'POST',
-      `/v1/projects/${encodeURIComponent(projectId)}/workspaces/${encodeURIComponent(workspaceId)}/deliveries`,
-      input,
-      undefined,
-      undefined,
-      WorkspaceDeliveryResultSchema
     );
   }
 

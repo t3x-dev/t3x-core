@@ -185,7 +185,6 @@ capabilities:
 | `state:presentation:revise` | Commit a complete author presentation on a ref at an expected head |
 | `pages:propose` | Offer a design for the shared page that a person approves in Share |
 | `state:restore` | Restore historical structured Content to a fresh owned Draft |
-| `delivery`, `delivery:prepare` | List targets and receipts, or prepare a portable artifact in an owned Workspace |
 | `runs:repository` | List saved repository evaluation Runs and read one by Run ID |
 | `transitions` | Inspect Transition, read fixed Review or Commit result, Transition resource |
 | `transitions:prepare` | Prepare an explicit proposal or a saved Draft Review |
@@ -304,17 +303,6 @@ its exact parent so historical Schema reads and fresh Workspaces can recover the
 parent’s verified binding. An ordinary presentation attachment or an older
 revision without that record supplies no binding evidence. After a lost response, read
 the ref and its presentation before deciding whether to submit another revision.
-
-### Workspace Delivery
-
-Call `t3x_workspace_delivery` with `action=list`, `project_id` and
-`workspace_id` to read targets, receipts, the current Workspace revision
-and its last committed digest. For `action=prepare`, pass that revision as
-`workspace_revision`, the exact `commit_digest`, and a UUID `request_id`.
-Reuse all three values to recover the same receipt after a lost response.
-A prepared receipt includes the portable bundle in `artifact.content`,
-with its UTF-8 byte length, SHA-256 digest and committed Schema digest.
-A failed preparation returns a failed receipt and a null artifact.
 
 ### Repository Runs
 

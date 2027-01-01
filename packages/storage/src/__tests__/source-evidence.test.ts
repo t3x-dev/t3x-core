@@ -4,9 +4,8 @@ import type { AnyDB } from '../adapters';
 import { insertProject } from '../queries/projects';
 import { seedDemoWorkspace } from '../queries/seed-demo-workspace';
 import { getConversationSourceEvidence } from '../queries/source-evidence';
-import { insertSourceTextRevision } from '../queries/source-text-revisions';
 import { insertTurn } from '../queries/turns';
-import { conversations } from '../schema';
+import { conversations, sourceTextRevisions } from '../schema';
 import { createTestDB, testData } from './setup';
 
 describe('conversation source evidence', () => {
@@ -32,7 +31,8 @@ describe('conversation source evidence', () => {
       role: 'assistant',
       content: 'The committed source remains independently readable.',
     });
-    const revision = await insertSourceTextRevision(db, {
+    await db.insert(sourceTextRevisions).values({
+      revisionId: 'revision',
       projectId: project.projectId,
       conversationId: conversation.conversationId,
       turnHash: first.turnHash,
@@ -45,6 +45,7 @@ describe('conversation source evidence', () => {
       baseContent: first.content,
       content: `${first.content.slice(0, 1).toUpperCase()}${first.content.slice(1)}`,
       spans: [],
+      baseContentHash: 'hash',
     });
 
     const record = await getConversationSourceEvidence(db, {
@@ -56,9 +57,7 @@ describe('conversation source evidence', () => {
     expect(record?.conversation?.conversationId).toBe(conversation.conversationId);
     expect(record?.turnCount).toBe(2);
     expect(record?.turns).toHaveLength(1);
-    expect(record?.revisions).toEqual([
-      expect.objectContaining({ revisionId: revision.revisionId }),
-    ]);
+    expect(record?.revisions).toEqual([expect.objectContaining({ revisionId: 'revision' })]);
     expect(record?.commitReferences).toEqual([
       expect.objectContaining({
         commitDigest: seeded.commit?.digest,

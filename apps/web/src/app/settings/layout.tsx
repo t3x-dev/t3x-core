@@ -46,7 +46,7 @@ function SettingsLayoutContent({ children }: { children: ReactNode }) {
       pages: [
         { href: '/settings/connections', label: 'Connections' },
         ...(local ? [] : [{ href: '/settings/members', label: 'Members' }]),
-        { href: AUTOMATIONS, label: 'Automations' },
+        { href: AUTOMATIONS, label: 'Webhooks' },
         ...(account?.authorized_actions.includes('content:manage')
           ? [{ href: '/settings/content', label: 'Published' }]
           : []),

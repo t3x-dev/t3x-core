@@ -203,24 +203,15 @@ export {
 // Semantic types (re-exported for convenience)
 // Re-export RelationType from semantic (tree-primary relation types)
 export type {
-  BusinessGateResult,
-  BusinessRuleConfig,
-  CoverageResult,
-  DimensionResult,
-  GateDimension,
-  GateResult,
   MergeDecision,
   MergeResolution,
   MergeResult,
   Relation,
   RelationType,
   SemanticContent,
-  SemanticGateResult,
-  SemanticIssue,
   SlotConflict,
   SlotDiff,
   SlotValue,
-  StructureGateResult,
   TreeDiff,
   TreeNode,
   ValidationError as SemanticValidationError,
@@ -235,10 +226,6 @@ export type {
 // ═══════════════════════════════════════════════════════════════════════════
 export {
   BLOB_TYPES,
-  // Business Gate
-  BusinessGate,
-  buildCoveragePrompt,
-  buildSemanticGatePrompt,
   // Validation
   checkRelationSanity,
   // Merge
@@ -247,13 +234,9 @@ export {
   // Diff
   diffCommits,
   diffSlots,
-  evaluateRule,
   executeMerge,
   flattenTree,
   flattenTrees,
-  // Gate
-  GateRunner,
-  type GateRunnerOptions,
   isBlob,
   LegacyRelationSchema,
   LegacySemanticContentSchema,
@@ -265,15 +248,12 @@ export {
   type MergeValue,
   mergeRelations,
   mergeValues,
-  parseCoverageResponse,
-  parseSemanticGateResponse,
   prepareMerge,
   // Constants
   RELATION_TYPES,
   RelationSchema,
   RelationTypeSchema,
   SemanticContentSchema,
-  SemanticGate,
   SlotValueSchema,
   // Serialization
   serializeForPrompt,

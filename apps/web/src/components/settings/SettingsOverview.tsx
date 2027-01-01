@@ -158,10 +158,7 @@ function Summary({
     ...(keys ?? []).map((key) => key.expires_at),
     ...(apps ?? []).map((app) => app.expiresAt),
   ].filter((date) => endsSoon(date)).length;
-  const off = automations
-    ? automations.recipes.filter((recipe) => !recipe.enabled).length +
-      automations.webhooks.filter((webhook) => !webhook.active).length
-    : 0;
+  const off = automations ? automations.webhooks.filter((webhook) => !webhook.active).length : 0;
   const repositories = usage?.storage.repositories.filter(({ deleted }) => !deleted).length;
 
   const open = (name: string, path: string) => {
@@ -222,10 +219,9 @@ function Summary({
           invited ? { status: `${invited} invited`, tone: 'wait' } : {}
         )}
       {row(
-        'Automations',
+        'Webhooks',
         '/settings/automations',
-        automations &&
-          (automations.recipes.length + automations.webhooks.length).toLocaleString('en'),
+        automations?.webhooks.length.toLocaleString('en') ?? null,
         off ? { status: `${off} off` } : {}
       )}
     </SettingsList>

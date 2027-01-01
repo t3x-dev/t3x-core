@@ -54,7 +54,6 @@ vi.mock('@t3x-dev/core', async (importOriginal) => ({
     'deploy_agent',
   ],
   diffCommits: vi.fn(),
-  GateRunner: vi.fn(),
   createDefaultProviderRegistry: vi.fn(() => ({
     tryWithFallback: vi.fn(),
   })),

@@ -69,7 +69,6 @@ import {
 import { workspaceOwnerFromContext } from '../middleware/workspace-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 import { unknownWorkspaceFields, WorkspaceInputSchema } from '../schemas/workspace-input';
-import { workspaceDeliveryRoutes } from './workspace-deliveries.openapi';
 
 const SaveWorkspaceRequestSchema = z.strictObject({
   workspace: WorkspaceInputSchema,
@@ -567,7 +566,6 @@ const getWorkspaceTransitionReviewSnapshotRoute = createRoute({
 export const workspaceRoutes = new OpenAPIHono({
   defaultHook: zodErrorHook,
 });
-workspaceRoutes.route('/', workspaceDeliveryRoutes);
 
 workspaceRoutes.onError((error, c) => {
   if (error instanceof DraftAuthoringConflictError) {

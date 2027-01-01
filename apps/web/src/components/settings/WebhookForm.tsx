@@ -1,6 +1,6 @@
 'use client';
 
-import { RECIPE_TRIGGER_EVENTS } from '@t3x-dev/api-client';
+import { WEBHOOK_EVENTS } from '@t3x-dev/api-client';
 import { Eye, EyeOff } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { RepositoryProjectPicker } from '@/components/project/RepositoryProjectPicker';
@@ -10,9 +10,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useTerminology } from '@/hooks/shared/useTerminology';
 import type { CreateWebhookInput, UpdateWebhookInput, WebhookData } from '@/types/api';
-import styles from './RecipeForm.module.css';
+import styles from './WebhookForm.module.css';
 
-const EVENTS: readonly string[] = RECIPE_TRIGGER_EVENTS;
+const EVENTS: readonly string[] = WEBHOOK_EVENTS;
 const FIRST_EVENTS = ['merge.completed'];
 
 interface WebhookFormProps {

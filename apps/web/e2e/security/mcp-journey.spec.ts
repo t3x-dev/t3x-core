@@ -6,8 +6,6 @@ import type {
   StateExportArtifact,
   Turn,
   VerifyTransitionResult,
-  WorkspaceDeliveryList,
-  WorkspaceDeliveryResult,
 } from '@t3x-dev/api-client';
 import { expect, test } from '@playwright/test';
 import { waitForRequestBudget } from '../fixtures/api-helpers';
@@ -29,7 +27,7 @@ test.skip(
   'Requires the isolated authenticated MCP journey phase.'
 );
 
-test('Web-authorized MCP Source to Commit and portable artifact', async ({ page }, testInfo) => {
+test('Web-authorized MCP Source to Commit', async ({ page }, testInfo) => {
   test.setTimeout(180_000);
   const port = Number(process.env.T3X_E2E_F3_MODEL_PORT);
   expect(Number.isInteger(port) && port > 0).toBe(true);
@@ -58,7 +56,7 @@ test('Web-authorized MCP Source to Commit and portable artifact', async ({ page 
     );
     const agent = mcpClient(
       credential.key,
-      'read-only,workspace,workspace:write,workspace:candidates:write,sources,sources:ingest,sources:generate,transitions,transitions:verify,decision:accept,delivery,delivery:prepare'
+      'read-only,workspace,workspace:write,workspace:candidates:write,sources,sources:ingest,sources:generate,transitions,transitions:verify,decision:accept'
     );
     clients.push(agent);
     await agent.connect();
@@ -308,47 +306,14 @@ test('Web-authorized MCP Source to Commit and portable artifact', async ({ page 
       );
       return state.sourceState.digest;
     };
-    const list = () =>
-      invoke<{
-        workspace_revision: number;
-        commit_digest: string | null;
-      }>(agent, 't3x_workspace_delivery', { ...scope, action: 'list' });
-    const deliver = async (commit_digest: string, state_digest: string) => {
-      const delivery = await list();
-      expect(delivery.commit_digest).toBe(commit_digest);
-      const { receipt, artifact } = await invoke<WorkspaceDeliveryResult>(
-        agent,
-        't3x_workspace_delivery',
-        {
-          ...scope,
-          action: 'prepare',
-          workspace_revision: delivery.workspace_revision,
-          commit_digest,
-          request_id: randomUUID(),
-        }
-      );
-      expect(receipt).toMatchObject({ status: 'prepared', commitDigest: commit_digest });
-      expect(artifact).toMatchObject({
-        format: 'bundle',
-        sourceCommit: { digest: commit_digest },
-        sourceState: { digest: state_digest },
-        byteDigest: receipt.artifactDigest,
-      });
-      return receipt;
-    };
     const firstCommit = await approve(firstReview, null);
-    const first = await deliver(firstCommit, await exportCommit(firstCommit, firstValue));
+    const firstState = await exportCommit(firstCommit, firstValue);
     await waitForRequestBudget(page.request, 'fresh');
     const secondTitle = 'Revised preview title';
     await edit('prd/title', secondTitle);
     const secondCommit = await approve(await prepareReview(), firstCommit);
-    const second = await deliver(
-      secondCommit,
-      await exportCommit(secondCommit, { prd: { ...prd, title: secondTitle } })
-    );
-    expect(second.artifactDigest).not.toBe(first.artifactDigest);
-    const webDelivery = await actor<WorkspaceDeliveryList>('GET', `${workspace}/deliveries`);
-    expect(webDelivery.receipts.map(({ id }) => id)).toEqual([second.id, first.id]);
+    const secondState = await exportCommit(secondCommit, { prd: { ...prd, title: secondTitle } });
+    expect(secondState).not.toBe(firstState);
     expect((await head()).head_commit_hash).toBe(secondCommit);
     await testInfo.attach('Journey evidence', {
       contentType: 'application/json',
@@ -359,7 +324,7 @@ test('Web-authorized MCP Source to Commit and portable artifact', async ({ page 
         review_digest: firstReview.review.snapshot_digest,
         first_commit: firstCommit,
         second_commit: secondCommit,
-        artifact_digest: second.artifactDigest,
+        state_digest: secondState,
       }),
     });
   } finally {

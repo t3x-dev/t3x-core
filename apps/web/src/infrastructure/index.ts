@@ -19,7 +19,6 @@ export * from './llm';
 export * from './misc';
 export * from './pins';
 export * from './projects';
-export * from './recipes';
 export * from './relations';
 export * from './runner';
 export * from './sourceEvidence';

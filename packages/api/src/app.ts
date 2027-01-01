@@ -86,7 +86,6 @@ import {
   diffRoutes,
   exploreRoutes,
   exploreShowcaseRoutes,
-  gateRoutes,
   generationRoutes,
   githubRoutes,
   healthRoutes,
@@ -105,7 +104,6 @@ import {
   projectTransferRoutes,
   providersRoutes,
   pullRequestRoutes,
-  recipesRoutes,
   runnerRoutes,
   runsRoutes,
   schemaStudioRoutes,
@@ -113,7 +111,6 @@ import {
   sourceChatDraftReplyRoutes,
   sourceEvidenceRoutes,
   sourceIngestionRoutes,
-  sourceTextRevisionRoutes,
   stateSinceRoutes,
   statusRoutes,
   transitionPolicyBindingRoutes,
@@ -284,7 +281,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', diffRoutes);
   api.route('/', runnerRoutes);
   api.route('/', deployAgentRoutes);
-  api.route('/', gateRoutes); // /v1/gate/check
   api.route('/', yopsValidateRoutes); // /v1/yops/validate
   api.route('/', yschemaValidationRoutes); // /v1/projects/:projectId/yschema-validation/*
   api.route('/', schemaStudioRoutes);
@@ -307,7 +303,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', sourceIngestionRoutes);
   api.route('/', comparisonsRoutes);
   api.route('/', webhooksRoutes);
-  api.route('/', recipesRoutes);
   api.route('/', automationsRoutes);
   api.route('/', projectTransferRoutes);
   api.route('/', importRoutes);
@@ -315,7 +310,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', ingestRoutes);
   api.route('/', providersRoutes);
   api.route('/', llmRoutes);
-  api.route('/', sourceTextRevisionRoutes);
   api.route('/', projectChecksRoutes);
   api.route('/', projectLogoRoutes);
   api.route('/', pageDesignRoutes);
@@ -394,7 +388,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
       { name: 'Extract', description: 'LLM-based structured extraction from conversations' },
       { name: 'Extraction', description: 'Extraction workflows and generated YOps plans' },
       { name: 'Curation', description: 'Source selection and curation previews' },
-      { name: 'Gate', description: 'Quality gate checks (structure, semantic, business)' },
       { name: 'Issues', description: 'Questions about a value or a whole project' },
       { name: 'Pull requests', description: 'Branch review and deterministic merge workflows' },
       { name: 'Reviews', description: 'Prepared drafts and pull requests by decision status' },

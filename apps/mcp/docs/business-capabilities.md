@@ -24,7 +24,6 @@ See [MCP Operability and Qualification](operability.md) for the requirements for
 | `sources` | Ingest task materials, select traceable evidence, generate a candidate, and handle source-preserving changes | Enable as needed. Enforce repository and source access. |
 | `transitions` | Prepare a change from Draft or explicit operations, read fixed Review, verify, decide, commit, and confirm the result | Enable as needed. Authorize acceptance, override, and Commit independently. |
 | `runs` | Validate an exact Draft or Commit, start a configured repository run, and read findings and evidence | Enable as needed. Authorize triggering and reading separately. |
-| `delivery` | Prepare a committed artifact and read the receipt | Enable as needed. Separate receipt reads and preparation. |
 
 ## Tool group details
 
@@ -89,13 +88,6 @@ See [MCP Operability and Qualification](operability.md) for the requirements for
 - **Repository Run reads** — Enable `runs:repository` to list saved evaluation Runs by project and status or read one record by exact Run ID. The read tools return observed Run status, stored references and saved results. [Repository Runs tool](../../../packages/mcp/src/tools/repository-runs.ts)
 - **Configured Run trigger** — An authenticated project editor with `runs:repository:trigger` can start a project-configured workflow for an exact CommitV2 and recover its Run using the original request ID. Only evidence from an accepted issuer for the correct subject can satisfy a Review check. [Check and readiness contract](../../web/docs/business.md#b-07-check-scope-and-readiness)
 - **Roles and permissions** — Triggering a run requires project write access and the applicable Workspace and run checks. Reading follows the run's project authorization. Runner callbacks use the service identity. [Route authorization](../../../packages/api/route-policy.json) · [Runner principal](../../../docs/architecture/request-principal-migration-baseline.md#ingress-matrix)
-
-### `delivery` · Committed artifacts
-
-- **MCP today** — `t3x_workspace_delivery` lists targets and receipts with `delivery` and prepares an exact portable bundle with `delivery:prepare`. [Tool registry](../../../packages/mcp/src/server.ts)
-- **Web Chat and reusable APIs** — **Export State** downloads the portable file for any version with a Schema. The shared API client lists targets and receipts, and prepares or downloads artifacts. [Delivery API](../../../packages/api/src/routes/workspace-deliveries.openapi.ts)
-- **Evidence and scope** — The portable bundle contains exact committed State and its verified Schema. Deployment to an external runtime and backup or restore are deferred. [Portable artifact contract](../../../docs/architecture/portable-artifact.md) · [Archive verification scope](../../../docs/architecture/project-archive-verification.md)
-- **Roles and permissions** — Delivery routes require Workspace access. Listing needs `project:read`. Preparation needs `project:edit`. Preparation pins the Workspace revision and Commit digest and uses an idempotency key. [Delivery API](../../../packages/api/src/routes/workspace-deliveries.openapi.ts) · [Workspace ownership](../../../packages/api/src/middleware/workspace-access.ts)
 
 ## Repository delegation
 
@@ -229,12 +221,11 @@ flowchart TD
     commit -->|Head changed| sync
     commit --> result["Read exact Commit and State, export or continue working"]
     result --> read
-    result -->|Optional Delivery| delivery["Prepare exact artifact and verify its receipt"]
 ```
 
 1. **Start with a task in chat.** Identify or select the repository and use [repository delegation](#repository-delegation) when the Agent needs access. Once the task resumes, the Agent locates the branch, selects or opens an authorized Workspace and reads its exact basis and Schema binding. An empty ref needs an agreed Schema before Content Review.
 2. **Complete a change.** Create, update, or delete Content in Draft, or save a Schema-only change. Prepare and read fixed Review, verify, record an authorized Decision, and Commit. Read back the exact Commit and its resulting Content and binding. A human uses the CUI for human-only steps. An Agent can finish a machine-eligible change when the ref policy allows it.
-3. **Use evidence and deliver the result.** Ingest a source with traceable authorship, apply a candidate to Draft, and check its evidence in Review. Export the exact result. Where Delivery is enabled, prepare the portable artifact and read the receipt.
+3. **Use evidence and deliver the result.** Ingest a source with traceable authorship, apply a candidate to Draft, and check its evidence in Review. Export the exact result.
 4. **Recover and continue.** Exercise edits from two clients on the same Draft, a moving ref, failed checks, revoked or insufficient permission, and a lost response. Preserve usable Draft and evidence. Re-read authoritative state before retrying, reconciling, or preparing a fresh Review. A ref that requires independent review returns a policy block for the single-user workflow.
 
-The qualification runs against an isolated, authentication-enabled stack with test accounts, projects and refs. It checks API-issued credentials first and Web-issued Agent credentials second. Other CUI hosts, deployment credentials and policies require their own acceptance. Schema candidates, source intake, independent runs, and artifact delivery extend the core path. [MCP core qualification](../../web/e2e/security/mcp-core-loop.spec.ts)
+The qualification runs against an isolated, authentication-enabled stack with test accounts, projects and refs. It checks API-issued credentials first and Web-issued Agent credentials second. Other CUI hosts, deployment credentials and policies require their own acceptance. Schema candidates, source intake and independent runs extend the core path. [MCP core qualification](../../web/e2e/security/mcp-core-loop.spec.ts)
