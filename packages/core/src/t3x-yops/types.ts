@@ -19,7 +19,7 @@ export type {
   UniqueOp,
   UnsetOp,
   YDocument,
-  YOp as GenericYOp,
+  YOp,
   YOpsError,
   YOpsErrorCode,
   YOpsResult as GenericYOpsResult,
@@ -27,30 +27,12 @@ export type {
 } from '@t3x-dev/yops';
 export { YOPS_ERRORS } from '@t3x-dev/yops';
 
-import type { YOp as GenericYOp, YOpsError } from '@t3x-dev/yops';
+import type { YOp, YOpsError } from '@t3x-dev/yops';
 import type { Source } from './source';
-
-// ── T3X-Specific Operations ──
-
-export interface RelateOp {
-  from: string;
-  to: string;
-  type: string;
-}
-
-export interface UnrelateOp {
-  from: string;
-  to: string;
-  type: string;
-}
-
-// ── T3X YOp Union (18 generic + 2 T3X extensions) ──
-
-export type YOp = GenericYOp | { relate: RelateOp } | { unrelate: UnrelateOp };
 
 /**
  * A YOp together with its mandatory source provenance.
- * This is the type stored in yops_log and passed through the T3X engine.
+ * The source extraction compiles to it before its edits are written as the five words.
  */
 export type SourcedYOp = YOp & { source: Source };
 

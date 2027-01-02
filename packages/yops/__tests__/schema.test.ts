@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateOps, YOpSchema } from '../src/schema';
+import { YOpSchema } from '../src/schema';
 
 describe('YOpSchema', () => {
   it('validates a correct define op', () => {
@@ -114,8 +114,8 @@ describe('YOpSchema', () => {
   });
 });
 
-describe('validateOps', () => {
-  it('returns valid:true for all 18 op types', () => {
+describe('YOpSchema for every operation', () => {
+  it('accepts all 18 operations', () => {
     const ops = [
       { define: { path: 'a' } },
       { drop: { path: 'a' } },
@@ -136,24 +136,12 @@ describe('validateOps', () => {
       { omit: { path: 'a', keys: ['y'] } },
       { assert: { path: 'a', exists: true } },
     ];
-    const result = validateOps(ops);
-    expect(result.valid).toBe(true);
-    expect(result.errors).toBeUndefined();
+    for (const op of ops) expect(YOpSchema.safeParse(op).success).toBe(true);
   });
 
-  it('returns valid:false with error info for invalid op', () => {
-    const ops = [{ define: { path: 'foo' } }, { set: { path: 'bar' } }]; // set missing value
-    const result = validateOps(ops);
-    expect(result.valid).toBe(false);
-    expect(result.errors).toBeDefined();
-    expect(result.errors![0].op_index).toBe(1);
-  });
-
-  it('returns valid:false for unknown op name', () => {
-    const ops = [{ bogus: { path: 'x' } }];
-    const result = validateOps(ops);
-    expect(result.valid).toBe(false);
-    expect(result.errors![0].op_index).toBe(0);
+  it('refuses a missing field and an unknown operation', () => {
+    expect(YOpSchema.safeParse({ set: { path: 'bar' } }).success).toBe(false);
+    expect(YOpSchema.safeParse({ bogus: { path: 'x' } }).success).toBe(false);
   });
 
   it('validates assert with different condition fields', () => {
@@ -162,8 +150,7 @@ describe('validateOps', () => {
       { assert: { path: 'b', type: 'mapping' as const } },
       { assert: { path: 'c', exists: false } },
     ];
-    const result = validateOps(ops);
-    expect(result.valid).toBe(true);
+    for (const op of ops) expect(YOpSchema.safeParse(op).success).toBe(true);
   });
 
   it('validates sort with optional fields', () => {
@@ -172,7 +159,6 @@ describe('validateOps', () => {
       { sort: { path: 'items', by: 'name' } },
       { sort: { path: 'items', by: 'name', order: 'desc' as const } },
     ];
-    const result = validateOps(ops);
-    expect(result.valid).toBe(true);
+    for (const op of ops) expect(YOpSchema.safeParse(op).success).toBe(true);
   });
 });

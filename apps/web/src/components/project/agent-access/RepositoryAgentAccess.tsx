@@ -8,6 +8,7 @@ import {
   accessLabel,
   connectAgentPage,
   type DelegationDays,
+  durationLabel,
   type RepositoryDelegation,
 } from '@/domain/mcpDelegation';
 import { useRepositoryDelegations } from '@/hooks/access/useMcpDelegations';
@@ -229,8 +230,8 @@ function GrantRow({
                 onChange={setPermissions}
               />
               <p className={s.statusText}>
-                Renewal extends the grant. Reconnect from your Agent chat when its current token
-                expires.
+                The app renews its access until then. If it asks you to sign in again, connect it
+                from your chat.
               </p>
               <label>
                 Renew access for
@@ -239,9 +240,9 @@ function GrantRow({
                   value={days}
                   onChange={(e) => setDays(Number(e.target.value) as DelegationDays)}
                 >
-                  {[1, 7, 30].map((day) => (
+                  {[1, 7, 30, 180].map((day) => (
                     <option key={day} value={day}>
-                      {day} {day === 1 ? 'day' : 'days'} from today
+                      {durationLabel(day)} from today
                     </option>
                   ))}
                 </select>

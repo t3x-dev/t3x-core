@@ -114,7 +114,7 @@ export async function previewRepositoryAgentDelegation(
 }> {
   if (
     !['read', 'prepare', 'commit'].includes(options.mode) ||
-    ![1, 7, 30].includes(options.days) ||
+    ![1, 7, 30, 180].includes(options.days) ||
     !options.branch.trim() ||
     typeof options.branchOnly !== 'boolean'
   )

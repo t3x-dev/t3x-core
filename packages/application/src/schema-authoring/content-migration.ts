@@ -5,6 +5,9 @@ import {
   parseNativeYOpsPath,
   REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
   resolveNativeYOpsPath,
+  type YOpsStep,
+  yopsFieldStep,
+  yopsPlaceOfPath,
   yopsStepsFromOperations,
   yvalueToTrees,
 } from '@t3x-dev/core';
@@ -35,7 +38,7 @@ export function compileSchemaContentMigration(
     throw new TypeError('Schema migration requires a mapping document.');
   const semantic = document.domain === 't3x.dev/semantic-content';
   const root = semantic ? 'content' : rootKey;
-  const operations: NativeYOp[] = [];
+  const operations: YOpsStep[] = [];
   let result: DraftDocument = structuredClone(document);
   const check = (path: string) => {
     const segments = parseNativeYOpsPath(path);
@@ -57,7 +60,7 @@ export function compileSchemaContentMigration(
     ...commands.filter(({ kind }) => kind === 'link'),
   ];
   for (const command of ordered) {
-    let edits: NativeYOp[];
+    let edits: readonly NativeYOp[];
     if (command.kind === 'fill') {
       edits = fillEdits(result, rootKey, command);
       if (!edits.length) continue;
@@ -66,10 +69,8 @@ export function compileSchemaContentMigration(
       edits = [
         ...(isSemantic(result) ? [] : linkStorageEdits(result, rootKey, options.storeLinks)),
         {
-          append: {
-            path: 'content/relations',
-            value: { from: `${rootKey}/${from}`, to: `${rootKey}/${to}`, type },
-          },
+          add: { from: `${rootKey}/${from}`, to: `${rootKey}/${to}`, type },
+          in: '/content/relations',
         },
       ];
     } else if (command.kind === 'move') {
@@ -90,10 +91,9 @@ export function compileSchemaContentMigration(
           !Array.isArray(node.children)
         )
           throw new TypeError('Select an existing semantic node to rename.');
-        edits = [{ set: { path: `${command.path}/key`, value: command.toKey } }];
+        edits = [{ set: `${yopsPlaceOfPath(command.path)}/key`, to: command.toKey }];
       } else if (command.kind === 'remove') {
-        // Semantic Nodes live in arrays. Native unset only removes mapping keys;
-        // drop splices the addressed array element without leaving a hole.
+        // An item leaves its list without a hole, a field leaves its group.
         const last = parseNativeYOpsPath(command.path).at(-1)!;
         edits = [
           last.type === 'key'
@@ -108,12 +108,12 @@ export function compileSchemaContentMigration(
         ];
       }
     }
-    // Recorded merges replay these commands, so their result stays what it was. What is saved is
-    // written as the five words.
+    // Recorded merges replay these commands, so they are still done the way they always were.
+    // What is saved is written as the five words, with the names of the items.
     const written = yopsStepsFromOperations(result as NativeYValue, edits);
     if (!written.ok) throw new TypeError(written.message);
     result = written.document as DraftDocument;
-    operations.push(...(written.steps as NativeYOp[]));
+    operations.push(...written.steps);
   }
   const replay = applyNativeYOps(document as NativeYValue, operations);
   if (!replay.ok) throw new TypeError(replay.error?.message ?? 'Content migration replay failed.');
@@ -151,7 +151,7 @@ function linkStorageEdits(
   document: DraftDocument,
   rootKey: string,
   allowed: boolean | undefined
-): NativeYOp[] {
+): YOpsStep[] {
   if (!allowed)
     throw new TypeError(
       'This project already has commits that are stored without links, so a link cannot be added to it.'
@@ -160,14 +160,13 @@ function linkStorageEdits(
   if (roots.some((key) => key !== rootKey))
     throw new TypeError(`Move everything into ${rootKey} before you add a link.`);
   return [
-    ...roots.map((key): NativeYOp => ({ unset: { path: JSON.stringify(key) } })),
-    { set: { path: 'domain', value: REPOSITORY_SEMANTIC_CONTENT_DOMAIN } },
-    { set: { path: 'version', value: 1 } },
+    ...roots.map((key): YOpsStep => ({ remove: `/${yopsFieldStep(key)}` })),
+    { add: REPOSITORY_SEMANTIC_CONTENT_DOMAIN, in: '', name: 'domain' },
+    { add: 1, in: '', name: 'version' },
     {
-      set: {
-        path: 'content',
-        value: { trees: yvalueToTrees(document as NativeYValue), relations: [] } as never,
-      },
+      add: { trees: yvalueToTrees(document as NativeYValue), relations: [] } as never,
+      in: '',
+      name: 'content',
     },
   ];
 }

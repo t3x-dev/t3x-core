@@ -47,8 +47,7 @@ describe('createMcpServer', () => {
     });
     const names = tools.map(({ name }) => name);
     expect(new Set(names).size).toBe(names.length);
-    expect(names).toEqual(expect.arrayContaining(['t3x_query', 't3x_edit', 't3x_diff']));
-    expect(names).toEqual(expect.arrayContaining(['commit_transition', 't3x_propose_change']));
+    expect(names).toEqual(expect.arrayContaining(['t3x_query', 't3x_read', 't3x_issue']));
     for (const tool of tools) {
       expect(tool.description).toBeTruthy();
       expect(tool.inputSchema.type).toBe('object');
@@ -66,6 +65,32 @@ describe('createMcpServer', () => {
     expect(inspect(['workspace:write', 'transitions:prepare'])).toEqual({ tool: true, told: true });
     for (const partial of [['workspace:write'], ['transitions:prepare'], ['read-only']] as const)
       expect(inspect([...partial])).toEqual({ tool: false, told: false });
+  });
+
+  it('shows one way to make a change, and still answers the single steps', async () => {
+    const steps = 'read-only,transitions,transitions:prepare,decision:accept,commit';
+    const shown = (value: string) =>
+      createMcpServer({ capabilities: parseMcpCapabilities(value) }).tools;
+    const names = (value: string) => shown(value).map(({ name }) => name);
+    const whole = `${steps},workspace:write`;
+    expect(names(whole)).toContain('t3x_propose_change');
+    for (const step of [
+      'propose_transition',
+      't3x_draft_review',
+      'commit_transition',
+      't3x_diff',
+    ]) {
+      expect(names(whole)).not.toContain(step);
+      // Without the one way, the steps are all there is.
+      expect(names(steps)).toContain(step);
+    }
+    const edit = shown(whole).find(({ name }) => name === 't3x_edit');
+    expect(edit?.inputSchema.properties.mode).toMatchObject({
+      enum: expect.not.arrayContaining(['draft', 'proposal']),
+    });
+    await expect(
+      call(parseMcpCapabilities(whole), 't3x_draft_review', { action: 'read' })
+    ).resolves.toBeTruthy();
   });
 
   it('refuses a tool or an action that is not enabled', async () => {

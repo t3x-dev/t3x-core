@@ -264,6 +264,22 @@ export function generationOperationPaths(operation: YOp | Step): string[] {
 }
 
 /** Resolve a compiler-derived path with the canonical YOps path grammar. */
+/** Whether the value at this path differs. An item that is named in its list also has a position. */
+export function generationPathChanged(
+  before: ProtocolValue,
+  after: ProtocolValue,
+  path: string
+): boolean {
+  const differs = (at: string) => {
+    const [left, right] = [generationValueAtPath(before, at), generationValueAtPath(after, at)];
+    return left === undefined || right === undefined
+      ? left !== right
+      : canonicalizeProtocolValue(left) !== canonicalizeProtocolValue(right);
+  };
+  const list = /^(.+)\/\[[^\]]*=[^\]]*\]$/.exec(path)?.[1];
+  return differs(path) || (list !== undefined && differs(list));
+}
+
 export function generationValueAtPath(
   value: ProtocolValue,
   path: string

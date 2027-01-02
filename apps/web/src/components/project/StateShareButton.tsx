@@ -204,7 +204,7 @@ function ShareFile({
             <div className="size-full overflow-auto p-4">
               <p role="alert" className="mb-3 text-sm">
                 These values differ from the committed version, so this page is not shared. The
-                approved value comes first.
+                committed value comes first.
               </p>
               <ChangeRows label="Values that differ">
                 {design.check.different.map(({ place, shown, approved }, index) => (
@@ -303,7 +303,7 @@ function ShareFile({
                 {design.check.links?.total ? <p>{linkCheckResult(design.check.links)}</p> : null}
                 {design.checked_page ? (
                   <p>
-                    Point at a value to see who approved it and why.
+                    Point at a value to see who committed it and why.
                     {canCreateLink ? ' Readers outside the project only see the date.' : null}
                   </p>
                 ) : null}
