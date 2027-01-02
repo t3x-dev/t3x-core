@@ -1,5 +1,5 @@
 import type { AssistantSchemaSettingsInput } from '@t3x-dev/api-client';
-import { schemaFieldTypeLabels } from '@/domain/schemas/fieldWords';
+import { FieldTypeSelect } from '@/components/schemas/FieldTypeSelect';
 import { editedSettings } from '@/domain/schemas/schemaProposals';
 import {
   SchemaChangeSettingsEditor,
@@ -8,8 +8,6 @@ import {
   SchemaFieldValidation,
 } from './SchemaDefinitionStructure';
 import s from './SchemaProposals.module.css';
-
-const types = ['string', 'number', 'integer', 'boolean', 'array', 'object', 'null'];
 
 /** The inputs of a proposed change. A section or field has the same ones as on the Schema page. */
 export function SchemaProposalEditor({
@@ -51,23 +49,7 @@ export function SchemaProposalEditor({
             onChange={(next) => onChange(editedSettings(value, next, definition))}
           />
         )}
-        {field && (
-          <select
-            aria-label={`Type ${path}`}
-            value={String(definition.type ?? '')}
-            onChange={({ target }) => {
-              const { type: _, ...rest } = definition;
-              update(target.value ? { ...rest, type: target.value } : rest);
-            }}
-          >
-            <option value="">Any type</option>
-            {types.map((type) => (
-              <option key={type} value={type}>
-                {schemaFieldTypeLabels[type] ?? type}
-              </option>
-            ))}
-          </select>
-        )}
+        {field && <FieldTypeSelect path={path} definition={definition} onChange={update} />}
         <label>
           <input
             type="checkbox"

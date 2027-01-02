@@ -181,7 +181,7 @@ describe('the showcase', () => {
       '/v1/projects',
       send('POST', {
         name: 'Band-on-tour',
-        template: { name: 't3x/trip-plan', version: '1.0.0', with_content: true },
+        template: { name: 't3x/trip-plan', version: '1.1.0', with_content: true },
       })
     );
     expect(response.status).toBe(201);
@@ -233,7 +233,7 @@ describe('the showcase', () => {
   it('counts each person once, and never on their own project', async () => {
     const start = (person: string, name: string, more: object) =>
       as(person).request('/v1/projects', send('POST', { name, ...more }));
-    const template = { name: 't3x/trip-plan', version: '1.0.0', with_content: true };
+    const template = { name: 't3x/trip-plan', version: '1.1.0', with_content: true };
     const uses = async () => (await find('t3x/trip-plan'))?.uses.total;
     const before = (await uses()) ?? 0;
     const created = await start(people.ana, 'Second-trip', { template });

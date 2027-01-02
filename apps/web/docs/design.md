@@ -531,7 +531,9 @@ field in it. Between stages, only the stage and its next action change.
   grays only. The line says how hard it holds, for the whole schema or for one section:
   **Strict** is a closed wall, **Guided** has corners and openings, **Free** is dots.
   [`SchemaLevel`](../src/components/schemas/SchemaLevel.tsx) draws the mark and the
-  outline. A rule that changed has the red and green of every edit inside its outline:
+  outline. Each rule has its own outline: a check is strict, an explanation is guided and
+  what is left open is free. The outline says it, so do not explain the three levels on the
+  page. A rule that changed has the red and green of every edit inside its outline:
   pass `rule` to the change row. In a story, the outline turns red when the new value
   breaks the rule, with **Does not fit** beside it.
 - **Tell the story on demand.** The story opens under its row, in one layout:
@@ -574,8 +576,9 @@ tables, editors, and side-by-side Diff views can use the space their task
 requires. Use local scrolling for wide or bounded content and keep key
 controls reachable. State can pair compact Structure controls with a more
 spacious README. Schema opens the rules of a field in a
-[card at the side](../src/components/schemas/RuleCard.tsx), for reading and for editing. The card
-has one line for each rule and a place to try a value against all of them. It stays beside the
+[card at the side](../src/components/schemas/RuleCard.tsx), for reading and for editing. A row
+has at most three rule tags and counts the rest. The card starts with the rules. Who set them
+and the values come after, closed until someone opens them. It also has a place to try a value. It stays beside the
 list, and below 1000px it opens under the row. The Schema page always opens for reading. It starts
 with the fields, without a row of totals above them. **Edit** starts editing and brings the
 tools with it, and one **Save** makes one commit of the schema and the values, as on State. When a value no longer

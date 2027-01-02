@@ -27,20 +27,32 @@
   align-items: center;
   gap: 8px;
   max-width: 100%;
-  min-height: 28px;
-  padding: 4px 8px;
-  border: 1.5px solid color-mix(in srgb, var(--level-free) 60%, transparent);
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1.5px solid var(--level-guided);
   border-radius: 2px;
 }
-.slot:where([data-line="closed"]) {
-  border-color: var(--level-guided);
-}
-.slot:where([data-line="closed"][data-level="strict"]) {
-  border-color: var(--level-strict);
-}
-.slot:where([data-line="dots"]) {
+.slot[data-line="dots"] {
   border-style: dotted;
   border-color: var(--level-free);
+}
+/* Advice keeps only the corners of the frame, like its mark. */
+.slot[data-line="corners"] {
+  --h: linear-gradient(var(--level-guided), var(--level-guided));
+
+  padding-inline: 12px;
+  border-color: transparent;
+  background:
+    var(--h) 0 0 / 8px 1.5px,
+    var(--h) 0 0 / 1.5px 8px,
+    var(--h) 100% 0 / 8px 1.5px,
+    var(--h) 100% 0 / 1.5px 8px,
+    var(--h) 0 100% / 8px 1.5px,
+    var(--h) 0 100% / 1.5px 8px,
+    var(--h) 100% 100% / 8px 1.5px,
+    var(--h) 100% 100% / 1.5px 8px;
+  background-repeat: no-repeat;
+  background-origin: border-box;
 }
 /* A broken rule shows on every level. Where rules are advice, it only warns. */
 .slot[data-fits="false"] {
@@ -51,38 +63,28 @@
 }
 
 .scale {
-  display: grid;
-  gap: 8px;
+  display: flex;
+  gap: 4px;
   margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.scale li > * {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr);
-  gap: 0 12px;
-  width: 100%;
-  padding: 12px;
-  color: var(--text-secondary);
-  text-align: start;
-}
-.scale li > * > svg {
-  grid-row: span 2;
-  margin-top: 1px;
-}
-.scale strong {
-  font-weight: 600;
-}
-.scale li > * > span {
-  font-size: 13px;
-}
-.scale li[aria-current] > * {
-  background: var(--action-soft);
-  color: var(--text-primary);
+  padding: 4px;
+  border: 1px solid var(--stroke-default);
+  border-radius: 2px;
 }
 .scale button {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--text-secondary);
   cursor: pointer;
 }
 .scale button:hover {
   background: var(--hover-bg);
+}
+.scale button[aria-pressed="true"] {
+  background: var(--action-soft);
+  color: var(--text-primary);
+  font-weight: 600;
 }

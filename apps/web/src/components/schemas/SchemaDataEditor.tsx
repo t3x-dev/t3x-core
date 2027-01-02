@@ -18,6 +18,7 @@ import {
 import Link from 'next/link';
 import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { StartChoice, StartRow } from '@/components/project/RepositoryStart';
+import { FieldTypeSelect } from '@/components/schemas/FieldTypeSelect';
 import { StructureTreeRow, visibleTreeRows } from '@/components/structure/StructureTree';
 import tree from '@/components/structure/StructureTree.module.css';
 import { Alert } from '@/components/ui/alert';
@@ -37,8 +38,10 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { fieldTypeLabel } from '@/domain/schemas/fieldTypes';
 import { fieldConstraintCount } from '@/domain/schemas/fieldValidation';
-import { type SchemaRowChanges, schemaFieldTypeLabels } from '@/domain/schemas/fieldWords';
+import type { SchemaRowChanges } from '@/domain/schemas/fieldWords';
+import { wholeRules } from '@/domain/schemas/placeRules';
 import {
   addSchemaField,
   changeSchemaField,
@@ -50,12 +53,7 @@ import {
   schemaFieldRows,
 } from '@/domain/schemas/schemaFieldEditing';
 import { type SchemaSourcePin, schemaNodeProvenance } from '@/domain/schemas/schemaProvenance';
-import {
-  levelAround,
-  nodeMode,
-  schemaLevels,
-  schemaMode,
-} from '@/domain/schemas/schemaRestrictions';
+import { levelAround, nodeMode, schemaLevels } from '@/domain/schemas/schemaRestrictions';
 import type { SchemaSection } from '@/domain/schemas/schemaSections';
 import {
   pruneSchemaMappings,
@@ -67,7 +65,7 @@ import type { SchemaSourceIdentity } from '@/hooks/schemas/useSchemaSourceIdenti
 import { useCompactViewport } from '@/hooks/shared/useChatCompactViewport';
 import type { SchemaSaveState } from '@/types/schemas';
 import { markNavigationTiming } from '@/utils/navigationTiming';
-import { FieldRules, LevelRules, levelLine, RuleFrame } from './RuleCard';
+import { FieldRules, LevelChoice, RuleFrame, RuleGroups } from './RuleCard';
 import rules from './RuleCard.module.css';
 import styles from './SchemaDataEditor.module.css';
 import {
@@ -796,23 +794,11 @@ export function SchemaDataEditor({
     />
   );
   const typeSelect = (row: SchemaFieldRow) => (
-    <select
-      aria-label={`Type ${row.semanticPath}`}
-      value={String(row.definition.type ?? '')}
-      onChange={(event) => {
-        const next = { ...row.definition };
-        if (event.target.value) next.type = event.target.value;
-        else delete next.type;
-        update(row, row.name, next);
-      }}
-    >
-      <option value="">Any type</option>
-      {['string', 'number', 'integer', 'boolean', 'array', 'object', 'null'].map((type) => (
-        <option key={type} value={type}>
-          {schemaFieldTypeLabels[type] ?? type}
-        </option>
-      ))}
-    </select>
+    <FieldTypeSelect
+      path={row.semanticPath}
+      definition={row.definition}
+      onChange={(next) => update(row, row.name, next)}
+    />
   );
   const requiredBox = (row: SchemaFieldRow) => (
     <input
@@ -878,16 +864,12 @@ export function SchemaDataEditor({
     const level = levels.get(row.path) ?? 'guided';
     return (
       <RuleFrame
-        level={level}
-        over={levelLine(
-          level,
-          row.parentPath ? row.semanticPath.slice(0, -row.name.length - 1) : 'Section'
-        )}
+        over={row.parentPath ? row.semanticPath.slice(0, -row.name.length - 1) : 'Section'}
         title={row.name}
         onClose={validationError || !wide ? undefined : () => setSelected(undefined)}
       >
         {row.kind === 'node' && (
-          <LevelRules
+          <LevelChoice
             level={level}
             around={levelAround(rows, row)}
             own={!!nodeMode(row.definition)}
@@ -941,12 +923,11 @@ export function SchemaDataEditor({
       </RuleFrame>
     );
   };
-  /** The level of the whole schema stands here until a person opens a place. On a phone it
+  /** The rules of the whole schema stand here until a person opens a place. On a phone it
    * stays under the list. */
-  const wholeRules = definition && (
-    <RuleFrame level={schemaMode(definition)} over="Whole schema" title="How strict it is">
-      <LevelRules level={schemaMode(definition)} />
-      <p className={rules.note}>A section can have its own level. Open the section to set it.</p>
+  const wholeCard = definition && (
+    <RuleFrame over="Whole schema" title="Rules">
+      <RuleGroups rules={wholeRules(definition, rows)} />
     </RuleFrame>
   );
   const studioRow = (
@@ -1364,7 +1345,7 @@ export function SchemaDataEditor({
               onSelect={select}
               renderBeside={
                 workbenchFooter && !schemaUnavailable
-                  ? (moveTo) => (wide && active ? rowRules(active, moveTo) : wholeRules)
+                  ? (moveTo) => (wide && active ? rowRules(active, moveTo) : wholeCard)
                   : undefined
               }
               renderRow={(row, handle, selectRow, moveTo) =>
@@ -1433,8 +1414,7 @@ export function SchemaDataEditor({
                         <span className={styles.fieldSummary}>
                           <span>
                             {row.kind === 'slot'
-                              ? (schemaFieldTypeLabels[String(row.definition.type)] ??
-                                String(row.definition.type || 'Any type'))
+                              ? fieldTypeLabel(row.definition)
                               : row.definition.repeated
                                 ? 'Repeatable node'
                                 : 'Node'}

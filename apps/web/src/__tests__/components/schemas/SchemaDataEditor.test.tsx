@@ -889,9 +889,11 @@ it('shows the rules of a field first, and a place to try a value below them', ()
   );
   expect(screen.getByRole('textbox', { name: 'Find a section or field' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Add section' })).toBeVisible();
-  // Before a person opens a place, the card says how strict the whole schema is.
+  // Before a person opens a place, the card has the rules of the whole schema.
   const card = () => within(screen.getByRole('complementary', { name: 'Rules' }));
-  expect(card().getByRole('heading', { name: 'How strict it is' })).toBeVisible();
+  expect(card().getByRole('heading', { name: 'Rules' })).toBeVisible();
+  // The levels are explained nowhere. Each one only names its own rules.
+  expect(card().queryByText(/A broken rule needs/)).not.toBeInTheDocument();
   expect(card().queryByRole('button')).not.toBeInTheDocument();
   openSchemaRow('checklist/title');
   expect(card().getByRole('heading', { name: 'title' })).toBeVisible();

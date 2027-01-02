@@ -1,4 +1,3 @@
-/* Square corners and one heavy line: this card holds you. Cards for changes stay round and light. */
 .split {
   display: grid;
   gap: 16px;
@@ -14,34 +13,12 @@
   gap: 16px;
   min-width: 0;
   padding: 16px;
-  border: 3px solid var(--level-strict);
+  border: 1px solid var(--stroke-default);
   border-radius: 2px;
   background: var(--surface-card);
   font-size: 14px;
   line-height: 20px;
   overflow-wrap: anywhere;
-}
-/* Guided keeps only the corners of the frame, like its mark. */
-.card[data-level="guided"] {
-  --c: var(--level-guided);
-  --h: linear-gradient(var(--c), var(--c));
-
-  border: 1px solid var(--stroke-default);
-  background:
-    var(--h) 0 0 / 28px 3px,
-    var(--h) 0 0 / 3px 28px,
-    var(--h) 100% 0 / 28px 3px,
-    var(--h) 100% 0 / 3px 28px,
-    var(--h) 0 100% / 28px 3px,
-    var(--h) 0 100% / 3px 28px,
-    var(--h) 100% 100% / 28px 3px,
-    var(--h) 100% 100% / 3px 28px,
-    var(--surface-card);
-  background-repeat: no-repeat;
-  background-origin: border-box;
-}
-.card[data-level="free"] {
-  border: 2px dotted var(--level-free);
 }
 @media (min-width: 1000px) {
   /* It stays beside the row that a person opens, below the title that stays too. */
@@ -67,21 +44,12 @@
   line-height: 24px;
 }
 .card header p,
-.about,
 .note {
   color: var(--text-secondary);
-}
-.about {
-  margin-top: -8px;
 }
 .note,
 .card header p {
   font-size: 13px;
-}
-.level {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
 }
 .close {
   display: grid;
@@ -120,50 +88,45 @@
 .gate[data-fits="false"][data-level="free"] .try input {
   border-color: var(--status-warning);
 }
-.rules {
+/* Each rule is a tag with the outline of its level, so the levels need no legend. */
+.groups {
   display: grid;
+  gap: 16px;
+}
+.groups h3 {
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.groups ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.rules li {
+.groups li {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 36px;
-  padding-block: 8px;
+  max-width: 100%;
 }
-.rules li + li {
-  border-top: 1px solid var(--stroke-divider);
+.groups li > * {
+  flex-wrap: wrap;
+  gap: 0 8px;
 }
-.box {
+.groups code {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.groups [data-passed="true"] svg {
+  color: var(--status-success);
+}
+.groups [data-passed="false"] svg {
+  color: var(--status-error);
+}
+.choice {
   display: grid;
-  flex: none;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border: 1.5px solid var(--level-guided);
-  border-radius: 2px;
-  color: var(--on-accent);
-}
-/* Before a value is tried, a rule is a statement and not a box to tick. */
-.box[data-idle] {
-  width: 6px;
-  height: 6px;
-  margin-inline: 5px;
-  border: 0;
-  background: var(--level-guided);
-}
-.rules:empty {
-  display: none;
-}
-[data-passed="true"] > .box {
-  border-color: var(--status-success);
-  background: var(--status-success);
-}
-[data-passed="false"] > .box {
-  border-color: var(--status-error);
-  background: var(--status-error);
+  gap: 8px;
 }
 .result {
   font-weight: 600;
@@ -186,10 +149,25 @@
 .gate[data-fits="false"][data-level="free"] .result {
   color: var(--status-warning);
 }
-/* Where the rule comes from, in the lines of every story. They reach the sides of the card. */
+/* Who set the rules and the values they hold wait until a person asks. */
 .story {
-  margin: 0 -16px -12px;
+  margin: 0 -16px -16px;
   border-top: 1px solid var(--stroke-divider);
+}
+.card .story > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  list-style: none;
+}
+.story > summary::-webkit-details-marker {
+  display: none;
+}
+.story[open] > summary svg {
+  transform: rotate(90deg);
 }
 .story > div {
   background: none;
@@ -206,10 +184,6 @@
 .card :is(section, details):has(> h3, > summary) {
   padding: 0;
   border: 0;
-}
-[data-level="free"] > .rules > [data-passed="false"] > .box {
-  border-color: var(--status-warning);
-  background: var(--status-warning);
 }
 .card > [class*="grid-cols"] {
   grid-template-columns: minmax(0, 1fr);

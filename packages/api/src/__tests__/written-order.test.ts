@@ -94,7 +94,7 @@ describe('the order people wrote names in', () => {
     const { data } = await post('/v1/projects', {
       name: `Order-${kind}-${Math.random().toString(36).slice(2, 8)}`,
       ...(kind === 'template'
-        ? { template: { name: 't3x/trip-plan', version: '1.0.0', with_content: true } }
+        ? { template: { name: 't3x/trip-plan', version: '1.1.0', with_content: true } }
         : {}),
     });
     const projectId = data.project_id as string;

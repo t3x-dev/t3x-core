@@ -366,7 +366,7 @@ it('publishes original cross-domain starters with tags, license and reproducible
     expect(data.items).toHaveLength(1);
     expect(data.items[0]).toMatchObject({
       identity: { displayName: module.title, tags: module.tags, family: 'general' },
-      release: { version: '1.0.0', hash: await sha256CompositionValue(module) },
+      release: { version: module.version, hash: await sha256CompositionValue(module) },
       validation: 'not-run',
       license: 'Apache-2.0',
     });
@@ -450,9 +450,7 @@ it('serves reviewed exact public picks independently of recency and rejects mixe
     't3x/docker-compose',
     't3x/kubernetes-app',
   ]);
-  expect(
-    page.items.every((item) => item.editorial?.reason && item.release.version === '1.0.0')
-  ).toBe(true);
+  expect(page.items.every((item) => item.editorial?.reason)).toBe(true);
   expect(page.has_more).toBe(false);
   const limited = await (
     await app.request('/v1/yschema/catalog?selection=editor-picks&limit=1')
