@@ -28,7 +28,7 @@ const stored = {
     relations: [],
   },
 } as unknown as DraftDocument;
-const root = 'content/trees/[key=trip_plan]';
+const root = '/content/trees/[key=trip_plan]';
 
 const run = (document: DraftDocument, operations: DraftYOp[]) => {
   const result = applyDraftYOps(document, operations);
@@ -39,26 +39,27 @@ const place = (...operations: unknown[]) => placeDraftOperations(stored, operati
 
 describe('placing edits in a document stored as trees', () => {
   it('writes a field where pages read it', () => {
+    const set = `${root}/children/[key=trip.yaml]/slots/end`;
+    expect(place({ set: '/trip_plan/trip.yaml/end', to: '2027-04-14' })).toEqual([
+      { set, to: '2027-04-14' },
+    ]);
+    // An edit from before the five words is written with them.
     expect(place({ set: { path: 'trip_plan/trip.yaml/end', value: '2027-04-14' } })).toEqual([
-      { set: { path: `${root}/children/[key=trip.yaml]/slots/end`, value: '2027-04-14' } },
+      { set, to: '2027-04-14', was: '2027-04-13' },
     ]);
   });
 
   it('accepts a path without the name of the document', () => {
-    expect(place({ append: { path: 'trip.yaml/travellers', value: 'Ana' } })).toEqual([
-      { append: { path: `${root}/children/[key=trip.yaml]/slots/travellers`, value: 'Ana' } },
-    ]);
+    const added = [{ add: 'Ana', in: `${root}/children/[key=trip.yaml]/slots/travellers` }];
+    expect(place({ add: 'Ana', in: '/trip.yaml/travellers' })).toEqual(added);
+    expect(place({ append: { path: 'trip.yaml/travellers', value: 'Ana' } })).toEqual(added);
   });
 
   it('changes one value inside a list', () => {
-    expect(
-      place({ set: { path: 'trip_plan/days/day-1.yaml/stops/[name=Gion]/cost', value: 12 } })
-    ).toEqual([
+    expect(place({ set: '/trip_plan/days/day-1.yaml/stops/[name=Gion]/cost', to: 12 })).toEqual([
       {
-        set: {
-          path: `${root}/children/[key=days]/children/[key=day-1.yaml]/slots/stops/[name=Gion]/cost`,
-          value: 12,
-        },
+        set: `${root}/children/[key=days]/children/[key=day-1.yaml]/slots/stops/[name=Gion]/cost`,
+        to: 12,
       },
     ]);
   });
@@ -104,48 +105,45 @@ describe('placing edits in a document stored as trees', () => {
   });
 
   it('leaves stored paths and other documents alone', () => {
-    const edit = { set: { path: `${root}/slots/note`, value: 'final' } } as DraftYOp;
+    const edit: DraftYOp = { set: `${root}/slots/note`, to: 'final' };
     expect(placeDraftOperations(stored, [edit])).toEqual([edit]);
     const plain = { set: { path: 'trip/end', value: 1 } } as DraftYOp;
     expect(placeDraftOperations({ trip: {} }, [plain])).toEqual([plain]);
   });
 
-  it.each([
-    ['its new path', 'days/children/[key=trip.yaml]'],
-    ['the new list', 'days/children'],
-  ])('moves an entry between lists by stored paths, to %s', (_name, to) => {
-    const from = `${root}/children/[key=trip.yaml]`;
-    const move = { from, to: `${root}/children/[key=${to.replace('/', ']/')}` };
-    const placed = placeDraftEdits(stored, [{ move }] as DraftYOp[]);
+  it('moves an entry between lists by stored paths', () => {
+    const move = `${root}/children/[key=trip.yaml]`;
+    const placed = placeDraftEdits(stored, [
+      { move, in: `${root}/children/[key=days]/children` },
+    ] as DraftYOp[]);
     expect(placed.moves).toEqual([
       { from: ['trip_plan', 'trip.yaml'], to: ['trip_plan', 'days', 'trip.yaml'] },
     ]);
     expect(writtenDocument(run(stored, placed.operations))).toEqual(
-      run(writtenDocument(stored), [
-        { move: { from: 'trip_plan/trip.yaml', to: 'trip_plan/days/trip.yaml' } },
-      ] as DraftYOp[])
+      run(writtenDocument(stored), [{ move: '/trip_plan/trip.yaml', in: '/trip_plan/days' }])
     );
   });
 
   it.each([
-    'trip_plan/days',
-    'days',
-    'trip_plan/days/children',
+    '/trip_plan/days',
+    '/days',
+    '/trip_plan/days/children',
   ])('adds an item to the entry that people see at %s', (path) => {
-    const value = node('day-2.yaml', { limits: {} });
-    expect(place({ append: { path, value } })).toEqual([
-      { append: { path: `${root}/children/[key=days]/children`, value } },
-    ]);
-    expect(() => place({ append: { path, value: node('day-1.yaml', {}) } })).toThrow(
-      /already has an entry named "day-1\.yaml"/
-    );
+    const add = node('day-2.yaml', { limits: {} });
+    const placed = run(stored, place({ add, in: path }));
+    expect(writtenDocument(placed)).toMatchObject({
+      trip_plan: { days: { 'day-2.yaml': { limits: {} } } },
+    });
+    expect(() => place({ add: node('day-1.yaml', {}), in: path })).toThrow(/day-1\.yaml/);
   });
 
   it('moves an entry to the list of another one by the names people see', () => {
     const move = { from: 'trip_plan/trip.yaml', to: 'trip_plan/days/children' };
-    expect(placeDraftEdits(stored, [{ move }] as DraftYOp[]).moves).toEqual([
-      { from: ['trip_plan', 'trip.yaml'], to: ['trip_plan', 'days', 'trip.yaml'] },
-    ]);
+    const step = { move: '/trip_plan/trip.yaml', in: '/trip_plan/days/children' };
+    for (const edit of [{ move }, step])
+      expect(placeDraftEdits(stored, [edit] as DraftYOp[]).moves).toEqual([
+        { from: ['trip_plan', 'trip.yaml'], to: ['trip_plan', 'days', 'trip.yaml'] },
+      ]);
   });
 
   it('moves an entry into one that the same change adds', () => {
@@ -153,8 +151,8 @@ describe('placing edits in a document stored as trees', () => {
     const after = run(
       stored,
       place(
-        { append: { path: list, value: node('old', {}) } },
-        { move: { from: `${list}/[key=trip.yaml]`, to: `${list}/[key=old]/children/[0]` } }
+        { add: node('old', {}), in: list },
+        { move: `${list}/[key=trip.yaml]`, in: `${list}/[key=old]/children` }
       )
     );
     expect(writtenDocument(after)).toMatchObject({
@@ -172,7 +170,7 @@ describe('placing edits in a document stored as trees', () => {
   });
 
   it('refuses a value that no page would show', () => {
-    expect(() => place({ set: { path: `${root}/trip.yaml/end`, value: 1 } })).toThrow(
+    expect(() => place({ set: { path: `${root.slice(1)}/trip.yaml/end`, value: 1 } })).toThrow(
       /no page would show/
     );
     expect(() => place({ set: { path: 'content/note', value: 1 } })).toThrow(/no page would show/);
@@ -185,9 +183,9 @@ describe('placing edits in a document stored as trees', () => {
     const hidden = { ...(stored as object), trip_plan: { end: 1 } } as DraftDocument;
     const edits = placeDraftOperations(hidden, [{ unset: { path: 'trip_plan' } }]);
     expect(run(hidden, edits)).toEqual(stored);
-    expect(
-      placeDraftOperations(hidden, [{ set: { path: 'trip_plan/trip.yaml/end', value: 'x' } }])
-    ).toEqual([{ set: { path: `${root}/children/[key=trip.yaml]/slots/end`, value: 'x' } }]);
+    expect(placeDraftOperations(hidden, [{ set: '/trip_plan/trip.yaml/end', to: 'x' }])).toEqual([
+      { set: `${root}/children/[key=trip.yaml]/slots/end`, to: 'x' },
+    ]);
   });
 
   it('lists changes at the paths that pages show', () => {

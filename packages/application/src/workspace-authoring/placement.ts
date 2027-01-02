@@ -13,6 +13,7 @@ import {
   yopsPlaceOfPath,
   yopsStepPaths,
   yopsStepRelocation,
+  yopsStepsBetween,
   yopsStepsFromOperations,
 } from '@t3x-dev/core';
 import { applyDraftYOps, isMapping } from './document';
@@ -28,9 +29,6 @@ type StoredTrees = Mapping & { content: { trees: Node[] } };
 const ENVELOPE_KEYS = new Set(['domain', 'version', 'content']);
 const CONTENT_KEYS = new Set(['trees', 'relations']);
 const NODE_KEYS = new Set(['key', 'slots', 'children']);
-/** Edits to a whole field that keep it a field. */
-const FIELD_EDITS = new Set(['append', 'sort', 'unique', 'unset', 'drop', 'assert']);
-
 /** An edit that has no place in the document. Nothing is saved. */
 export class DraftPlacementError extends TypeError {
   override name = 'DraftPlacementError';
@@ -103,87 +101,34 @@ function nodeSegment(nodes: readonly Node[], index: number): string {
     : `[${index}]`;
 }
 
-/** The stored path of a place in an existing field, or null when it is not in one. */
-function fieldPath(document: StoredTrees, segments: readonly Segment[]) {
-  let nodes = document.content.trees;
-  let path = 'content/trees';
-  for (const [depth, segment] of segments.entries()) {
-    if (segment.type !== 'key') return null;
-    const node = nodes.findIndex(({ key }) => key === segment.value);
-    if (node < 0) return null;
-    path = `${path}/${nodeSegment(nodes, node)}`;
-    const next = segments[depth + 1];
-    if (next?.type !== 'key') return null;
-    const { slots, children } = nodes[node]!;
-    if (Object.hasOwn(slots, next.value))
-      return {
-        path: [path, 'slots', ...segments.slice(depth + 1).map(writeSegment)].join('/'),
-        whole: depth + 2 === segments.length,
-      };
-    nodes = children;
-    path = `${path}/children`;
-  }
-  return null;
-}
-
-/** The smallest stored edits that turn one entry into the given fields. */
-function entryEdits(path: string, node: Node, after: Mapping): YOp[] {
-  const edits: YOp[] = [];
-  const dropped: number[] = [];
+/** The same entry with other fields. Its groups of values and its sections stay what they are. */
+function storedNode(node: Node, after: Mapping): Node {
+  const slots: [string, DraftDocument][] = [];
+  const children: Node[] = [];
   for (const [key, value] of Object.entries(after)) {
-    const slot = `${path}/slots/${keySegment(key)}`;
-    const child = node.children.findIndex((entry) => entry.key === key);
-    if (Object.hasOwn(node.slots, key)) {
-      const before = node.slots[key]!;
-      if (yValuesEqual(before, value)) continue;
-      if (!isMapping(value) || isMapping(before)) {
-        edits.push({ set: { path: slot, value } });
-        continue;
-      }
-      edits.push({ unset: { path: slot } });
-    } else if (child >= 0) {
-      if (isMapping(value)) {
-        const at = `${path}/children/${nodeSegment(node.children, child)}`;
-        edits.push(...entryEdits(at, node.children[child]!, value));
-        continue;
-      }
-      dropped.push(child);
+    const group = Object.hasOwn(node.slots, key) && isMapping(node.slots[key]);
+    if (!isMapping(value) || group) slots.push([key, value]);
+    else {
+      const child = node.children.find((entry) => entry.key === key);
+      children.push(child ? storedNode(child, value) : toNode(key, value));
     }
-    edits.push(
-      isMapping(value)
-        ? { append: { path: `${path}/children`, value: toNode(key, value) } }
-        : { set: { path: slot, value } }
-    );
   }
-  for (const key of Object.keys(node.slots))
-    if (!Object.hasOwn(after, key))
-      edits.push({ unset: { path: `${path}/slots/${keySegment(key)}` } });
-  for (const [index, { key }] of node.children.entries())
-    if (!Object.hasOwn(after, key)) dropped.push(index);
-  // From the last one, so that positions stay right.
-  for (const index of dropped.sort((a, b) => b - a))
-    edits.push({ drop: { path: `${path}/children/${nodeSegment(node.children, index)}` } });
-  return edits;
+  return { ...node, slots: Object.fromEntries(slots), children };
 }
 
-function documentEdits(document: StoredTrees, after: DraftDocument): YOp[] {
+/** The steps that give the stored document these entries. */
+function documentSteps(document: StoredTrees, after: DraftDocument): YOpsStep[] {
   if (!isMapping(after)) throw new DraftPlacementError('The document must keep its named entries.');
-  const { trees } = document.content;
-  const edits: YOp[] = [];
-  for (const [key, value] of Object.entries(after)) {
+  const trees = Object.entries(after).map(([key, value]) => {
     if (!isMapping(value))
       throw new DraftPlacementError(`"${key}" holds the whole document, so it needs named fields.`);
-    const index = trees.findIndex((tree) => tree.key === key);
-    edits.push(
-      ...(index < 0
-        ? [{ append: { path: 'content/trees', value: toNode(key, value) } }]
-        : entryEdits(`content/trees/${nodeSegment(trees, index)}`, trees[index]!, value))
-    );
-  }
-  for (let index = trees.length - 1; index >= 0; index--)
-    if (!Object.hasOwn(after, trees[index]!.key))
-      edits.push({ drop: { path: `content/trees/${nodeSegment(trees, index)}` } });
-  return edits;
+    const tree = document.content.trees.find((entry) => entry.key === key);
+    return tree ? storedNode(tree, value) : toNode(key, value);
+  });
+  return yopsStepsBetween(
+    document as NativeYValue,
+    { ...document, content: { ...document.content, trees } } as unknown as NativeYValue
+  );
 }
 
 /** Start the path at the document's own name, which people often leave out. */
@@ -232,27 +177,6 @@ function entryNames(trees: readonly Node[], segments: readonly Segment[]): strin
   return names.length && segments.length % 2 === 1 ? names : null;
 }
 
-/**
- * An entry that moves to another list, written with stored paths. A list takes no new item at a
- * path, so the move is placed by the names that people see.
- */
-function entryMove(trees: readonly Node[], paths: readonly Segment[][]): Segment[][] | null {
-  const [from, to] = paths;
-  if (!from || !to || !paths.every(([first]) => first?.type === 'key' && first.value === 'content'))
-    return null;
-  const source = entryNames(trees, from);
-  if (!source) return null;
-  // "children" and "children/[0]" both name the list, and the entry keeps its name there.
-  const list = to.at(-1)!.type === 'index' ? to.slice(0, -1) : to;
-  const last = list.at(-1)!;
-  const intoList = last.type === 'key' && last.value === 'children';
-  const target = entryNames(trees, intoList ? list.slice(0, -1) : list);
-  if (!target) return null;
-  return [source, intoList ? [...target, source.at(-1)!] : target].map((names) =>
-    names.map((value) => ({ type: 'key' as const, value }))
-  );
-}
-
 /** The path without the stored list at its end, when the names before it are those of an entry. */
 function withoutList(trees: readonly Node[], path: Segment[]): Segment[] {
   const last = path.at(-1);
@@ -272,51 +196,14 @@ function findEntry(trees: readonly Node[], path: readonly Segment[]): Node | und
   return found;
 }
 
-/** A new stored item for an entry that is named the way pages show it. */
-function appendedEntry(trees: readonly Node[], path: Segment[], value: unknown): YOp | null {
-  if (!isNode(value) || trees.length !== 1) return null;
-  const [first] = path;
-  const full =
-    first?.type === 'key' && first.value !== trees[0]!.key
-      ? [{ type: 'key' as const, value: trees[0]!.key }, ...path]
-      : path;
-  const owner = withoutList(trees, full);
-  const entry = findEntry(trees, owner);
-  if (!entry) return null;
-  if (entry.children.some(({ key }) => key === value.key) || Object.hasOwn(entry.slots, value.key))
-    throw new DraftPlacementError(
-      `"${writePath(owner)}" already has an entry named "${value.key}". Nothing was saved.`
-    );
-  let nodes = trees;
-  const stored = owner.map((segment) => {
-    const index = nodes.findIndex(({ key }) => segment.type === 'key' && key === segment.value);
-    const at = nodeSegment(nodes, index);
-    nodes = nodes[index]!.children;
-    return at;
-  });
-  return {
-    append: { path: `content/trees/${stored.join('/children/')}/children`, value },
-  } as unknown as YOp;
-}
-
 /** The keys that an entry had and has, when an edit moves or renames it. */
 export interface PlacedMove {
   from: string[];
   to: string[];
 }
 
-function placedMove(name: string, fields: Fields, full: readonly Segment[][]): PlacedMove[] {
-  if (name !== 'move' && name !== 'rename') return [];
-  const [from, to] = full.map((path) =>
-    path.flatMap((segment) => (segment.type === 'key' ? [segment.value] : []))
-  );
-  // Only named entries keep an identity, not the items of a list.
-  if (!from || full.some((path) => path.some(({ type }) => type !== 'key'))) return [];
-  return [{ from, to: to ?? [...from.slice(0, -1), fields.to as string] }];
-}
-
 interface Placing {
-  operations: YOp[];
+  operations: YOpsStep[];
   moves: PlacedMove[];
   /** The document after it, when placing it already did it. */
   document?: DraftDocument;
@@ -332,13 +219,6 @@ const placeNames = (place: string) => {
 
 /** Where a step acts: an addition acts at its new name, the other words at the thing itself. */
 const actsAt = (step: YOpsStep) => yopsStepPaths(step).map(parsePath);
-
-/** The steps that say the same in the stored layout. */
-function storedSteps(document: StoredTrees, operations: readonly YOp[]): YOpsStep[] {
-  const written = yopsStepsFromOperations(document as NativeYValue, operations);
-  if (!written.ok) throw new DraftPlacementError(written.message);
-  return written.steps;
-}
 
 /** The names of an entry that moves or gets another name, when the step uses the stored layout. */
 function storedMove(trees: readonly Node[], step: YOpsStep): PlacedMove[] {
@@ -392,7 +272,7 @@ function placeStep(document: StoredTrees, step: YOpsStep): Placing {
   // The step must work on the document as people see it. Its messages then name their places.
   const applied = applyDraftYOps(writtenDocument(document), [full]);
   if (!applied.ok) throw new DraftPlacementError(applied.message);
-  return { operations: storedSteps(document, documentEdits(document, applied.doc)), moves };
+  return { operations: documentSteps(document, applied.doc), moves };
 }
 
 /** The stored place of something in a field of an entry, or null when it is not in one. */
@@ -419,7 +299,7 @@ function slotPlace(document: StoredTrees, place: string) {
 }
 
 /** The same step at its stored places, when all of it stays inside fields of entries. */
-function stepInField(document: StoredTrees, step: YOpsStep): YOp[] | null {
+function stepInField(document: StoredTrees, step: YOpsStep): YOpsStep[] | null {
   const stored: Record<string, string> = {};
   for (const word of PLACES) {
     const place = (step as Record<string, unknown>)[word];
@@ -436,21 +316,23 @@ function stepInField(document: StoredTrees, step: YOpsStep): YOp[] | null {
   return [{ ...step, ...stored } as YOpsStep];
 }
 
-function placeOperation(document: StoredTrees, operation: YOp): Placing {
-  if (isYOpsStep(operation)) return placeStep(document, operation);
+/** An operation from before the five words, written with them at the places that it names. */
+function stepsOf(document: StoredTrees, operation: YOp): YOpsStep[] {
+  if (isYOpsStep(operation)) return [tidyYOpsStep(operation)];
   const [name, fields] = Object.entries(operation)[0] as [string, Fields];
   // The target of a rename is a name, not a path.
   const named = ['path', 'from', ...(name === 'rename' || name === 'nest' ? [] : ['to'])].filter(
     (field) => typeof fields[field] === 'string'
   );
-  const written = named.map((field) => parsePath(fields[field] as string));
-  const paths = (name === 'move' && entryMove(document.content.trees, written)) || written;
-  if (!paths.length || usesStoredPath(document, name, paths))
-    return { operations: [operation], moves: [] };
+  const paths = named.map((field) => parsePath(fields[field] as string));
+  const write = (on: DraftDocument, edit: YOp) => {
+    const written = yopsStepsFromOperations(on as NativeYValue, [edit]);
+    if (!written.ok) throw new DraftPlacementError(written.message);
+    return written.steps;
+  };
+  if (!paths.length || usesStoredPath(document, name, paths)) return write(document, operation);
 
   const { trees } = document.content;
-  const added = name === 'append' && appendedEntry(trees, paths[0]!, fields.value);
-  if (added) return { operations: [added], moves: [] };
   const full = [fullPath(trees, paths[0]!)];
   const shortened = full[0]!.length !== paths[0]!.length;
   // The target of a move may be a new name beside the ones a document already has.
@@ -462,25 +344,15 @@ function placeOperation(document: StoredTrees, operation: YOp): Placing {
     const owner = withoutList(trees, target);
     if (owner !== target) full[1] = [...owner, source!.at(-1)!];
   }
-  const at = (places: readonly string[]) =>
-    ({
-      [name]: { ...fields, ...Object.fromEntries(named.map((field, i) => [field, places[i]])) },
-    }) as unknown as YOp;
-
-  // The edit must work on the document as people see it. Its messages then name their paths.
-  const applied = applyDraftYOps(writtenDocument(document), [at(full.map(writePath))]);
-  if (!applied.ok) throw new DraftPlacementError(applied.message);
-
-  const moves = placedMove(name, fields, full);
-  const stored = full.map((path) => fieldPath(document, path));
-  if (stored.every((field) => field && (!field.whole || FIELD_EDITS.has(name))))
-    return { operations: [at(stored.map((field) => field!.path))], moves };
-  return { operations: documentEdits(document, applied.doc), moves };
+  const places = Object.fromEntries(named.map((field, index) => [field, writePath(full[index]!)]));
+  return write(writtenDocument(document), {
+    [name]: { ...fields, ...places },
+  } as unknown as YOp);
 }
 
 /**
  * Place edits written with the paths that pages show, such as `trip_plan/trip.yaml/end`, where the
- * document stores those fields. A document that is not stored as trees needs no change.
+ * document stores those fields, as the five words. A document that is not stored as trees needs no change.
  */
 export function placeDraftOperations(document: DraftDocument, operations: readonly YOp[]): YOp[] {
   return placeDraftEdits(document, operations).operations;
@@ -494,25 +366,30 @@ export function placeDraftEdits(
   document: DraftDocument,
   given: readonly YOp[]
 ): { operations: YOp[]; moves: PlacedMove[] } {
-  const operations = given.map((edit) => (isYOpsStep(edit) ? tidyYOpsStep(edit) : edit));
-  if (!isStoredAsTrees(document)) return { operations, moves: [] };
-  const placed: YOp[] = [];
+  if (!isStoredAsTrees(document))
+    return {
+      operations: given.map((edit) => (isYOpsStep(edit) ? tidyYOpsStep(edit) : edit)),
+      moves: [],
+    };
+  const placed: YOpsStep[] = [];
   const moves: PlacedMove[] = [];
   let current: DraftDocument = document;
-  for (const operation of operations) {
-    const placing: Placing = isStoredAsTrees(current)
-      ? placeOperation(current, operation)
-      : { operations: [operation], moves: [] };
-    const edits = placing.operations;
-    moves.push(...placing.moves);
-    placed.push(...edits);
-    if (placing.document !== undefined) {
-      current = placing.document;
-      continue;
+  for (const operation of given) {
+    const steps = isStoredAsTrees(current) ? stepsOf(current, operation) : [operation as YOpsStep];
+    for (const step of steps) {
+      const placing: Placing = isStoredAsTrees(current)
+        ? placeStep(current, step)
+        : { operations: [step], moves: [] };
+      moves.push(...placing.moves);
+      placed.push(...placing.operations);
+      if (placing.document !== undefined) {
+        current = placing.document;
+        continue;
+      }
+      const applied = applyDraftYOps(current, placing.operations);
+      if (!applied.ok) throw new DraftPlacementError(applied.message);
+      current = applied.doc;
     }
-    const applied = applyDraftYOps(current, edits);
-    if (!applied.ok) throw new DraftPlacementError(applied.message);
-    current = applied.doc;
   }
   assertNoHiddenEdit(document, current);
   return { operations: placed, moves };

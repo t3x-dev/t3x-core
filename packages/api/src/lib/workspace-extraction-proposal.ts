@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   type ProposalStatement,
   type SemanticContent,
-  type SourcedYOp,
+  type SourcedStep,
   validateSource,
 } from '@t3x-dev/core';
 import {
@@ -56,7 +56,7 @@ export interface WorkspaceExtractionProposal {
   sourceSelectorDigest: string;
   baseCommitHash: string | null;
   mode: 'bootstrap' | 'incremental';
-  operations: SourcedYOp[];
+  operations: SourcedStep[];
   result: SemanticContent;
   actor: ActorRef;
   createdAt: string;
@@ -267,7 +267,7 @@ function extractionError(
 
 /**
  * Resolve immutable Source turns and the target Workspace baseline on the server,
- * then persist the v2 SourcedYOps as an application proposal projection.
+ * then persist the five words with their sources as an application proposal projection.
  */
 export async function createWorkspaceExtractionProposal(
   db: AnyDB,
@@ -349,7 +349,7 @@ export async function createWorkspaceExtractionProposal(
   const candidateId = extractionCandidateId({
     sourceSelectorDigest,
     baseCommitHash: context.refHead,
-    operations: extraction.ops as unknown as ProtocolValue[],
+    operations: extraction.steps as unknown as ProtocolValue[],
   });
   const createdAt = new Date().toISOString();
   const proposal: WorkspaceExtractionProposal = {
@@ -358,7 +358,7 @@ export async function createWorkspaceExtractionProposal(
     sourceSelectorDigest,
     baseCommitHash: context.refHead,
     mode: extraction.mode,
-    operations: extraction.ops,
+    operations: extraction.steps,
     result: extraction.snapshot,
     actor: input.actor,
     createdAt,

@@ -6,14 +6,13 @@ export { canonicalJson, canonicalKey, compareCodepoints, compareYValues } from '
 export { createEngine } from './engine';
 export { YOPS_ERRORS, type YOpsErrorCode } from './errors';
 export type { ParseResult } from './format';
-export { formatYOps, parseYOpsYaml } from './format';
+export { parseYOpsYaml } from './format';
 export { registerAllHandlers } from './handlers';
 export type { ParsePathResult, PathSegment } from './paths';
 export { parsePath, resolvePath, tryParsePath } from './paths';
 export type { OpHandler, OpResult } from './registry';
 export { OpRegistry } from './registry';
-export type { ValidationResult } from './schema';
-export { validateOps, YOpSchema } from './schema';
+export { YOpSchema } from './schema';
 export type { FieldSpec, OpSpec, PathFields, StabilityStatus, TestCase, YOpsSpec } from './spec';
 export { parseSpec } from './spec';
 export type {
@@ -66,8 +65,6 @@ export {
   stepsBetween,
   stepsFromOperations,
 } from './v2';
-export type { YOpsDiagnostic, YOpsDiagnosticCode } from './validator';
-export { validateYOpsOps, validateYOpsYaml, YOPS_DIAGNOSTIC_CODES } from './validator';
 
 // ── Bootstrap: spec -> registry -> engine ──
 // specData.ts is generated from yops.yaml at build time (pnpm generate:spec).
