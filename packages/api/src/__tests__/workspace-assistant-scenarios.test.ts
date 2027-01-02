@@ -528,19 +528,16 @@ describe('Workspace conversation', () => {
     expect(JSON.stringify(saved)).toContain('This is the first commit');
   });
 
-  it('moves an item that the same edit adds', async () => {
+  it('renames an item that the same edit adds', async () => {
     const ask = await fixture();
-    const add = (key: string) => ({ append: { path: features, value: tree(key, { title: key }) } });
     const { candidate, scope } = await ask(
       'Add search, then call it find.',
       [
         write([
           {
             operations: [
-              add('search'),
-              {
-                move: { from: `${features}/[key=search]`, to: `${features}/[key=find]` },
-              },
+              { add: tree('search', { title: 'search' }), in: `/${features}` },
+              { rename: `/${features}/[key=search]`, to: 'find' },
             ],
             reason: 'You asked for the name.',
           },
