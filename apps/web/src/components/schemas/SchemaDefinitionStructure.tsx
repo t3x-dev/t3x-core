@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { fieldFormat } from '@/domain/schemas/fieldTypes';
 import { fieldConstraintLabels, fieldPropertyLabels } from '@/domain/schemas/fieldValidation';
 import { editedSettings } from '@/domain/schemas/schemaProposals';
 import styles from './SchemaDefinitionStructure.module.css';
@@ -1161,7 +1162,7 @@ const propertyHints: Record<string, string> = {
   default: 'Suggested when preparing changes; not filled in automatically.',
   maxWords: 'Counts words separated by whitespace, not individual Chinese characters.',
   pattern: 'A regular expression that the text must match.',
-  format: 'Describes the expected format; does not validate it.',
+  format: 'A note for people and AI. To have T3X check a format, choose it as the type.',
   provenanceRequired: 'Every value must say where it comes from.',
   gapQuestion: 'The question to ask when required information is missing.',
 };
@@ -1260,10 +1261,15 @@ export function SchemaFieldProperties({
   }));
   const configured = fields.filter(
     (field) =>
-      field.key !== 'description' && (value[field.key] !== undefined || added.includes(field.key))
+      field.key !== 'description' &&
+      !(field.key === 'format' && fieldFormat(value)) &&
+      (value[field.key] !== undefined || added.includes(field.key))
   );
   const available = fields.filter(
-    (field) => field.key !== 'description' && !configured.includes(field)
+    (field) =>
+      field.key !== 'description' &&
+      !(field.key === 'format' && fieldFormat(value)) &&
+      !configured.includes(field)
   );
   const context = `${kind} ${path}`;
   const ruleKeys = [

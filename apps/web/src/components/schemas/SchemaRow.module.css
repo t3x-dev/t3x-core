@@ -1,14 +1,38 @@
-.rule {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+/* One line for each place. What is checked never shrinks, and the advice gives way. */
+.rules {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
-.about {
+.rules > * {
+  flex: none;
+}
+
+.more {
   color: var(--text-secondary);
 }
 
-.about::before {
-  content: " · ";
+.rules > .about {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 64px;
+  color: var(--text-secondary);
+}
+
+.about > * > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 599px) {
+  .rules {
+    flex-wrap: wrap;
+  }
+
+  .rules > * {
+    max-width: 100%;
+  }
 }

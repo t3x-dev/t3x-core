@@ -54,7 +54,7 @@ describe('an edit in a project that started from a template', () => {
   async function trip(name: string) {
     const { data } = await post('/v1/projects', {
       name,
-      template: { name: 't3x/trip-plan', version: '1.0.0', with_content: true },
+      template: { name: 't3x/trip-plan', version: '1.1.0', with_content: true },
     });
     const scope = {
       projectId: data.project_id as string,

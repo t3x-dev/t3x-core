@@ -1,8 +1,10 @@
 import { SchemaJsonValueSchema } from '@t3x-dev/api-client';
 import type { YValue } from '@t3x-dev/yops';
 import { canonicalJson } from '@t3x-dev/yops/canonical';
+import { fieldFormat } from './fieldTypes';
 import { testSchemaFieldValue } from './fieldValidation';
 import { fieldSummary, ruleWords, typeWords } from './fieldWords';
+import { patternWords, shapeWords } from './patternWords';
 import type { SchemaDefinition, SchemaFieldRow } from './schemaFieldEditing';
 import { schemaRecord } from './schemaFieldEditing';
 
@@ -23,7 +25,15 @@ export function ruleLines(row: SchemaFieldRow): RuleLine[] {
   const { definition } = row;
   const { type } = definition;
   const lines: RuleLine[] = [
-    { words: typeWords(row), rule: type === undefined ? undefined : { type } },
+    {
+      words: typeWords(row),
+      rule:
+        type === undefined
+          ? undefined
+          : fieldFormat(definition)
+            ? { type, format: definition.format }
+            : { type },
+    },
     { words: row.required ? 'Required' : 'Optional, may be left out', given: true },
   ];
   for (const keys of limits.map((key) => [key].flat())) {
@@ -40,22 +50,30 @@ export function ruleLines(row: SchemaFieldRow): RuleLine[] {
     });
   }
   if (typeof definition.pattern === 'string') {
-    const [example] = [definition.examples].flat();
+    const shape = patternWords(definition.pattern);
     lines.push({
-      words: example === undefined ? 'In a set format' : `Written like ${example}`,
-      exact: definition.pattern,
+      words: shape ? shapeWords(shape) : 'Matches the pattern',
+      exact: shape ? undefined : definition.pattern,
       rule: { type, pattern: definition.pattern },
     });
   }
-  if (definition.items !== undefined)
+  if (definition.items !== undefined) {
+    const {
+      properties: _parts,
+      requiredProperties: _needed,
+      ...item
+    } = schemaRecord(definition.items);
     lines.push({
-      words: `Each item: ${fieldSummary({
-        kind: 'slot',
-        definition: schemaRecord(definition.items),
-      })
+      words: `Each item: ${fieldSummary({ kind: 'slot', definition: item })
         .replace('At least 1 character', 'not empty')
         .replaceAll(' · ', ', ')}`,
       rule: { type, items: definition.items },
+    });
+  }
+  if (definition.itemKey !== undefined)
+    lines.push({
+      words: `Each ${definition.itemKey} only once`,
+      rule: { type, items: definition.items, itemKey: definition.itemKey },
     });
   if (definition.provenanceRequired === true) lines.push({ words: 'Needs a source' });
   return lines;

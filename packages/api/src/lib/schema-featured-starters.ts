@@ -18,8 +18,11 @@ const oneOf = (values: string[], description?: string): SlotSchema => ({
   enum: values,
   ...(description ? { description } : {}),
 });
-const date = (description?: string) =>
-  text(description, { pattern: '^\\d{4}-\\d{2}-\\d{2}$', examples: ['2027-04-10'] });
+const date = (description?: string): SlotSchema => ({
+  type: 'string',
+  format: 'date',
+  ...(description ? { description } : {}),
+});
 const amount = (description?: string): SlotSchema => ({
   type: 'number',
   minimum: 0,
@@ -55,12 +58,13 @@ function starter(
   tags: string[],
   nodes: Record<string, NodeSchema>,
   sample: Record<string, unknown>,
-  readme: string
+  readme: string,
+  version = '1.0.0'
 ): Starter {
   return {
     apiVersion: 't3x.dev/yschema-module/v2',
     canonicalName: `t3x/${slug}`,
-    version: '1.0.0',
+    version,
     title,
     description,
     status: 'published',
@@ -122,7 +126,7 @@ export const featuredSchemaStarters: Starter[] = [
       'budget.yaml': {
         required: true,
         slots: {
-          currency: text('Three-letter code', { pattern: '^[A-Z]{3}$', examples: ['JPY'] }),
+          currency: { type: 'string', format: 'currency' },
           limit: amount('The most the group wants to spend in total'),
           flights: amount(),
           hotel: amount(),
@@ -233,7 +237,8 @@ export const featuredSchemaStarters: Starter[] = [
         },
       },
     },
-    'Plan one trip together. Change the destination, dates and people, then replace the days one by one.\n\n- **Budget** keeps the limit beside what each part costs.\n- **Bookings** show what still needs a reservation.\n- **Days** can hold a plan for rain.\n- **Open questions** keep undecided things out of the plan.\n\nPrices and times are examples. T3X checks that the fields are filled in; it does not check prices, opening hours or availability, and it does not add up the budget.'
+    'Plan one trip together. Change the destination, dates and people, then replace the days one by one.\n\n- **Budget** keeps the limit beside what each part costs.\n- **Bookings** show what still needs a reservation.\n- **Days** can hold a plan for rain.\n- **Open questions** keep undecided things out of the plan.\n\nPrices and times are examples. T3X checks that the fields are filled in; it does not check prices, opening hours or availability, and it does not add up the budget.',
+    '1.1.0'
   ),
   starter(
     'product-plan',
@@ -352,7 +357,8 @@ export const featuredSchemaStarters: Starter[] = [
         stop_if: 'Items disappear from a list',
       },
     },
-    'Agree on what to build before anyone builds it. Start with the problem and the promise, then write each requirement with a test that anyone can check.\n\n- **Goals** say what you will count and by when.\n- **Requirements** need at least one entry under “done when”.\n- **Not now** records what you decided to leave out, so it does not come back every week.\n\nThe numbers are examples. T3X checks that the fields are filled in; it does not measure results.'
+    'Agree on what to build before anyone builds it. Start with the problem and the promise, then write each requirement with a test that anyone can check.\n\n- **Goals** say what you will count and by when.\n- **Requirements** need at least one entry under “done when”.\n- **Not now** records what you decided to leave out, so it does not come back every week.\n\nThe numbers are examples. T3X checks that the fields are filled in; it does not measure results.',
+    '1.1.0'
   ),
   starter(
     'agent-skill',
@@ -759,6 +765,7 @@ export const featuredSchemaStarters: Starter[] = [
         },
       },
     },
-    'Keep one project for the whole series, and add an entry each week. The history then shows what changed from week to week.\n\n- **Decisions** say what was decided, one for each line.\n- **Actions** always need one owner and a date.\n- **Open** carries questions into next week.\n\nPaste your notes into the chat and ask for next week’s entry, or type it yourself.\n\nT3X checks that every action has an owner and a date. It does not send reminders.'
+    'Keep one project for the whole series, and add an entry each week. The history then shows what changed from week to week.\n\n- **Decisions** say what was decided, one for each line.\n- **Actions** always need one owner and a date.\n- **Open** carries questions into next week.\n\nPaste your notes into the chat and ask for next week’s entry, or type it yourself.\n\nT3X checks that every action has an owner and a date. It does not send reminders.',
+    '1.1.0'
   ),
 ];

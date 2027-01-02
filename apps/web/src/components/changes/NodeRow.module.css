@@ -30,34 +30,6 @@
   box-shadow: inset 3px 0 var(--action);
 }
 
-/* The rail of a schema. Strict: one closed wall. Guided: a post for each row. Free: a dot. */
-.line[data-level] {
-  position: relative;
-}
-
-.line[data-level][aria-selected="true"] {
-  box-shadow: none;
-}
-
-.line[data-level]::before {
-  position: absolute;
-  inset-block: -1px 0;
-  inset-inline-start: 0;
-  width: 5px;
-  background: var(--level-strict);
-  content: "";
-}
-
-.line[data-level="guided"]::before {
-  inset-block: 10px;
-  background: var(--level-guided);
-}
-
-.line[data-level="free"]::before {
-  inset-block: calc(50% - 3px);
-  background: var(--level-free);
-}
-
 .line:focus-visible,
 .toggle:focus-visible {
   outline: 2px solid var(--ring);
