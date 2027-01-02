@@ -26,7 +26,7 @@ import frame from './RuleBox.module.css';
 import { type RuleChoice, RulePicker } from './RulePicker';
 import { RuleValues } from './RuleValues';
 import styles from './SchemaDefinitionStructure.module.css';
-import { WarnChoice } from './SchemaLevel';
+import { LevelSwitch } from './SchemaLevel';
 
 type Definition = Record<string, unknown>;
 type Field = {
@@ -1060,6 +1060,7 @@ function DefinitionField({
           {field.kind === 'json' || field.kind === 'array' ? ' (JSON)' : ''}
           {field.kind === 'lines' && !listed ? ', one per line' : ''}
         </label>
+        {level}
         {onRemove ? (
           <button
             type="button"
@@ -1129,10 +1130,8 @@ function DefinitionField({
             onChange={(event) => edit(event.target.value)}
             value={draft}
           />
-          {level}
         </div>
       )}
-      {(multiline || field.options) && level}
       {error ? (
         <p id={`${id}-error`} className="text-xs text-[var(--destructive)]" role="alert">
           {error}
@@ -1299,7 +1298,7 @@ function fitsType(key: string, type: unknown): boolean {
   return typeof type !== 'string' || !types[key] || types[key].includes(type);
 }
 
-/** The limits that can also only warn. */
+/** The limits that can also be a warning. */
 const limitKeys = [
   'enum',
   'const',
@@ -1425,7 +1424,7 @@ export function SchemaFieldProperties({
     const warn = withField(record(from.warn), key, next);
     return withField(from, 'warn', Object.keys(warn).length ? warn : undefined);
   };
-  /** A limit has a place for the value that stops a commit, and one for the value that warns. */
+  /** A limit has one place for the value that is an error, and one for the warning. */
   const setLevel = (key: string, level: RuleLevel) => {
     const [from, to] = level === 'warn' ? [key, `warn:${key}`] : [`warn:${key}`, key];
     setAdded((current) => [...current.filter((item) => item !== from && item !== to), to]);
@@ -1439,7 +1438,7 @@ export function SchemaFieldProperties({
   };
   const levelChoice = (level: RuleLevel) => (key: string) =>
     kind === 'slot' && limitKeys.includes(key) ? (
-      <WarnChoice
+      <LevelSwitch
         of={`${fields.find((field) => field.key === key)?.label} for ${path}`}
         level={level}
         blocked={(level === 'warn' ? value : warned)[key] !== undefined}
@@ -1452,7 +1451,7 @@ export function SchemaFieldProperties({
   const addKey = (key: string) => {
     // A yes or no rule is meant as soon as it is added.
     if (['provenanceRequired', 'repeated'].includes(key)) onChange(withField(value, key, true));
-    // A limit that stops a commit can have a second value, which only warns.
+    // Beside the error, a limit can have a second value as a warning.
     const twice = studio && limitKeys.includes(key) && value[key] !== undefined;
     setAdded((current) => [...current, twice ? `warn:${key}` : key]);
     if (!ruleKeys.includes(key) && !(studio && meaningKeys.includes(key))) setAdvancedOpen(true);
@@ -1531,7 +1530,7 @@ export function SchemaFieldProperties({
         )}
         {warnings.length > 0 && (
           <Fields
-            context={`${context}, only warns`}
+            context={`${context}, warning`}
             value={warned}
             fields={warnings}
             levelOf={studio ? levelChoice('warn') : undefined}
@@ -1565,7 +1564,7 @@ export function SchemaFieldProperties({
                   .map((field) => ({
                     key: field.key,
                     // The limit is there already. A second one tells before the first one stops.
-                    name: `${field.label}${rules.includes(field) ? ', only warns' : ''}`,
+                    name: `${field.label}${rules.includes(field) ? ', warning' : ''}`,
                   })),
               },
               { name: 'Between fields', choices: between?.choices ?? [] },

@@ -84,7 +84,7 @@ import {
 import { SchemaDetailsPanel } from './SchemaDetailsPanel';
 import overlay from './SchemaEditorOverlay.module.css';
 import { SchemaFieldTree } from './SchemaFieldTree';
-import { WarnChoice } from './SchemaLevel';
+import { LevelSwitch } from './SchemaLevel';
 import type { SchemaSourceItem } from './SchemaModuleSource';
 import { SchemaRelations } from './SchemaRelations';
 import { SchemaRow } from './SchemaRow';
@@ -809,13 +809,16 @@ export function SchemaDataEditor({
       onChange={(next) => update(row, row.name, next)}
     />
   );
-  const requiredBox = (row: SchemaFieldRow) => (
-    <input
-      type="checkbox"
-      aria-label={`Required ${row.semanticPath}`}
-      checked={row.required || row.expected === true}
-      onChange={(event) => update(row, row.name, row.definition, event.target.checked, false)}
-    />
+  const requiredBox = (row: SchemaFieldRow, name?: string) => (
+    <label>
+      <input
+        type="checkbox"
+        aria-label={`Required ${row.semanticPath}`}
+        checked={row.required || row.expected === true}
+        onChange={(event) => update(row, row.name, row.definition, event.target.checked, false)}
+      />
+      {name}
+    </label>
   );
   const rowActions = (row: SchemaFieldRow) => (
     <span className={`${tree.actions} ${styles.fieldActions}`}>
@@ -902,18 +905,17 @@ export function SchemaDataEditor({
               )}
               <div className={frame.edit} data-level={row.expected ? 'warn' : 'error'}>
                 <header>
-                  Required
-                  {requiredBox(row)}
+                  {requiredBox(row, 'Required')}
+                  {(row.required || row.expected) && (
+                    <LevelSwitch
+                      of={`Required for ${row.semanticPath}`}
+                      level={row.required ? 'error' : 'warn'}
+                      onChange={(next) =>
+                        update(row, row.name, row.definition, next === 'error', next === 'warn')
+                      }
+                    />
+                  )}
                 </header>
-                {(row.required || row.expected) && (
-                  <WarnChoice
-                    of={`Required for ${row.semanticPath}`}
-                    level={row.required ? 'error' : 'warn'}
-                    onChange={(next) =>
-                      update(row, row.name, row.definition, next === 'error', next === 'warn')
-                    }
-                  />
-                )}
               </div>
             </>
           }

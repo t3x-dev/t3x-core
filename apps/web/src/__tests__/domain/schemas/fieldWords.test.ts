@@ -147,7 +147,7 @@ it('says a changed rule as one sentence, never as its parts', () => {
   ]);
   expect(one(base, { nodes: {} })).toMatchObject([{ path: 'rest', kind: 'removed' }]);
   expect(one(base, { ...base, rules: [{ ...rule, level: 'warn' }] })).toMatchObject([
-    { kind: 'edited', after: 'Own function: A long trip needs a rest day (only warns) · In trip' },
+    { kind: 'edited', after: 'Own function: A long trip needs a rest day (warning) · In trip' },
   ]);
   expect(one(base, { ...base, rules: [{ ...rule, fields: ['end'] }] })).toMatchObject([
     { after: 'Own function: A long trip needs a rest day · In trip · Now reads trip/end' },

@@ -150,15 +150,18 @@ it('means a yes or no rule as soon as it is added', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
   expect(save).toHaveBeenLastCalledWith({ type: 'string', provenanceRequired: true });
 });
-it('lets a person choose that a limit only warns, and adds a second limit that stops', () => {
+it('switches a limit from an error to a warning, and adds a second limit as an error', () => {
   const save = setup({ type: 'string', maxWords: 8 }, true);
   const saved = () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
     return save.mock.lastCall?.[0];
   };
-  const level = screen.getByLabelText('If Maximum words for task/title is broken');
-  expect(level).toHaveValue('error');
-  fireEvent.change(level, { target: { value: 'warn' } });
+  const levels = () =>
+    screen
+      .getAllByRole('group', { name: 'Level of Maximum words for task/title' })
+      .map((one) => within(one));
+  expect(levels()[0].getByRole('button', { pressed: true })).toHaveTextContent('Error');
+  fireEvent.click(levels()[0].getByRole('button', { name: 'Warning' }));
   expect(saved()).toEqual({ type: 'string', warn: { maxWords: 8 } });
   addRule('Maximum words');
   fireEvent.change(screen.getByLabelText('Maximum words for slot task/title'), {
@@ -166,10 +169,10 @@ it('lets a person choose that a limit only warns, and adds a second limit that s
   });
   expect(saved()).toEqual({ type: 'string', maxWords: 20, warn: { maxWords: 8 } });
   // Each level has one place for a limit, so neither can take the place of the other.
-  for (const choice of screen.getAllByLabelText('If Maximum words for task/title is broken'))
-    expect(within(choice).getAllByRole('option', { selected: false })[0]).toBeDisabled();
+  for (const level of levels())
+    expect(level.getByRole('button', { pressed: false })).toBeDisabled();
   fireEvent.click(
-    screen.getByRole('button', { name: 'Remove Maximum words for slot task/title, only warns' })
+    screen.getByRole('button', { name: 'Remove Maximum words for slot task/title, warning' })
   );
   expect(saved()).toEqual({ type: 'string', maxWords: 20 });
 });

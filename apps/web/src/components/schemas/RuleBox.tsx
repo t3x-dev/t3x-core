@@ -43,7 +43,7 @@ export function RuleBox({
   return (
     <details data-rule className={s.rule} data-level={level} data-fits={fits}>
       <summary>
-        {level === 'warn' && <TriangleAlert size={13} role="img" aria-label="Only warns" />}
+        {level === 'warn' && <TriangleAlert size={13} role="img" aria-label="Warning" />}
         <span>{name}</span>
         {result}
         <ChevronRight size={14} aria-hidden="true" />

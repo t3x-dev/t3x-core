@@ -44,14 +44,13 @@ export function RuleFrame({
   );
 }
 
-const groups: { level: PlaceRule['level']; name: string }[] = [
-  { level: 'error', name: 'Rules' },
-  { level: 'warn', name: 'Only warns' },
-  { level: 'meaning', name: 'Meaning' },
+const groups: { levels: PlaceRule['level'][]; name: string }[] = [
+  { levels: ['error', 'warn'], name: 'Rules' },
+  { levels: ['meaning'], name: 'Meaning' },
 ];
 
-/** What a place asks, in the order that matters: what stops a commit, what only warns, and then
- * what it means for people and AI. A group without a line is left out. */
+/** What a place asks, in the order that matters: errors, warnings, and then what it
+ * means for people and AI. A group without a line is left out. */
 export function RuleGroups({
   rules,
   results = [],
@@ -62,20 +61,20 @@ export function RuleGroups({
 }) {
   return (
     <div className={s.groups}>
-      {groups.map(({ level, name }) => {
-        const held = rules.filter(
-          (rule) => rule.level === level && (rule.key || level === 'meaning')
+      {groups.map(({ levels, name }) => {
+        const held = levels.flatMap((level) =>
+          rules.filter((rule) => rule.level === level && (rule.key || level === 'meaning'))
         );
         if (!held.length) return null;
         return (
-          <section key={level} aria-label={name} data-level={level}>
+          <section key={name} aria-label={name} data-level={levels[0]}>
             <h3>{name}</h3>
             <ul>
               {held.map((rule) => {
-                const { key, words, line } = rule;
+                const { key, words, line, level } = rule;
                 const passed = line === undefined ? undefined : results[line];
                 return (
-                  <li key={`${line} ${words}`} data-passed={passed}>
+                  <li key={`${line} ${words}`} data-passed={passed} data-level={level}>
                     {key ? (
                       <RuleBox
                         rule={rule}
@@ -128,7 +127,7 @@ export function FieldRules({
   const tried = text === '' ? undefined : tryValue(row, typedValue(row.definition, text));
   const level = ruleLevel(mode);
   const fits = tried?.fits;
-  // A broken rule that only warns is no mistake.
+  // A warning is no mistake.
   const warns = tried?.warns || (fits === false && level === 'warn');
   const rules = placeRules(row, mode).filter(
     ({ line }) => !editing || (line !== undefined && tried?.results[line] === false)
@@ -150,13 +149,7 @@ export function FieldRules({
         />
       </label>
       <output className={s.result}>
-        {warns
-          ? 'Gives a warning. It can be committed.'
-          : fits === undefined
-            ? null
-            : fits
-              ? fitsWords(row)
-              : 'Does not fit. Fix the value or change the rule.'}
+        {warns ? 'Warning' : fits === undefined ? null : fits ? fitsWords(row) : 'Does not fit'}
         {tried?.reason && <small>{tried.reason}</small>}
       </output>
     </div>
@@ -186,9 +179,7 @@ export function OtherFields({
       >
         <option value="">
           Same as {around}
-          {own
-            ? ''
-            : ` (${{ guided: 'allowed', strict: 'not allowed', free: 'only warns' }[mode]})`}
+          {own ? '' : ` (${{ guided: 'allowed', strict: 'not allowed', free: 'warning' }[mode]})`}
         </option>
         <option value="guided">Allowed</option>
         <option value="strict">Not allowed</option>

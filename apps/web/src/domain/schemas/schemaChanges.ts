@@ -29,7 +29,7 @@ function ruleChanges(before: SchemaDefinition, after: SchemaDefinition): SchemaF
     const summary = ruleSummary(rule, schema);
     const note = typeof rule.description === 'string' ? rule.description : '';
     return [
-      summary + (rule.level === 'warn' ? ' (only warns)' : ''),
+      summary + (rule.level === 'warn' ? ' (warning)' : ''),
       isCondition(rule) ? conditionScope(rule) : '',
       note === summary ? '' : note,
     ]

@@ -73,6 +73,10 @@ it('adds, changes and removes a rule between two fields beside the field', () =>
   const editor = screen.getByRole('article', { name: 'Rule new_rule' });
   fireEvent.click(within(editor).getByRole('checkbox', { name: 'booked' }));
   expect(changed).toHaveBeenLastCalledWith([{ ...rule, is: ['to_book', 'booked'] }]);
+  fireEvent.click(within(editor).getByRole('button', { name: 'Warning' }));
+  expect(changed).toHaveBeenLastCalledWith([{ ...rule, is: ['to_book', 'booked'], level: 'warn' }]);
+  fireEvent.click(within(editor).getByRole('button', { name: 'Error' }));
+  expect(changed).toHaveBeenLastCalledWith([{ ...rule, is: ['to_book', 'booked'] }]);
   fireEvent.click(screen.getByRole('button', { name: 'Remove rule new_rule' }));
   expect(changed).toHaveBeenLastCalledWith([]);
   expect(screen.queryByRole('article')).not.toBeInTheDocument();

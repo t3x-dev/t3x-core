@@ -113,7 +113,7 @@ it('shows each node mode and its restrictions by name', () => {
   };
   render(<SchemaDefinitionReader definition={definition} version="1" />);
   fireEvent.click(screen.getByRole('button', { name: 'Structure' }));
-  expect(screen.getByText(/^Every rule only warns/)).toBeInTheDocument();
+  expect(screen.getByText(/^Every rule is a warning/)).toBeInTheDocument();
   const list = screen.getByRole('list', { name: 'Restrictions for containers', hidden: true });
   expect([...list.children].map((item) => item.textContent)).toEqual([
     'List · Unique by: name',

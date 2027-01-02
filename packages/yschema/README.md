@@ -168,7 +168,7 @@ Each rule has one name, and T3X shows that name with the value exactly as the sc
 | `maxWords` | Maximum words |
 | `pattern` | Pattern |
 | `itemKey` | Unique by |
-| `requiredSlots` | Required. Under `warn`: Expected |
+| `requiredSlots` | Required |
 | `provenanceRequired` | Source required |
 | `mode: strict` | Other fields: Not allowed |
 | a comparison, such as `on_or_after` | Compare |

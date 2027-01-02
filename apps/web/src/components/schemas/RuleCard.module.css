@@ -29,12 +29,12 @@
     overflow-y: auto;
   }
 }
-.card header {
+.card > header {
   display: flex;
   align-items: start;
   gap: 8px;
 }
-.card header > div {
+.card > header > div {
   flex: 1;
   min-width: 0;
 }
@@ -43,12 +43,12 @@
   font-weight: 600;
   line-height: 24px;
 }
-.card header p,
+.card > header p,
 .note {
   color: var(--text-secondary);
 }
 .note,
-.card header p {
+.card > header p {
   font-size: 13px;
 }
 .close {
@@ -121,7 +121,7 @@
 .groups [data-passed="false"] [role="img"] > svg {
   color: var(--status-error);
 }
-.groups [data-level="warn"] [data-passed="false"] [role="img"] > svg {
+.groups [data-level="warn"][data-passed="false"] [role="img"] > svg {
   color: var(--status-warning);
 }
 .groups > [data-level="meaning"] > ul {

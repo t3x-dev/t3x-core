@@ -94,7 +94,7 @@ it('opens a rule to read it, and shows its inputs only after Edit', () => {
   expect(shared.queryByRole('textbox')).not.toBeInTheDocument();
   expect(shared.getByRole('button', { name: 'Edit rule needs_link' })).toBeVisible();
 });
-it('fills in a condition as a sentence, and lets it only warn', () => {
+it('fills in a condition as a sentence, and makes it a warning', () => {
   const changed = vi.fn();
   const trip = {
     nodes: {
@@ -135,7 +135,7 @@ it('fills in a condition as a sentence, and lets it only warn', () => {
     fields: ['end', 'start'],
   });
   expect(screen.getByText('Compare: end on or after start')).toBeVisible();
-  choose('If end must be on or after start is broken', 'warn');
+  fireEvent.click(screen.getByRole('button', { name: 'Warning' }));
   expect(rule()).toMatchObject({ level: 'warn' });
   choose('Question for rule new_rule', 'needed_when');
   choose('First field for rule new_rule', 'code');

@@ -129,7 +129,7 @@ export function WorkspaceReviewValidation({
                   ) : null}
                   {check.warnings?.length ? (
                     <>
-                      <p>These rules only warn, so they do not stop a commit:</p>
+                      <p>Warnings:</p>
                       <ul>
                         {check.warnings.map((warning) => (
                           <li key={`${warning.code}:${warning.path}:${warning.message}`}>

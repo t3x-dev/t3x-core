@@ -348,7 +348,7 @@ function explainReason(
         title: 'Schema validation failed',
         detail: overrideAllowed
           ? 'You can still commit by recording why the failing check is acceptable.'
-          : 'Fix these values, or change the rule on the Schema page, for example so that it only warns. Then review the changes again.',
+          : 'Fix these values, or change the rule on the Schema page, for example to a warning. Then review the changes again.',
       };
     case 'VALIDATION_REQUIRED':
       return {

@@ -1,5 +1,5 @@
-/* One frame for every rule. The line says what a broken rule does: closed stops a commit, and
-   broken lines only warn. A value is a filled box with round corners. See docs/design.md. */
+/* One frame for every rule. An error has a closed dark line, and a warning a gray
+   broken one. A value is a filled box with round corners. See docs/design.md. */
 .rule,
 .edit {
   width: 100%;
@@ -132,9 +132,20 @@
 .edit > header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
+  min-height: 28px;
   font-size: 14px;
+}
+/* The name takes the room, and the switch stands at the right. */
+.edit > header > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.edit > header label:has(input) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
 }
 .remove {
   display: grid;

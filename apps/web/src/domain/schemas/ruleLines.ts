@@ -51,8 +51,8 @@ export function ruleLines(row: SchemaFieldRow): RuleLine[] {
             : { type },
     },
     {
-      key: row.required ? 'required' : row.expected ? 'expected' : undefined,
-      words: row.expected ? 'Expected' : needWords(row),
+      key: row.required || row.expected ? 'required' : undefined,
+      words: row.required || row.expected ? 'Required' : needWords(row),
       given: true,
       ...(row.expected && { warn: true }),
     },

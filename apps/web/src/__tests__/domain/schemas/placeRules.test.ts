@@ -124,12 +124,12 @@ describe('the rules of a place', () => {
     expect(rowTags(goal).tags).toEqual([
       { level: 'error', words: 'Text' },
       { level: 'error', words: 'Maximum words' },
-      { level: 'warn', words: 'Expected' },
+      { level: 'warn', words: 'Required' },
     ]);
     expect(rowTags(goal).hidden).toEqual(['Maximum words']);
     expect(placeRules(goal, 'guided').map(({ level, words }) => `${level}: ${words}`)).toEqual([
       'error: Text',
-      'warn: Expected',
+      'warn: Required',
       'error: Maximum words: 9',
       'warn: Maximum words: 4',
       'meaning: Synonyms: aim',

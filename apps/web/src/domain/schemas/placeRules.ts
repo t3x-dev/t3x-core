@@ -83,8 +83,8 @@ export function placeRules(place: SchemaFieldRow, mode: SchemaMode): PlaceRule[]
       row.expected
         ? {
             level: 'warn',
-            words: 'Expected',
-            ...framed('expected'),
+            words: 'Required',
+            ...framed('required'),
           }
         : row.required
           ? { level: held, words: 'Required', ...framed('required') }
@@ -101,7 +101,7 @@ export function placeRules(place: SchemaFieldRow, mode: SchemaMode): PlaceRule[]
         ...(key &&
           framed(
             key,
-            warn && key !== 'expected'
+            warn && key !== 'required'
               ? { type: row.definition.type, ...schemaRecord(row.definition.warn) }
               : row.definition
           )),
@@ -143,7 +143,7 @@ export function wholeRules(definition: SchemaDefinition, rows: SchemaFieldRow[])
   const needed = (key: 'required' | 'expected', level: RuleLevel): PlaceRule[] => {
     const names = sections.filter((row) => row[key]).map(({ name }) => name);
     if (!names.length) return [];
-    const rule = framed(key);
+    const rule = framed('required');
     return [
       {
         ...rule,
@@ -184,7 +184,7 @@ export function rowTags(row: SchemaFieldRow, mode: SchemaMode = 'guided') {
       words: key === 'type' ? words : (name ?? words),
     }));
   // Whether a value has to be there is always in the row.
-  const isNeed = ({ words }: { words: string }) => words === 'Required' || words === 'Expected';
+  const isNeed = ({ words }: { words: string }) => words === 'Required';
   const need = tags.filter(isNeed);
   const rules = tags.filter((tag) => !isNeed(tag));
   const room = SHOWN - need.length;

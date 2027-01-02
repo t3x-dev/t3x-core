@@ -26,7 +26,7 @@ const place = (value: unknown) => String(value ?? '').replace(/^\/|\/\*(?=\/|$)/
 export const ruleName = (key: string, definition?: SchemaDefinition) =>
   key in limitNames ? settingName(key, definition) : ruleDocs[key].name;
 
-const others = { strict: 'Not allowed', guided: 'Allowed', free: 'Only warns' } as const;
+const others = { strict: 'Not allowed', guided: 'Allowed', free: 'Warning' } as const;
 
 /** What stands inside a group or inside each item of a list, one line for each part. */
 function partRows(definition: SchemaDefinition, around = ''): RuleRow[] {

@@ -103,8 +103,8 @@ docs.forEach(([key, doc], index) => {
       '',
       key === 'type'
         ? 'Open **Schema**, choose **Edit**, open a field and choose its type.'
-        : key === 'required' || key === 'expected'
-          ? 'Open **Schema**, choose **Edit**, open the field and tick **Required**. Then choose whether a missing value stops a commit or only warns.'
+        : key === 'required'
+          ? 'Open **Schema**, choose **Edit**, open the field and tick **Required**. Switch it between Error and Warning at its top right.'
           : key === 'mode'
             ? 'Open **Schema**, choose **Edit** and open a section. The choice is at the top of its card.'
             : key === 'items'

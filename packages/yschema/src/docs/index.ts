@@ -40,7 +40,7 @@ export const ruleDocGroups: { group: RuleDoc['group']; name: string }[] = [
 ];
 
 const trip = (slots: Record<string, YValue>) => ({ nodes: { trip: { slots } } });
-const both = 'It stops a commit, or only warns when it stands under `warn`.';
+const both = 'It is an error. Under `warn` it is a warning.';
 const empty =
   'A field that is left out does not break it. Add Required when the value must be there.';
 
@@ -291,29 +291,8 @@ export const ruleDocs: Readonly<Record<string, RuleDoc>> = {
       'A section lists its required fields in `requiredSlots`. A section itself says `required: true`.',
       'A required field inside an optional section is only needed when the section is there.',
       'An empty text is a value. Add Minimum length 1 when it must say something.',
+      'It is an error. Under `warn` it is a warning, for something that most documents have.',
       'A field without this rule is Optional.',
-    ],
-  },
-  expected: {
-    slug: 'expected',
-    name: 'Expected',
-    word: 'warn: requiredSlots',
-    group: 'place',
-    for: 'Fields and sections',
-    says: 'The field should be there. Without it T3X warns, and the commit still works.',
-    example: {
-      schema: {
-        nodes: {
-          trip: { warn: { requiredSlots: ['goal'] }, slots: { goal: { type: 'string' } } },
-        },
-      },
-      fits: [{ trip: { goal: 'See Kyoto' } }],
-      breaks: [{ trip: {} }],
-      because: 'A warning: the trip has no goal.',
-    },
-    details: [
-      'It is Required that only warns.',
-      'Use it for something that most documents have, and a few do not.',
     ],
   },
   provenanceRequired: {
@@ -412,7 +391,7 @@ export const ruleDocs: Readonly<Record<string, RuleDoc>> = {
       'Numbers: `at_least`, `more_than`, `at_most`, `less_than`. Any two values: `same_as`.',
       'Read it as a sentence: first field, comparison, second field.',
       'When one of the two values is missing, the rule holds.',
-      'It stops a commit, or only warns with `level: warn`.',
+      'It is an error. With `level: warn` it is a warning.',
     ],
   },
   needed_when: {
@@ -444,7 +423,7 @@ export const ruleDocs: Readonly<Record<string, RuleDoc>> = {
       'More than one value in `is` means "or": booked or paid.',
       'Without `is`, the field is needed as soon as the other one is filled in.',
       'Both fields are in the same section.',
-      'It stops a commit, or only warns with `level: warn`.',
+      'It is an error. With `level: warn` it is a warning.',
     ],
   },
   points_to: {
@@ -478,7 +457,7 @@ export const ruleDocs: Readonly<Record<string, RuleDoc>> = {
       'In a list of groups, the third name says which part to look in: `[hotel, /hotels, name]`.',
       'A name that starts with a slash starts at the top of the document.',
       'When the list changes, the rule is checked again. A hotel that is still used cannot just go.',
-      'It stops a commit, or only warns with `level: warn`.',
+      'It is an error. With `level: warn` it is a warning.',
     ],
   },
   own_function: {

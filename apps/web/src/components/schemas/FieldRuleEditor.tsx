@@ -16,6 +16,7 @@ import { ConditionEditor } from './ConditionEditor';
 import s from './RuleBox.module.css';
 import type { RuleChoice } from './RulePicker';
 import { SchemaFieldProperties } from './SchemaDefinitionStructure';
+import { LevelSwitch } from './SchemaLevel';
 
 /** The rules between one field and others, to add and change beside the field's own rules. */
 function useBetweenRules({
@@ -68,7 +69,17 @@ function useBetweenRules({
         aria-label={`Rule ${rule.id}`}
       >
         <header>
-          {ruleDocs[doc].name}
+          <span>{ruleDocs[doc].name}</span>
+          <LevelSwitch
+            of={`${ruleDocs[doc].name} ${rule.id}`}
+            level={rule.level === 'warn' ? 'warn' : 'error'}
+            onChange={(level) => {
+              const { level: _level, ...rest } = rule;
+              onChange(
+                replaceSharedRule(definition, index, level === 'warn' ? { ...rest, level } : rest)
+              );
+            }}
+          />
           <button
             type="button"
             className={s.remove}
