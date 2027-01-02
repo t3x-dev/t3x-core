@@ -10,6 +10,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./conditions": {
+      "types": "./dist/conditions.d.ts",
+      "default": "./dist/conditions.js"
+    },
     "./names": {
       "types": "./dist/names.d.ts",
       "default": "./dist/names.js"

@@ -1,8 +1,9 @@
 'use client';
 
-import { ArrowUpRight, Plus, ScrollText, Waypoints } from 'lucide-react';
+import { ArrowUpRight, GitCompare, Plus, ScrollText, Waypoints } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { NodeRow, NodeRows } from '@/components/changes/NodeRow';
+import { conditionScope, isCondition, ownFunctions } from '@/domain/schemas/conditionRules';
 import { typeWords } from '@/domain/schemas/fieldWords';
 import {
   type SchemaDefinition,
@@ -19,8 +20,10 @@ import {
   sharedRules,
 } from '@/domain/schemas/schemaRules';
 import { EditButton } from './EditButton';
+import { OwnFunctions } from './OwnFunctions';
 import { RuleEditor } from './SchemaDefinitionStructure';
 import { SchemaFieldFacts } from './SchemaFieldFacts';
+import { Slot } from './SchemaLevel';
 import { SchemaRowIcon } from './SchemaRow';
 import s from './SchemaRules.module.css';
 
@@ -44,6 +47,7 @@ export function SchemaRules({
 }) {
   const rows = useMemo(() => schemaFieldRows(definition), [definition]);
   const endpoints = useMemo(() => relationEndpoints(definition), [definition]);
+  const functions = useMemo(() => ownFunctions(definition), [definition]);
   const types = schemaRecord(definition.relationTypes);
   const rules = sharedRules(definition);
   const [editing, setEditing] = useState<number>();
@@ -140,7 +144,7 @@ export function SchemaRules({
             {ruleField
               ? 'No shared rules refer to this path.'
               : onChange
-                ? 'No shared rules yet. Add a written guideline or require a relationship.'
+                ? 'No shared rules yet. Add a condition between fields or a written guideline.'
                 : 'This version has no shared rules.'}
           </p>
         ) : null}
@@ -148,20 +152,22 @@ export function SchemaRules({
           <NodeRows value="Rule" aside="Kind">
             <div role="tree" aria-label="Shared rules">
               {shared.map(({ rule, index, paths }) => {
-                const checked = rule.kind === 'required_relation';
+                const condition = isCondition(rule);
+                const connection = rule.kind === 'required_relation';
+                const checked = condition || connection;
                 const id = String(rule.id ?? 'Missing ID');
                 const open = opened === `rule ${index}`;
                 const editable = open && editing === index && !!onChange;
                 const type = String(rule.relationType ?? '');
                 const missing =
-                  checked &&
+                  connection &&
                   (!Object.hasOwn(types, type) ||
                     !endpoints.includes(String(rule.from)) ||
                     !endpoints.includes(String(rule.to)));
                 const description = typeof rule.description === 'string' ? rule.description : '';
                 const replace = (next?: SchemaDefinition) =>
                   onChange?.(replaceSharedRule(definition, index, next));
-                const Icon = checked ? Waypoints : ScrollText;
+                const Icon = condition ? GitCompare : checked ? Waypoints : ScrollText;
                 return (
                   <NodeRow
                     key={index}
@@ -170,7 +176,13 @@ export function SchemaRules({
                     icon={<Icon size={16} aria-hidden="true" />}
                     value={
                       <>
-                        {ruleSummary(rule)}
+                        {checked ? (
+                          <Slot level={rule.level === 'warn' ? 'warn' : 'error'}>
+                            {ruleSummary(rule, definition)}
+                          </Slot>
+                        ) : (
+                          ruleSummary(rule)
+                        )}
                         {missing && (
                           <span role="alert" className={s.missing}>
                             Check the relationship type and both endpoints in Relations.
@@ -178,7 +190,13 @@ export function SchemaRules({
                         )}
                       </>
                     }
-                    aside={checked ? 'Required relation' : 'Guideline'}
+                    aside={
+                      condition
+                        ? conditionScope(rule) || 'Condition'
+                        : checked
+                          ? 'Required relation'
+                          : 'Guideline'
+                    }
                     open={open}
                     onOpen={() => toggle(`rule ${index}`)}
                   >
@@ -208,6 +226,8 @@ export function SchemaRules({
                             rules={rules}
                             relations={types}
                             endpoints={endpoints}
+                            rows={rows}
+                            functions={functions}
                             friendly
                             onChange={replace}
                             onRemove={() => {
@@ -248,9 +268,6 @@ export function SchemaRules({
                               </span>
                             </div>
                           )}
-                          {!Object.keys(types).length && (
-                            <p>Define a type in Relations before requiring a connection.</p>
-                          )}
                         </div>
                       )}
                     </div>
@@ -261,6 +278,14 @@ export function SchemaRules({
           </NodeRows>
         )}
       </section>
+      {!ruleField && (
+        <OwnFunctions
+          definition={definition}
+          rules={rules}
+          disabled={invalid}
+          onChange={onChange}
+        />
+      )}
       <section aria-label="Field constraints">
         <div className={s.sectionTitle}>
           <h3>Rules on fields</h3>

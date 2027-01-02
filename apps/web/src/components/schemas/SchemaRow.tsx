@@ -16,7 +16,7 @@ import { NodeRow } from '@/components/changes/NodeRow';
 import { fieldSummary, type SchemaRowChange } from '@/domain/schemas/fieldWords';
 import { rowTags } from '@/domain/schemas/placeRules';
 import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
-import { nodeMode, schemaModeLabels } from '@/domain/schemas/schemaRestrictions';
+import { nodeMode, otherFieldWords } from '@/domain/schemas/schemaRestrictions';
 import { Slot } from './SchemaLevel';
 import s from './SchemaRow.module.css';
 
@@ -39,7 +39,8 @@ export function SchemaRowIcon({ row }: { row: SchemaFieldRow }) {
   return <Icon size={16} aria-hidden="true" />;
 }
 
-/** A row that only got another level names the levels. Any other change shows the whole rule. */
+/** A row that only got another choice for its other fields names the choice. Any other change
+ * shows the whole rule. */
 function changedWords(row: SchemaFieldRow, before?: SchemaFieldRow) {
   const after = fieldSummary(row);
   if (!before) return { after };
@@ -52,13 +53,14 @@ function changedWords(row: SchemaFieldRow, before?: SchemaFieldRow) {
     fieldSummary({ ...before, definition: old }) === fieldSummary({ ...row, definition: rest })
   )
     return {
-      before: was ? schemaModeLabels[was].name : 'No own level',
-      after: now ? schemaModeLabels[now].name : 'No own level',
+      before: was ? otherFieldWords[was] : 'Same as the place around it',
+      after: now ? otherFieldWords[now] : 'Same as the place around it',
     };
   return { before: fieldSummary(before), after };
 }
 
-/** One section or field and its main rules as tags, the same while reading and while editing.
+/** One section or field: its main rules as tags, and below them what it means. It is the same
+ * while reading and while editing.
  * The rules that do not fit are counted, and the opened card has all of them. */
 export function SchemaRow({
   row,
@@ -70,13 +72,12 @@ export function SchemaRow({
   'open' | 'expanded' | 'beside' | 'onOpen' | 'onToggle' | 'aside' | 'children'
 > & {
   row: SchemaFieldRow;
-  /** How hard the schema holds the row. */
+  /** The choice that holds the row, its own or the one of the place around it. */
   level: SchemaMode;
   /** What the row was in the committed schema. */
   change?: SchemaRowChange;
 }) {
-  const { tags, hidden, about } = rowTags(row);
-  const held = level === 'free' ? 'free' : 'strict';
+  const { tags, hidden, about } = rowTags(row, level);
   return (
     <NodeRow
       {...rest}
@@ -89,22 +90,22 @@ export function SchemaRow({
         change ? (
           <ChangeValue rule kind={change.kind} {...changedWords(row, change.before)} />
         ) : (
-          <span className={s.rules}>
-            {tags.map((words, i) => (
-              <Slot key={`${i} ${words}`} level={held}>
-                {words}
-              </Slot>
-            ))}
-            {hidden.length > 0 && (
-              <span className={s.more} title={hidden.join(' · ')}>
-                +{hidden.length}
-              </span>
-            )}
+          <span className={s.place}>
+            <span className={s.rules}>
+              {tags.map(({ level: held, words }, i) => (
+                <Slot key={`${i} ${words}`} level={held}>
+                  {words}
+                </Slot>
+              ))}
+              {hidden.length > 0 && (
+                <span className={s.more} title={hidden.join(' · ')}>
+                  +{hidden.length}
+                </span>
+              )}
+            </span>
             {about && (
               <span className={s.about} title={about}>
-                <Slot level="guided">
-                  <span>{about}</span>
-                </Slot>
+                {about}
               </span>
             )}
           </span>

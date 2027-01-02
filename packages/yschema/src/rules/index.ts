@@ -1,4 +1,5 @@
-export { checkRules, RULE_COMPARISONS } from './check';
+export { checkRules } from './check';
+export { RULE_COMPARISONS } from './comparisons';
 export type { RuleExampleResult } from './functions';
 export { RULE_OPERATIONS, runRuleExamples, runRuleFunction } from './functions';
 export { movePartInRules } from './places';

@@ -37,11 +37,18 @@ describe('named types', () => {
       name: 'Trip',
       nodes: { trip: { slots: { start: date }, requiredSlots: ['start'] } },
     });
-    expect(rowTags(row)).toEqual({ tags: ['Date', 'Required'], hidden: [], about: 'First day' });
+    expect(rowTags(row)).toEqual({
+      tags: [
+        { level: 'error', words: 'Date' },
+        { level: 'error', words: 'Required' },
+      ],
+      hidden: [],
+      about: 'First day',
+    });
     expect(placeRules(row, 'guided').map(({ level, words }) => `${level}: ${words}`)).toEqual([
-      'strict: Date',
-      'strict: Required',
-      'guided: First day',
+      'error: Date',
+      'error: Required',
+      'meaning: First day',
     ]);
   });
 });

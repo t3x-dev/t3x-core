@@ -1,4 +1,10 @@
-/* One line for each place. What is checked never shrinks, and the advice gives way. */
+/* The rules stand on top, and what the place means is one line of text below them. */
+.place {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
 .rules {
   display: flex;
   align-items: center;
@@ -14,15 +20,10 @@
   color: var(--text-secondary);
 }
 
-.rules > .about {
-  display: flex;
-  flex: 0 1 auto;
-  min-width: 64px;
-  color: var(--text-secondary);
-}
-
-.about > * > span {
+.about {
   overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

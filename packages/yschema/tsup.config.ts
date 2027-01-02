@@ -5,6 +5,7 @@ export default defineConfig({
   entry: {
     index: 'src/index.ts',
     names: 'src/p0/names.ts',
+    conditions: 'src/rules/conditions.ts',
   },
   format: ['cjs', 'esm'],
   dts: true,

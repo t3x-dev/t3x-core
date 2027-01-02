@@ -51,6 +51,7 @@ export function WorkspaceReviewValidation({
           : applicable
             ? `${completed} of ${applicable} passed`
             : 'Not applicable';
+  const warnings = checks.flatMap((check) => check.warnings ?? []).length;
   const Icon = running
     ? Loader2
     : failed
@@ -59,7 +60,7 @@ export function WorkspaceReviewValidation({
         ? CheckCircle2
         : CircleDashed;
   return (
-    <details className={styles.validation} open={failed > 0 || undefined}>
+    <details className={styles.validation} open={failed > 0 || warnings > 0 || undefined}>
       <summary>
         <strong>Checks</strong>
         <Icon size={15} aria-hidden="true" className={running ? 'animate-spin' : undefined} />
@@ -74,6 +75,11 @@ export function WorkspaceReviewValidation({
         >
           {status}
         </span>
+        {warnings > 0 && (
+          <span data-status="warning">
+            {warnings} {warnings === 1 ? 'warning' : 'warnings'}
+          </span>
+        )}
       </summary>
       <div className={styles.validationBody}>
         <div className={styles.validationTools}>
@@ -120,6 +126,18 @@ export function WorkspaceReviewValidation({
                         </li>
                       ))}
                     </ul>
+                  ) : null}
+                  {check.warnings?.length ? (
+                    <>
+                      <p>These rules only warn, so they do not stop a commit:</p>
+                      <ul>
+                        {check.warnings.map((warning) => (
+                          <li key={`${warning.code}:${warning.path}:${warning.message}`}>
+                            <code>{warning.path ?? warning.code}</code> · {warning.message}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
                   ) : null}
                 </li>
               ))}
