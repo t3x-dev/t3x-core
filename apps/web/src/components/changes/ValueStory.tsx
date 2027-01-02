@@ -388,12 +388,15 @@ export function StoryCard({
 /** The story of one value on its own, such as the value selected in State. */
 export function ValueStory({
   origin,
+  drafted,
   rows,
   flush,
   children,
   ...place
 }: StoryPlace & {
   origin: ChangeOrigin;
+  /** The value in this person's draft, where it differs. The rule is held against what they see. */
+  drafted?: { after?: unknown };
   /** What only this view knows. */
   rows?: ReactNode;
   /** Fills a card or an opened row, which already has a frame. */
@@ -402,6 +405,7 @@ export function ValueStory({
   children?: ReactNode;
 }) {
   const story = useValueStory(place, origin);
+  const committed = story?.rule?.value;
   const author = story ? (
     <StoryAuthor story={story} />
   ) : (
@@ -425,7 +429,10 @@ export function ValueStory({
       )}
       <StoryApproval approval={story?.approval} projectId={place.projectId} />
       {rows}
-      <StoryRule story={story} value={story?.rule?.value} />
+      <StoryRule
+        story={story}
+        value={drafted && committed !== undefined ? drafted.after : committed}
+      />
     </StoryCard>
   );
 }
