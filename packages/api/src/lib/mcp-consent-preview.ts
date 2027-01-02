@@ -28,7 +28,7 @@ import {
 import { connectAction, previewRepositoryAgentDelegation } from './repository-agent-delegation';
 
 type OAuthRequest = ReturnType<typeof authorizationRequest>;
-export const delegationDays = z.union([z.literal(1), z.literal(7), z.literal(30)]);
+export const delegationDays = z.union([z.literal(1), z.literal(7), z.literal(30), z.literal(180)]);
 
 export async function canDelegate(db: AnyDB, userId: string, projectId: string) {
   const result = await evaluateProjectAccess(

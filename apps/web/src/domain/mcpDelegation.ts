@@ -42,7 +42,9 @@ export function accessLabel(access: AppAccess) {
   return names.length ? `Write ${names.join(' and ')}` : 'Read';
 }
 
-export type DelegationDays = 1 | 7 | 30;
+export type DelegationDays = 1 | 7 | 30 | 180;
+export const durationLabel = (days: number) =>
+  days === 180 ? '6 months' : `${days} ${days === 1 ? 'day' : 'days'}`;
 
 export const authorizationPage = '/settings/agent-access/authorize';
 export const connectAgentPage = '/settings/agent-access';
