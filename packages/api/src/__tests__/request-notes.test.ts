@@ -1,15 +1,20 @@
 import { type DraftActionLedger, parseDraftActionLedger } from '@t3x-dev/application';
 import { readRequestNote, requestNoteReferences } from '@t3x-dev/core';
 import {
+  changeSources,
   findRequestNotes,
   getTransitionRefHead,
   getVerifiedTransitionCommitGraph,
   insertBranch,
   insertProject,
+  requestNotes,
   upsertWorkspaceDraft,
 } from '@t3x-dev/storage';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { readCommitChanges } from '../lib/commit-changes';
 import { commitReadFields } from '../lib/commit-reading';
+import { readCommit } from '../lib/repository-reading';
 import { keepDraftRequestNotes } from '../lib/request-notes';
 import {
   initializeWorkspaceAuthoring,
@@ -211,4 +216,50 @@ it('points to a chat message that was not quoted, without copying it', async () 
     { uri: turn.uri, digest: 'sha256:1' },
     { text: 'Fee: 120', uri: page.uri, digest: 'sha256:2', check: 'found' },
   ]);
+});
+
+it('notices when the saved words no longer match the commit', async () => {
+  await openWorkspace('checked');
+  const actionId = await edit('checked', [{ add: 4500, in: '', name: 'budget' }], 'At most 4,500');
+  await edit('checked', [{ add: 'Kyoto', in: '', name: 'city' }]);
+  const { digests } = await commit('checked');
+  const { head } = await getTransitionRefHead(setup.db, { projectId, refName: 'checked' });
+  const words = async () =>
+    (await readCommitChanges(setup.db, projectId, head!))!.actions.map(
+      ({ action }) => [action.sequence, action.words] as const
+    );
+  const told = () =>
+    readCommit(setup.db, projectId, { commit: head!, from: 0, by: () => 'a person' });
+  const source = and(eq(changeSources.projectId, projectId), eq(changeSources.actionId, actionId));
+  // The edit by hand has no words, so nothing is said about it.
+  expect(await words()).toEqual([
+    [2, undefined],
+    [1, 'same'],
+  ]);
+  expect(await told()).toMatchObject({
+    asked: [
+      {
+        words: 'same',
+        sources: [{ quote: 'At most 4,500', address: 'https://claude.ai/chat/1' }],
+      },
+    ],
+  });
+
+  await setup.db.update(changeSources).set({ quote: 'At most 5,400' }).where(source);
+  expect((await words())[1]).toEqual([1, 'changed']);
+  await setup.db.update(changeSources).set({ quote: 'At most 4,500' }).where(source);
+  expect((await words())[1]).toEqual([1, 'same']);
+
+  const note = eq(requestNotes.digest, digests[0]!);
+  const [kept] = await setup.db.select().from(requestNotes).where(note);
+  await setup.db
+    .update(requestNotes)
+    .set({ note: kept!.note.replace('4,500', '5,400') })
+    .where(note);
+  expect((await words())[1]).toEqual([1, 'changed']);
+  expect(await told()).toMatchObject({ asked: [{ words: 'changed' }] });
+
+  await setup.db.delete(requestNotes).where(note);
+  expect((await words())[1]).toEqual([1, 'missing']);
+  expect(await told()).toMatchObject({ asked: [{ words: 'missing' }] });
 });

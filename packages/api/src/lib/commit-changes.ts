@@ -27,6 +27,7 @@ import {
 import { diffYSchemas, normalizeYSchemaObject } from '@t3x-dev/yschema';
 import { type FieldOrder, orderSchema, readFieldOrder } from './field-order';
 import { savedActionMoves, shownDraftMoves } from './recorded-moves';
+import { checkRequestNotes } from './request-notes';
 import { ledgerMakesEffect, withReportedSource } from './workspace-authoring';
 import {
   frozenWorkspaceSchemaReview,
@@ -77,6 +78,7 @@ export async function readCommitChanges(
         actions.map((action) => action.actionId)
       )
     : new Map();
+  const words = await checkRequestNotes(db, projectId, committed.proposal, actions, reported);
   const savedMoves =
     ledger && membership
       ? await listDraftMoves(db, { projectId, workspaceId: membership.workspaceId })
@@ -134,6 +136,7 @@ export async function readCommitChanges(
         ...(generations[index] ? { generation: generations[index] } : {}),
         operations: JSON.parse(JSON.stringify(action.operations)),
         ...withReportedSource(reported, action.actionId),
+        ...(words.has(action.actionId) ? { words: words.get(action.actionId) } : {}),
       },
       cards: [...selectedActionView(ledger!, action.actionId)!.cards],
       before: replayToRevision(ledger!, action.beforeRevision),

@@ -1,3 +1,4 @@
+import type { KeptWords } from '@t3x-dev/api-client';
 import { useState } from 'react';
 import { SourceBox, SourceLink, SourceStatement } from '@/components/changes/SourceBox';
 import {
@@ -69,17 +70,27 @@ function CommentSource({
   quote,
   projectId,
   note,
+  words,
   panel,
 }: {
   pullRequest: number;
   quote?: string;
+  words?: KeptWords;
   projectId: string;
   note?: string;
   panel?: boolean;
 }) {
   const { kind, name, open } = describeComment(projectId, pullRequest);
   return (
-    <SourceBox kind={kind} name={name} quote={quote} note={note} open={open} panel={panel}>
+    <SourceBox
+      kind={kind}
+      name={name}
+      quote={quote}
+      note={note}
+      words={words}
+      open={open}
+      panel={panel}
+    >
       {!panel && <SourceLink href={open.href}>{open.label}</SourceLink>}
     </SourceBox>
   );
@@ -144,9 +155,11 @@ function MaterialQuote({
   quote,
   projectId,
   note,
+  words,
   panel,
 }: {
   panel?: boolean;
+  words?: KeptWords;
   materialId: string;
   /** The page the AI read, when the same words are on several pages. */
   page?: number;
@@ -172,6 +185,7 @@ function MaterialQuote({
       before={location?.before}
       after={location?.after}
       note={note}
+      words={words}
       open={open}
       panel={panel}
     >
@@ -186,10 +200,12 @@ function Citation({
   projectId,
   materials,
   note,
+  words,
   visible,
   panel,
 }: {
   panel?: boolean;
+  words?: KeptWords;
   materials: readonly Material[];
   source: SourceExcerpt;
   projectId: string;
@@ -207,6 +223,7 @@ function Citation({
         quote={source.quote}
         projectId={projectId}
         note={note}
+        words={words}
         panel={panel}
       />
     );
@@ -218,6 +235,7 @@ function Citation({
         quote={source.quote}
         projectId={projectId}
         note={note}
+        words={words}
         panel={panel}
       />
     ) : null;
@@ -227,6 +245,7 @@ function Citation({
       name="Conversation in T3X"
       quote={source.quote}
       note={note}
+      words={words}
       panel={panel}
     >
       <details onToggle={(event) => setOpen(event.currentTarget.open)}>
@@ -278,6 +297,7 @@ export function ActionSources({
                 source={source}
                 materials={materials}
                 note={i === 0 ? reason : undefined}
+                words={action.words}
                 visible={open}
                 panel={panel}
               />

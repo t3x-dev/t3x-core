@@ -198,3 +198,20 @@
   margin-right: 4px;
   color: var(--text-secondary);
 }
+
+.box .kept,
+.kept {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+
+.kept[data-words="same"] svg {
+  color: var(--status-success);
+}
+
+.kept:not([data-words="same"]) {
+  color: var(--status-error);
+  font-weight: 500;
+}
