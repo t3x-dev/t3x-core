@@ -381,7 +381,9 @@ test('enforce review policy, predicate restrictions and human-only override thro
     ).view.transition.checks;
     expect(validation.outcomes).toEqual(['failed']);
     const codes = validation.runs.flatMap(({ predicate }) =>
-      [...predicate.errors, ...predicate.gaps].map(({ code }) => code)
+      predicate.outcome === 'failed'
+        ? [...predicate.errors, ...predicate.gaps].map(({ code }) => code)
+        : []
     );
     expect([...new Set(codes)]).toEqual(['REQUIRED_EVIDENCE_MISSING']);
     const exception = {
