@@ -25,7 +25,7 @@ const POLICY_DIGEST = `sha256:${'f'.repeat(64)}`;
 const REVIEW_DIGEST = `sha256:${'9'.repeat(64)}`;
 
 function digest(seed: string): string {
-  return `sha256:${seed.repeat(64)}`;
+  return `sha256:${seed.repeat(64).slice(0, 64)}`;
 }
 
 function transitionGraph(suffix: string) {
@@ -276,6 +276,31 @@ describe('Transition review snapshots', () => {
     expect(
       await read('0', { driver, operations: [{ set: { path: 'a'.repeat(321) } }] })
     ).toBeNull();
+    // The five words of version 2 hold their place in the word itself.
+    const words = { ...driver, protocolVersion: '2' };
+    const place = path.replace('title', 'name');
+    const step = (suffix: string, operation: object, used = words) =>
+      read(suffix, { driver: used, operations: [operation] });
+    expect(await step('a1', { set: `/${place}`, to: 'private value' })).toEqual({
+      name: 'set',
+      path: place,
+      location: 'items/slots/name',
+      total: 1,
+    });
+    expect(await step('a2', { add: 'private value', in: '/trip', name: 'hotel' })).toMatchObject({
+      name: 'add',
+      path: 'trip/hotel',
+    });
+    expect(await step('a3', { add: 'private value', in: '/tags' })).toMatchObject({
+      name: 'add',
+      path: 'tags',
+    });
+    expect(await step('a4', { move: '/trip/hotel', in: '/old' })).toMatchObject({
+      name: 'move',
+      path: 'trip/hotel',
+    });
+    expect(await step('a5', { set: '/a', to: 1 }, driver)).toBeNull();
+    expect(await step('a6', { set: { path: 'a', value: 1 } })).toBeNull();
     expect(await search('Set items/slots/title +1 more')).toHaveLength(1);
     expect(await search('items/children')).toHaveLength(1);
     expect(await search(path)).toHaveLength(1);

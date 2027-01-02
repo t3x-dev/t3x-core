@@ -8,6 +8,9 @@ const mockApiClient = vi.hoisted(() => ({
   listCommits: vi.fn(),
   listPins: vi.fn(),
   listBranches: vi.fn(),
+  listPullRequestPage: vi.fn(),
+  listIssues: vi.fn(),
+  getIssue: vi.fn(),
   sourceThreads: { get: vi.fn(), list: vi.fn(), evidence: vi.fn() },
   workspaces: { get: vi.fn(), list: vi.fn(), authoring: { read: vi.fn() } },
 }));
@@ -40,6 +43,56 @@ describe('t3x_query handler', () => {
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('Missing or invalid "target"');
+  });
+
+  it('lists pull requests in every state, open ones first', async () => {
+    const page = { next_before: null, state_counts: { open: 0, merged: 1, closed: 0 } };
+    mockApiClient.listPullRequestPage.mockResolvedValue({
+      pull_requests: [
+        {
+          number: 1,
+          title: 'Add Osaka',
+          status: 'merged',
+          source_branch: 'a',
+          target_branch: 'main',
+        },
+      ],
+      page,
+    });
+    const ask = (input: object) =>
+      queryHandler({ target: 'pull_requests', project_id: 'proj_1', ...input });
+    await ask({});
+    expect(mockApiClient.listPullRequestPage).toHaveBeenLastCalledWith(
+      'proj_1',
+      expect.objectContaining({ status: 'active' })
+    );
+    const merged = await ask({ status: 'merged' });
+    expect(mockApiClient.listPullRequestPage).toHaveBeenLastCalledWith(
+      'proj_1',
+      expect.objectContaining({ state: 'merged' })
+    );
+    expect(JSON.parse(merged.content[0].text)).toMatchObject({
+      pull_requests: [{ number: 1, status: 'merged', branch: 'a', into: 'main' }],
+      counts: page.state_counts,
+    });
+    expect((await ask({ status: 'all' })).isError).toBe(true);
+  });
+
+  it('lists issues and reads one by its number', async () => {
+    mockApiClient.listIssues.mockResolvedValue({ issues: [] });
+    mockApiClient.getIssue.mockResolvedValue({ number: 3 });
+    await queryHandler({ target: 'issues', project_id: 'proj_1' });
+    expect(mockApiClient.listIssues).toHaveBeenCalledWith(
+      'proj_1',
+      expect.objectContaining({ status: 'open' })
+    );
+    await queryHandler({ target: 'issue', project_id: 'proj_1', id: '3' });
+    expect(mockApiClient.getIssue).toHaveBeenCalledWith('proj_1', 3);
+    for (const wrong of [
+      { target: 'issue', project_id: 'proj_1', id: '3x' },
+      { target: 'issues', project_id: 'proj_1', status: 'merged' },
+    ])
+      expect((await queryHandler(wrong)).isError).toBe(true);
   });
 
   it('returns error when singular target lacks id', async () => {

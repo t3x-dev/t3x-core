@@ -6,7 +6,7 @@ values, written exactly as they are. A `title` or `name` becomes the headline. T
 small logo beside the version.
 
 A page design is HTML with empty places. T3X fills them from a committed version, without AI, so the
-page always shows approved values.
+page always shows committed values.
 
 | Write | To get |
 |---|---|
@@ -28,7 +28,7 @@ page always shows approved values.
   approves the design reads them.
 - **Nothing left out quietly.** The person sees which fields the design does not show.
 - **Each value shows its origin.** Point at a value, or tap it, to see the field, the day of the
-  commit that last changed it and that a person approved it. People in the project also see who, the
+  commit that last changed it and that a person committed it. People in the project also see who, the
   saved words behind it and a link to the change. The public link and the downloaded file never carry
   those. For them a second link opens the YAML at the line of that value. The notes are T3X's own styles, without scripts, and a design cannot restyle them.
 - **Read back before anyone sees it.** This is plain code, no AI. T3X parses the finished page again and

@@ -1,5 +1,10 @@
 import { currentComposition, REPOSITORY_STATE_POLICY } from '@t3x-dev/application';
-import { compileProposalDraft, createHumanProposalDraft, createYOpsState } from '@t3x-dev/core';
+import {
+  compileProposalDraft,
+  createHumanProposalDraft,
+  createYOpsState,
+  YOPS_MUTATION_DRIVER_REF,
+} from '@t3x-dev/core';
 import {
   bindTransitionPolicy,
   confirmChangeSource,
@@ -16,6 +21,7 @@ import {
   updateDraft,
   upsertWorkspaceDraft,
 } from '@t3x-dev/storage';
+import { parseEffect } from '@t3x-dev/transition';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readCommitChanges } from '../lib/commit-changes';
 import { commitRepositoryYOpsState } from '../lib/repository-state-transition';
@@ -35,6 +41,7 @@ import {
   buildAuthoringPreparation,
   ensureWorkspaceAuthoringSchema,
   initializeWorkspaceAuthoring,
+  ledgerMakesEffect,
   publishWorkspaceAuthoringAction,
   readWorkspaceAuthoring,
   workspaceAuthoringState,
@@ -786,6 +793,96 @@ describe('durable Draft authoring commands', () => {
         })
       ).commitDigest
     ).toBe(committed.commitDigest);
+  });
+  it('reviews, commits and opens a change whose Effect still holds the old operations', async () => {
+    const init = await initialize('old-operations');
+    const operations = [{ set: { path: 'x', value: 1 } }, { set: { path: 'y', value: 2 } }];
+    const saved = await publishWorkspaceAuthoringAction(setup.db, {
+      projectId,
+      workspaceId: 'old-operations',
+      actionId: 'old',
+      actor,
+      channel: 'manual',
+      expectedRevision: 0,
+      expectedWorkspaceRevision: init.draft.revision,
+      expectedRefHead: null,
+      operations,
+    });
+    const policy = structuredClone(REPOSITORY_STATE_POLICY.policy);
+    policy.checks.replay = {
+      issuers: { mode: 'any' },
+      tools: { mode: 'any' },
+      environments: { mode: 'any' },
+    };
+    await bindTransitionPolicy(setup.db, {
+      projectId,
+      refName: 'old-operations',
+      uri: 't3x://tests/authoring-policy',
+      policy,
+      actor,
+    });
+    const frozen = buildAuthoringPreparation(saved.draft.workspace_state!);
+    const built = buildAuthoringEffect(frozen.ledger);
+    // What was saved before the five words: the same States, and the old operations between them.
+    const effect = parseEffect({
+      ...built.effect,
+      driver: { ...YOPS_MUTATION_DRIVER_REF },
+      operations,
+    });
+    const proposal = compileProposalDraft({
+      draft: createHumanProposalDraft({ why: 'Save both fields' }),
+      effect,
+      actor,
+    });
+    if (!proposal.ok) throw new Error('Compilation failed');
+    const command = { db: setup.db, projectId, actor };
+    const created = await materializeTransitionProposal({
+      ...command,
+      workspaceId: 'old-operations',
+      workspaceRevision: saved.draft.revision,
+      refName: 'old-operations',
+      refHead: null,
+      requestKind: 'structured_yops',
+      requestId: 'old-review',
+      requestFacts: { operation: 'review' },
+      preparationFacts: JSON.parse(JSON.stringify(frozen)),
+      base: createYOpsState(frozen.ledger.base),
+      result: built.result,
+      effect,
+      proposal: proposal.proposal,
+    });
+    const transitionId = created.membership.transitionId;
+    const verified = await verifyTransition({ ...command, transitionId, requestId: 'old-verify' });
+    const decision = await decideTransition({
+      ...command,
+      transitionId,
+      requestId: 'old-decide',
+      outcome: 'accepted',
+      precondition: verified.view.precondition,
+    });
+    const committed = await commitTransition({
+      ...command,
+      transitionId,
+      requestId: 'old-commit',
+      decisionDigest: decision.decisionDigest,
+      expectedHead: null,
+    });
+
+    const changes = await readCommitChanges(setup.db, projectId, committed.commitDigest);
+    expect(changes).toMatchObject({ source: 'authoring', current: { x: 1, y: 2 } });
+    expect(changes?.actions.map((item) => item.action.actionId)).toEqual(['old']);
+
+    // Other States are never taken for the same change.
+    const other = { ...effect, result: { ...effect.result, digest: effect.base.digest } };
+    expect(ledgerMakesEffect(frozen.ledger, effect)).toBe(true);
+    expect(ledgerMakesEffect(frozen.ledger, other)).toBe(false);
+    // The five words have to be exactly the ones of the saved edits.
+    expect(
+      ledgerMakesEffect(frozen.ledger, {
+        ...built.effect,
+        operations: [...built.effect.operations].reverse(),
+      })
+    ).toBe(false);
   });
   it('lets a human commit a Draft on an unprotected ref while machine actors still need a rule', async () => {
     const init = await initialize('unprotected');

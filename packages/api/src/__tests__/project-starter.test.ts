@@ -1,6 +1,7 @@
 import type { ApiKey } from '@t3x-dev/core';
 import {
   type AnyDB,
+  findProjectListDetails,
   getTransitionRefHead,
   getVerifiedTransitionCommitGraph,
   insertPersonalNamespace,
@@ -9,9 +10,14 @@ import {
 } from '@t3x-dev/storage';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { changedPaths } from '../lib/commit-reading';
 import { ProjectLifecyclePolicyDeniedError } from '../lib/project-lifecycle-policy';
 import { createPrdStarterContent } from '../lib/project-starter';
-import { decodeRepositorySemanticContentState } from '../lib/repository-state-transition';
+import {
+  commitRepositoryYOpsState,
+  createRepositoryYOpsStateFromSemanticContent,
+  decodeRepositorySemanticContentState,
+} from '../lib/repository-state-transition';
 import { projectReviewsRoutes } from '../routes/project-reviews.openapi';
 import { projectRoutes } from '../routes/projects.openapi';
 import { setupTestDB } from './setup';
@@ -166,5 +172,38 @@ describe('private no-AI PRD starter', () => {
     } finally {
       fail.mockRestore();
     }
+  });
+
+  it('reads the edits of the newest commit only when it has no message', async () => {
+    const { data } = await (await create(appFor(), { name: 'Unnamed-change' })).json();
+    const ref = { projectId: data.project_id, refName: 'main' };
+    const details = async () =>
+      (await findProjectListDetails(mockDB, [ref.projectId], true)).get(ref.projectId)?.lastChange;
+    expect(await details()).toMatchObject({ message: expect.any(String), operations: null });
+
+    const content = createPrdStarterContent('Unnamed-change');
+    content.trees[0]!.children[0]!.slots.audience = 'Small teams';
+    await commitRepositoryYOpsState({
+      db: mockDB,
+      ...ref,
+      expectedHead: (await getTransitionRefHead(mockDB, ref)).head,
+      target: createRepositoryYOpsStateFromSemanticContent(content),
+      actor: { kind: 'agent', id: 'agent:api-key:ak_test' },
+    });
+    const { head } = await getTransitionRefHead(mockDB, ref);
+    const graph = await getVerifiedTransitionCommitGraph(mockDB, ref.projectId, head!);
+    expect(await details()).toMatchObject({
+      message: null,
+      operations: graph!.effect.operations,
+    });
+  });
+
+  it('gives no places when they would not tell the whole change', () => {
+    const set = (path: string) => ({ set: { path, value: 1 } });
+    expect(changedPaths([set('a/b'), { assert: { path: 'c' } }, set('a/b')])).toEqual(['a/b']);
+    expect(changedPaths([set('a'), { clone: { from: 'a', to: 'b' } }])).toBeUndefined();
+    expect(changedPaths([set('content')])).toBeUndefined();
+    expect(changedPaths([{ schema: 'merge', decisions: {} }])).toBeUndefined();
+    expect(changedPaths(Array.from({ length: 51 }, (_, i) => set(`a/${i}`)))).toBeUndefined();
   });
 });

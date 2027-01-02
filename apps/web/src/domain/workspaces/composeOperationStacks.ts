@@ -1,11 +1,11 @@
 import type { TransitionProtocolValue, WorkspaceAuthoringAction } from '@t3x-dev/api-client';
-import { applyYOps, type YOp, YOpSchema, type YValue } from '@t3x-dev/yops';
 import { composeDraftChangeCards } from './composeDraftChanges';
 import {
   composeObjectFieldChanges,
   composeValuesEqual,
   isComposeObject,
 } from './composeObjectChanges';
+import { afterDraftOperation, draftOperationName } from './draftOperations';
 
 export interface OperationFieldCard {
   path: string;
@@ -56,12 +56,6 @@ function fieldCards(
   return [{ path: path || '(root)', op: after === undefined ? 'unset' : 'set', before, after }];
 }
 
-function operationIdentity(op: YOp) {
-  const [name, value] = Object.entries(op).find(([key]) => key !== 'source')!;
-  const fields = value as { path?: string; from?: string; to?: string };
-  return { name, path: fields.path ?? fields.from ?? fields.to ?? '(root)' };
-}
-
 /** Field cards are a display projection of one recorded action, not compiled primitives. */
 export function composeActionOperationItems(
   action: WorkspaceAuthoringAction,
@@ -70,15 +64,11 @@ export function composeActionOperationItems(
   const items: OperationStackItem[] = [];
   let current = before;
   for (const [index, raw] of action.operations.entries()) {
-    const parsed = YOpSchema.safeParse(raw);
-    if (!parsed.success) continue;
-    const op = parsed.data as YOp;
-    const { name, path } = operationIdentity(op);
+    const identity = draftOperationName(raw);
+    if (!identity) continue;
+    const { name, path } = identity;
     if (name === 'assert') {
-      if (current !== undefined) {
-        const result = applyYOps(current as YValue, [op]);
-        if (!result.ok) current = undefined;
-      }
+      if (current !== undefined) current = afterDraftOperation(current, raw);
       continue;
     }
     const item: OperationStackItem = {
@@ -91,12 +81,11 @@ export function composeActionOperationItems(
     };
     if (current === undefined) item.unavailable = 'Earlier action value unavailable.';
     else {
-      const result = applyYOps(current as YValue, [op]);
-      if (!result.ok) {
+      const after = afterDraftOperation(current, raw);
+      if (after === undefined) {
         item.unavailable = 'Operation replay unavailable.';
         current = undefined;
       } else {
-        const after = result.doc as TransitionProtocolValue;
         const cards = composeDraftChangeCards(
           [{ nodeId: action.actionId, path: '', before: current, after }],
           current,

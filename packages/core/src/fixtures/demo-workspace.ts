@@ -1,6 +1,6 @@
+import type { Step, YValue } from '@t3x-dev/yops';
 import type { Author, Provenance } from '../commit';
 import type { SemanticContent, TreeNode } from '../semantic/types';
-import type { YOp } from '../t3x-yops/types';
 
 export interface DemoFlatNode {
   id: string;
@@ -24,7 +24,7 @@ export interface DemoWorkspaceFixture {
   };
   replay: {
     label: string;
-    yops: YOp[];
+    yops: Step[];
     trees: TreeNode[];
     relations: SemanticContent['relations'];
     draft_nodes: DemoFlatNode[];
@@ -91,62 +91,13 @@ const PROMPT_REVIEW_RELATIONS: SemanticContent['relations'] = [
   },
 ];
 
-const PROMPT_REVIEW_YOPS: YOp[] = [
-  { define: { path: 'support_escalation_review' } },
-  {
-    populate: {
-      path: 'support_escalation_review',
-      values: {
-        objective: 'tighten refund escalation behavior for a customer support assistant',
-        audience: 'customer support team',
-        rollout: 'pilot on Friday',
-      },
-    },
-  },
-  { define: { path: 'support_escalation_review/refund_policy' } },
-  {
-    populate: {
-      path: 'support_escalation_review/refund_policy',
-      values: {
-        threshold: 'Refunds above $100 require manual review',
-        required_evidence: ['order id', 'policy citation', 'refund amount'],
-        forbidden_behavior: 'do not invent policy details',
-      },
-    },
-  },
-  { define: { path: 'support_escalation_review/tone_and_safety' } },
-  {
-    populate: {
-      path: 'support_escalation_review/tone_and_safety',
-      values: {
-        tone: 'calm, precise, and policy-grounded',
-        must_do: ['acknowledge the customer issue', 'ask for missing evidence before deciding'],
-        avoid: ['guaranteeing outcomes', 'blaming the customer'],
-      },
-    },
-  },
-  { define: { path: 'support_escalation_review/open_risks' } },
-  {
-    populate: {
-      path: 'support_escalation_review/open_risks',
-      values: {
-        items: [
-          'agents may skip the policy citation under time pressure',
-          'refund threshold copy can drift across prompt versions',
-        ],
-        mitigation:
-          'commit the reviewed prompt meaning and validate leaf outputs against constraints',
-      },
-    },
-  },
-  {
-    relate: {
-      from: 'support_escalation_review/refund_policy',
-      to: 'support_escalation_review/open_risks',
-      type: 'conditions',
-    },
-  },
-];
+/** Each section of the demo document, added with its values. */
+const PROMPT_REVIEW_YOPS: Step[] = PROMPT_REVIEW_TREES.flatMap((root) => [
+  { add: root.slots as YValue, in: '', name: root.key },
+  ...root.children.map(
+    ({ key, slots }): Step => ({ add: slots as YValue, in: `/${root.key}`, name: key })
+  ),
+]);
 
 export const DEMO_WORKSPACE_FIXTURE: DemoWorkspaceFixture = {
   id: 'prompt_review',

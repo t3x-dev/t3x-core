@@ -1,6 +1,6 @@
 import type { PullRequestComment } from '@t3x-dev/api-client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StoryBy } from '@/components/changes/ValueStory';
 import { NumberedWords } from '@/components/issues/NumberedWords';
 import { Button } from '@/components/ui/button';
@@ -9,9 +9,15 @@ import { formatUserFacingError } from '@/domain/format/errors';
 import { shortHash } from '@/domain/format/formatters';
 import { valueText } from '@/domain/format/valueText';
 import { placeName } from '@/domain/project/issues';
+import {
+  conversation,
+  isRoutine,
+  type PullRequestActivity,
+} from '@/domain/project/pullRequestActivity';
 import { getProjectIdHistoryPath } from '@/domain/project/repoPath';
 import { useIssueViewer } from '@/hooks/projects/useIssueViewer';
 import { useIssueNames } from '@/hooks/projects/useProjectIssues';
+import { isNamedEvent, PullRequestEvents } from './PullRequestActivityPanel';
 import styles from './PullRequestComments.module.css';
 
 /** What a page can do with comments. Left out for a person who only reads. */
@@ -21,6 +27,8 @@ export interface CommentActions {
   /** Left out for a visitor, who cannot close what others said. */
   resolve?: (commentId: string, resolved: boolean) => Promise<void>;
 }
+
+const NOTHING: PullRequestActivity[] = [];
 
 /** The row of the change says it the same way. */
 const shortPlace = ({ node, path }: NonNullable<PullRequestComment['about']>) =>
@@ -63,7 +71,7 @@ export function CommentList({
     try {
       await actions?.resolve?.(id, !resolved);
     } catch (error) {
-      setFailed({ id, reason: formatUserFacingError(error, 'This was not saved.') });
+      setFailed({ id, reason: formatUserFacingError(error, 'Not saved') });
     } finally {
       setWorking(undefined);
     }
@@ -158,7 +166,7 @@ function CommentForm({
       onCancel?.();
     } catch (reason) {
       // The words stay in the box.
-      setError(formatUserFacingError(reason, 'Your comment was not saved.'));
+      setError(formatUserFacingError(reason, 'Comment not saved'));
     } finally {
       setSending(false);
     }
@@ -204,21 +212,58 @@ function CommentForm({
   );
 }
 
-/** The talk about a pull request. It never stops a merge. */
+/** The talk about a pull request, with what happened in between. It never stops a merge. */
 export function PullRequestComments({
   actions,
-  ...list
+  activity = NOTHING,
+  number,
+  comments,
+  ...place
 }: {
   projectId: string;
   repositoryPath?: string;
   comments: readonly PullRequestComment[];
   actions?: CommentActions;
+  /** Left out for a visitor. */
+  activity?: PullRequestActivity[];
+  number?: number;
 }) {
-  if (!list.comments.length && !actions) return null;
+  const routine = activity.filter(isRoutine);
+  // A link can name one of them.
+  const [all, setAll] = useState(() => routine.some(({ id }) => isNamedEvent(id)));
+  const moments = useMemo(
+    () => conversation(comments, all ? activity : activity.filter((event) => !isRoutine(event))),
+    [comments, activity, all]
+  );
+  if (!moments.length && !actions) return null;
   return (
-    <section aria-label="Comments" className={styles.comments}>
-      <h2>Comments</h2>
-      {list.comments.length > 0 && <CommentList {...list} label="Comments" actions={actions} />}
+    <section aria-label={activity.length ? 'Conversation' : 'Comments'} className={styles.comments}>
+      <header className={styles.heading}>
+        <h2>{activity.length ? 'Conversation' : 'Comments'}</h2>
+        {routine.length > 0 && (
+          <button type="button" aria-pressed={all} onClick={() => setAll(!all)}>
+            {all ? 'Main events' : `All events (${activity.length})`}
+          </button>
+        )}
+      </header>
+      {moments.map((moment) =>
+        moment.kind === 'comments' ? (
+          <CommentList
+            key={moment.id}
+            {...place}
+            comments={moment.comments}
+            label="Comments"
+            actions={actions}
+          />
+        ) : (
+          <PullRequestEvents
+            key={moment.id}
+            {...place}
+            number={number ?? 0}
+            events={moment.events}
+          />
+        )
+      )}
       {actions && <CommentForm label="Add a comment" onSend={(body) => actions.send(body)} />}
     </section>
   );
@@ -264,10 +309,10 @@ export function ChangeComments({
           <button
             type="button"
             className={styles.start}
-            aria-label={`Comment on this change: ${name}`}
+            aria-label={`Comment: ${name}`}
             onClick={() => setWriting(true)}
           >
-            Comment on this change
+            Comment
           </button>
         ))}
     </div>

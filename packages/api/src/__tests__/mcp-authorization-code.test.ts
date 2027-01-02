@@ -259,6 +259,53 @@ describe('repository OAuth consent and code exchange', () => {
     const key = openMcpAccessToken(token.access_token, resource, secret);
     expect((await findApiKeyByValue(database.db, key!))?.project_id).toBe(projectId);
   });
+  it('renews access with tokens that work once, until the chosen time is over', async () => {
+    const { app, approve, exchange, verifier, preview } = fixture();
+    const { previewVersion } = await (await preview()).json();
+    const approved = new URL((await (await approve(previewVersion)).json()).redirectTo);
+    const first = await (await exchange(approved.searchParams.get('code')!, verifier)).json();
+    expect(first.expires_in).toBeGreaterThan(6.9 * 86_400);
+    const renew = async (token: string, other: Record<string, string> = {}) => {
+      const response = await app.request('/mcp-oauth/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'refresh_token',
+          client_id: 'host',
+          refresh_token: token,
+          ...other,
+        }),
+      });
+      return { status: response.status, ...(await response.json()) };
+    };
+    // Another app, another server, or an access token in its place gets nothing.
+    for (const [token, other] of [
+      [first.refresh_token, { client_id: 'elsewhere' }],
+      [first.refresh_token, { resource: 'https://elsewhere.example.test/mcp' }],
+      [first.access_token, {}],
+      ['t3x_mcp_renewal1.AAAA', {}],
+    ] as const)
+      expect(await renew(token, other)).toEqual({ status: 400, error: 'invalid_grant' });
+
+    const second = await renew(first.refresh_token, { resource });
+    expect(second).toMatchObject({ status: 200, scope: 'repository:read' });
+    expect(second.expires_in).toBeLessThanOrEqual(first.expires_in);
+    const key = openMcpAccessToken(second.access_token, resource, secret)!;
+    // The answer was lost, so the app asks again at once.
+    expect((await renew(first.refresh_token)).status).toBe(200);
+    const third = await renew(second.refresh_token);
+    expect(third.status).toBe(200);
+    // Two renewals back is refused. The access itself goes on.
+    expect((await renew(first.refresh_token)).status).toBe(400);
+    expect(await findApiKeyByValue(database.db, key)).not.toBeNull();
+
+    // A used token that comes back much later may be stolen, so the access ends.
+    await database.sql`UPDATE repository_agent_delegations
+      SET renewed_at = NOW() - INTERVAL '1 hour' WHERE renewed_at IS NOT NULL`;
+    expect((await renew(second.refresh_token)).status).toBe(400);
+    expect((await renew(third.refresh_token)).status).toBe(400);
+    expect((await (await app.request('/v1/mcp-delegations/connections')).json()).apps).toEqual([]);
+  });
   it('connects an app to all or several projects, lists it and disconnects it', async () => {
     const second = (await insertProject(database.db, { name: 'Second', ownerId: userId }))
       .projectId;
@@ -391,16 +438,41 @@ describe('repository OAuth consent and code exchange', () => {
     expect((await losing.approve(updated.previewVersion)).ok).toBe(true);
   });
 
-  it('rechecks delegation management authority when the previewed membership changes', async () => {
-    const hosted = fixture();
+  it('rechecks what the person may do when their role changes after the preview', async () => {
+    const hosted = fixture(true, [
+      'read-only',
+      'workspace',
+      'workspace:write',
+      'transitions',
+      'transitions:prepare',
+      'transitions:verify',
+      'schemas',
+      'decision:accept',
+      'commit',
+    ]);
+    hosted.params.set('scope', 'repository:commit repository:prepare repository:read');
     hosted.as(otherUserId);
-    const { previewVersion } = await (await hosted.preview()).json();
+    const allowed = await (await hosted.preview()).json();
+    expect(allowed.mode).toBe('commit');
     await database.sql`UPDATE namespace_memberships SET role='viewer' WHERE membership_id='oauth-test-admin'`;
     try {
-      expect((await hosted.approve(previewVersion)).status).toBe(404);
+      const write = { decision: 'approve', projectId, mode: 'commit', schemaWrite: true, days: 7 };
+      const target = { branch: 'main', branchOnly: true };
+      const old = await hosted.send({
+        ...write,
+        ...target,
+        previewVersion: allowed.previewVersion,
+      });
+      expect(old.status).toBe(409);
+      // Someone who can only read hands out reading, and the page says so.
+      expect(await (await hosted.preview()).json()).toMatchObject({
+        mode: 'read',
+        selected: { outcome: 'read_only' },
+      });
+      await database.sql`UPDATE namespace_memberships SET status='revoked', revoked_at=NOW() WHERE membership_id='oauth-test-admin'`;
       expect((await hosted.preview()).status).toBe(404);
     } finally {
-      await database.sql`UPDATE namespace_memberships SET role='admin' WHERE membership_id='oauth-test-admin'`;
+      await database.sql`UPDATE namespace_memberships SET role='admin', status='active', revoked_at=NULL WHERE membership_id='oauth-test-admin'`;
     }
     expect((await (await hosted.preview()).json()).status).toBe('pending');
   });

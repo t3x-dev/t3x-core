@@ -41,8 +41,8 @@ describe('adding a folder to a Draft', () => {
     await waitFor(() =>
       expect(onAdd).toHaveBeenCalledWith(
         [
-          { move: { from: 'root/old', to: 'root/new' } },
-          { set: { path: 'root/new/a.yaml/size', value: 2 } },
+          { rename: '/root/old', to: 'new' },
+          { set: '/root/new/a.yaml/size', to: 2, was: 1 },
         ],
         'Move 1 file, change 1 file'
       )
@@ -77,8 +77,8 @@ describe('adding a folder to a Draft', () => {
     await waitFor(() => expect(onAdd).toHaveBeenCalled());
     expect(onReadme).toHaveBeenCalledExactlyOnceWith('# Shop');
     expect(onAdd.mock.calls[0]![0]).toEqual([
-      { set: { path: 'workflow.yaml', value: { checks: ['tests'] } } },
-      { set: { path: 'app', value: { 'web.yaml': { port: 80 } } } },
+      { add: { checks: ['tests'] }, in: '', name: 'workflow.yaml' },
+      { add: { 'web.yaml': { port: 80 } }, in: '', name: 'app' },
     ]);
   });
 

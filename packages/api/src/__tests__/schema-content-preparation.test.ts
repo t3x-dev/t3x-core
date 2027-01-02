@@ -1136,7 +1136,10 @@ it('edits an existing strict Schema through guarded YOps, adopts, prepares evide
   expect(save.status).toBe(200);
   const saved = (await save.json()).data.candidate;
   expect(saved.authoringDraft.base.kind).toBe('published_schema');
-  expect(saved.authoringDraft.effect.operations[0]).toHaveProperty('assert');
+  expect(saved.authoringDraft.effect.operations[0]).toMatchObject({
+    set: '/nodes',
+    was: expect.any(Object),
+  });
   const candidateRef = { candidateId: saved.candidateId, revision: saved.revision };
   const previewInput = {
     workspaceId: id,
@@ -1428,7 +1431,9 @@ it('previews read-only, then atomically appends migration and Schema without los
   const oldLedger = workspaceAuthoringState(before.workspace_state).ledger;
   expect(ledger.actions.slice(0, oldLedger.actions.length)).toEqual(oldLedger.actions);
   expect(ledger.actions).toHaveLength(oldLedger.actions.length + 1);
-  expect(ledger.actions.at(-1)?.operations[0]).toHaveProperty('assert');
+  expect(ledger.actions.at(-1)?.operations).toEqual([
+    { rename: '/candidate/requirements', to: 'features' },
+  ]);
   expect(currentComposition(ledger)).toEqual({
     candidate: { features: { title: 'Edited content' } },
   });

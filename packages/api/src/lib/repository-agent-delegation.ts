@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import type { ProjectAction } from '@t3x-dev/application';
 import { API_KEY_VALUE_PREFIX, type ApiKey, type TransitionScope } from '@t3x-dev/core';
 import {
   type AnyDB,
@@ -77,12 +78,22 @@ export function delegationScopes(mode: DelegationOptions['mode']): TransitionSco
     allowed.push('transition:decide:accept', 'transition:commit:create', 'transition:ref:advance');
   return allowed;
 }
-export async function assertCanDelegate(db: AnyDB, input: Owner) {
+/**
+ * A person connects an app with their own rights, never with more: reading needs read access and
+ * changing needs edit access. Every request of the app checks the person's current rights again.
+ */
+export const connectAction = (mode: DelegationOptions['mode']) =>
+  mode === 'read' ? ('project:read' as const) : ('project:edit' as const);
+
+/** Settings that bind everyone in the project stay with those who manage its people. */
+export const MANAGE_APPS = 'project:guests:manage' as const;
+
+export async function assertCanDelegate(db: AnyDB, input: Owner, action: ProjectAction) {
   const access = await evaluateProjectAccess(
     db,
     input.projectId,
     { userId: input.userId, projectId: null, principalKind: 'human' },
-    'project:guests:manage'
+    action
   );
   if (!access.allowed)
     throw new RepositoryDelegationError(access.status, 'Repository delegation is unavailable');
@@ -103,7 +114,7 @@ export async function previewRepositoryAgentDelegation(
 }> {
   if (
     !['read', 'prepare', 'commit'].includes(options.mode) ||
-    ![1, 7, 30].includes(options.days) ||
+    ![1, 7, 30, 180].includes(options.days) ||
     !options.branch.trim() ||
     typeof options.branchOnly !== 'boolean'
   )
@@ -130,7 +141,7 @@ export async function issueRepositoryAgentDelegation(
 ) {
   return db.transaction(async (t) => {
     const tx = t as AnyDB;
-    await assertCanDelegate(tx, input);
+    await assertCanDelegate(tx, input, connectAction(input.options.mode));
     await previewRepositoryAgentDelegation(tx, input);
     await lockAgentDelegation(tx, input.projectId, input.userId, input.clientId);
     for (const prior of await selectAgentDelegations(tx, input.projectId, input.userId)) {
@@ -165,7 +176,7 @@ export async function listRepositoryAgentDelegations(
   db: AnyDB,
   input: Owner & { branch?: string }
 ) {
-  await assertCanDelegate(db, input);
+  await assertCanDelegate(db, input, 'project:read');
   const managed = (await selectAgentDelegations(db, input.projectId, input.userId)).map(asGrant);
   const ids = new Set(managed.map((grant) => grant.id));
   const keys = (await listApiKeys(db, input)).filter(
@@ -225,7 +236,7 @@ export async function repairRepositoryAgentDelegation(
 ): Promise<RepositoryAgentGrant> {
   return db.transaction(async (t) => {
     const tx = t as AnyDB;
-    await assertCanDelegate(tx, input);
+    await assertCanDelegate(tx, input, MANAGE_APPS);
     const clientId = legacyClient(input.id);
     await lockAgentDelegation(tx, input.projectId, input.userId, clientId);
     const key = await findApiKeyById(tx, input.id);
@@ -257,7 +268,7 @@ export async function repairRepositoryAgentDelegation(
   });
 }
 async function lockOwned(db: AnyDB, input: Owner & { id: string }, includeManual = false) {
-  await assertCanDelegate(db, input);
+  await assertCanDelegate(db, input, 'project:read');
   const grant = await readAgentDelegation(db, input.id);
   if (!grant && includeManual && ownedManualAgent(await findApiKeyById(db, input.id), input)) {
     await lockAgentDelegation(db, input.projectId, input.userId, legacyClient(input.id));
@@ -284,6 +295,7 @@ export async function updateRepositoryAgentDelegation(
   return db.transaction(async (t) => {
     const tx = t as AnyDB;
     await lockOwned(tx, input);
+    await assertCanDelegate(tx, input, connectAction(input.options.mode));
     if (!isRepositoryDelegationKey(input.id))
       throw new RepositoryDelegationError(
         409,

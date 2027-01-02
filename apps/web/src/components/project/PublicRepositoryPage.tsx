@@ -89,6 +89,7 @@ function StateTab({ data }: { data: PublicRepository }) {
             provenance: null,
             message: head.message,
             operation_count: head.operations,
+            changed_paths: head.changed_paths,
             committed_at: head.at,
             author: { type: 'human', name: head.who ?? 'Author not recorded' },
             content: { ...values.content, relations: [] } as ApiCommit['content'],
@@ -185,7 +186,7 @@ function HistoryTab({ data }: { data: PublicRepository }) {
             {commits.map((commit) => (
               <ItemRow
                 key={commit.hash}
-                name={commitTitle(commit.message, commit.operations)}
+                name={commitTitle(commit.message, commit.operations, commit.changed_paths)}
                 value={`${commit.operations} change${commit.operations === 1 ? '' : 's'}`}
                 who={commit.who ?? undefined}
                 time={commit.at}

@@ -101,11 +101,7 @@ export function PullRequestFinishActions({
       await verify();
     } catch (error) {
       if (attempt.current !== token) return;
-      onVerifyError(
-        error instanceof Error
-          ? error.message
-          : 'Could not confirm the current versions. Refresh this PR.'
-      );
+      onVerifyError(error instanceof Error ? error.message : 'Versions not confirmed');
       cancel();
     } finally {
       if (attempt.current === token) setVerifying(false);
@@ -120,20 +116,13 @@ export function PullRequestFinishActions({
             <strong>
               Merge #{number} into {target}?
             </strong>{' '}
-            <span>
-              Only {target} changes. {source} stays as it is.
-            </span>
-            {unreviewed > 0 && (
-              <span>
-                Includes {unreviewed} {unreviewed === 1 ? 'change' : 'changes'} not reviewed yet.
-              </span>
-            )}
+            {unreviewed > 0 && <span>Unreviewed: {unreviewed}</span>}
             <small>
               <span>
                 <code title={sourceId}>{shortHash(sourceId)}</code> →{' '}
                 <code title={targetId}>{shortHash(targetId)}</code>
               </span>
-              {verifying ? 'Checking both branch heads and the latest results…' : checkSummary}
+              {verifying ? 'Versions: checking' : checkSummary}
             </small>
           </>
         ) : problem ? (

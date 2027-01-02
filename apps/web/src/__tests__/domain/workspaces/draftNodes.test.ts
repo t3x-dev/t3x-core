@@ -32,8 +32,9 @@ it('changes one place and nothing around it', () => {
   const file = { open: true, days: ['Mon', 'Tue'] };
   const next = withField(file, ['days', '1'], 'Wed');
   expect(next).toEqual({ open: true, days: ['Mon', 'Wed'] });
-  expect(valueEdits('a.yaml', file, next)).toEqual([
-    { set: { path: 'a.yaml/days/[1]', value: 'Wed' } },
+  expect(valueEdits(['a.yaml'], file, next)).toEqual([
+    { remove: '/a.yaml/days/[=Tue]' },
+    { add: 'Wed', in: '/a.yaml/days' },
   ]);
 });
 

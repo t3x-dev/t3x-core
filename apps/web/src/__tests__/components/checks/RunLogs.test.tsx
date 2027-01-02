@@ -57,11 +57,11 @@ it('does not claim success when clipboard access is denied', async () => {
   });
   render(<RunLogs {...props} />);
   fireEvent.click(screen.getByRole('button', { name: 'Copy excerpt' }));
-  expect(await screen.findByText(/Could not copy/)).toBeVisible();
+  expect(await screen.findByText('Copy failed')).toBeVisible();
 });
 it('never substitutes another log for an unreadable requested excerpt', () => {
   render(<RunLogs {...props} params={new URLSearchParams('log=gone&line=2')} />);
-  expect(screen.getByText('Selected excerpt unavailable')).toBeVisible();
+  expect(screen.getByText('Log not found')).toBeVisible();
   expect(screen.queryByText('[ERROR] Pin')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Show available excerpts' }));
   expect(props.update).toHaveBeenCalledWith({ log: null, logLevel: null, line: null });

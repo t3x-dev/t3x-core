@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 118;
+export const POSTGRES_SCHEMA_VERSION = 120;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -455,6 +455,18 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
     );
     CREATE INDEX IF NOT EXISTS idx_pull_request_checks_pr
       ON pull_request_checks(pull_request_id);
+
+    CREATE TABLE IF NOT EXISTS pull_request_check_runs (
+      run_id TEXT PRIMARY KEY,
+      pull_request_id TEXT NOT NULL REFERENCES pull_requests(pull_request_id) ON DELETE CASCADE,
+      number INTEGER NOT NULL,
+      source_commit_hash TEXT NOT NULL,
+      target_commit_hash TEXT NOT NULL,
+      actor_id TEXT NOT NULL,
+      checks JSONB NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL,
+      UNIQUE(pull_request_id, number)
+    );
 
     CREATE TABLE IF NOT EXISTS pull_request_activity (
       activity_id TEXT PRIMARY KEY,
@@ -2838,6 +2850,13 @@ async function recordSchemaVersion(
     );
     ALTER TABLE project_visibility_events ADD COLUMN IF NOT EXISTS public_issues TEXT;
   `);
+  // v119. Every run of the checks of a pull request is kept, in pull_request_check_runs above.
+  // v120. An app renews its access itself, with a token that works once.
+  await sql.unsafe(`
+    ALTER TABLE repository_agent_delegations
+      ADD COLUMN IF NOT EXISTS renewal INTEGER NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS renewed_at TIMESTAMPTZ;
+  `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)
     VALUES (TRUE, ${POSTGRES_SCHEMA_VERSION}, NOW())
@@ -2895,6 +2914,18 @@ async function ensurePullRequestsSchema(sql: postgres.Sql): Promise<void> {
     );
     CREATE INDEX IF NOT EXISTS idx_pull_request_checks_pr
       ON pull_request_checks(pull_request_id);
+
+    CREATE TABLE IF NOT EXISTS pull_request_check_runs (
+      run_id TEXT PRIMARY KEY,
+      pull_request_id TEXT NOT NULL REFERENCES pull_requests(pull_request_id) ON DELETE CASCADE,
+      number INTEGER NOT NULL,
+      source_commit_hash TEXT NOT NULL,
+      target_commit_hash TEXT NOT NULL,
+      actor_id TEXT NOT NULL,
+      checks JSONB NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL,
+      UNIQUE(pull_request_id, number)
+    );
 
     CREATE TABLE IF NOT EXISTS pull_request_activity (
       activity_id TEXT PRIMARY KEY,

@@ -7,6 +7,7 @@ import {
   createYSchemaValidationRun,
   insertProject,
   listProjectCheckRecords,
+  recordPullRequestCheckRun,
   replacePullRequestChecks,
 } from '@t3x-dev/storage';
 import { Hono } from 'hono';
@@ -142,6 +143,42 @@ describe('Project checks read surface', () => {
       await app.request(`/v1/projects/${projectId}/checks?exclude=pull-request`)
     ).json()) as ListResponse;
     expect(data.records.map((record) => record.kind).sort()).toEqual(['schema', 'validation']);
+  });
+
+  it('keeps every run of a pull request with the versions it compared', async () => {
+    const read = async () =>
+      (
+        (await (await app.request(`/v1/projects/${projectId}/checks/pr-1`)).json()) as {
+          data: RecordData & { payload: { runs: Record<string, unknown>[] } };
+        }
+      ).data.payload.runs;
+    expect(await read()).toEqual([]);
+    const pullRequest = {
+      pullRequestId: prId,
+      sourceCommitHash: 'source',
+      targetBaseCommitHash: 'target',
+      updatedAt: new Date('2026-10-23T00:00:00Z'),
+    };
+    for (const [sourceCommitHash, status] of [
+      ['source', 'blocked'],
+      ['later', 'passed'],
+    ] as const) {
+      const checks = await replacePullRequestChecks(db, prId, [
+        { kind: 'review_requirement', status, title: 'Merged content against merged Schema' },
+      ]);
+      await recordPullRequestCheckRun(db, { ...pullRequest, sourceCommitHash }, 'user:kim', checks);
+    }
+    expect(await read()).toMatchObject([
+      { number: 2, source_commit_hash: 'later', checks: [{ status: 'passed' }] },
+      {
+        number: 1,
+        source_commit_hash: 'source',
+        target_commit_hash: 'target',
+        actor_id: 'user:kim',
+        checks: [{ status: 'blocked' }],
+        created_at: '2026-10-23T00:00:00.000Z',
+      },
+    ]);
   });
 
   it('pages reviews within the owning project', async () => {

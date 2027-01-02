@@ -1,5 +1,5 @@
 import { createRepositorySemanticState, yvalueToTrees } from '@t3x-dev/core';
-import { applyYOps } from '@t3x-dev/yops';
+import { applySteps } from '@t3x-dev/yops';
 import { expect, it } from 'vitest';
 import { addField, deleteFile, moveFile, restoreFile } from '@/domain/workspaces/draftFiles';
 import { addedInDraft, followDraft, placeActions } from '@/domain/workspaces/draftNodes';
@@ -30,10 +30,10 @@ function run(
   if ('reason' in planned) throw new Error(planned.reason);
   // The server places the same paths where a template project stores them.
   const shown = isSemanticEnvelope(document) ? rooted : document;
-  const result = applyYOps(shown as never, read.toDraft(planned.operations) as never);
+  const result = applySteps(shown, read.toDraft(planned.operations));
   if (!result.ok) throw new Error(JSON.stringify(result));
   const after = planned.next;
-  expect(result.doc).toEqual(read.wrap(after));
+  expect(result.document).toEqual(read.wrap(after));
   return (rootKey ? (after as Record<string, unknown>)[rootKey] : after) as typeof files;
 }
 const kinds = [

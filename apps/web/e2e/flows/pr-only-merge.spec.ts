@@ -290,8 +290,9 @@ for (const side of ['source', 'target'] as const) {
         if (side === 'target') {
           await page.getByRole('link', { name: 'Back to History' }).click();
           await page.getByRole('button', { name: 'Back to pull request' }).click();
-          await page.getByRole('tab', { name: 'Activity', exact: true }).click();
-          const trail = page.getByRole('region', { name: 'Pull request audit trail' });
+          await page.getByRole('tab', { name: 'Overview', exact: true }).click();
+          const trail = page.getByRole('region', { name: 'Conversation' });
+          await trail.getByRole('button', { name: /^All events/ }).click();
           const rows = trail.getByRole('listitem');
           await expect(rows).toHaveCount(merged.activity.length);
           const entries = merged.activity as {
