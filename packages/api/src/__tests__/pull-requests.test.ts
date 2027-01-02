@@ -2201,6 +2201,99 @@ describe('Pull request routes', () => {
     );
   });
 
+  it('tries the other open pull requests after a merge, and updates a branch only when asked', async () => {
+    const { projectId, source, target } = await createBranchFixture();
+    const product = { key: 'product', slots: { version: 1 }, children: [] };
+    const call = async (path: string, body?: unknown, method = 'POST') => {
+      const response = await app.request(`/v1/projects/${projectId}/pull-requests${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+      });
+      return { status: response.status, ...((await response.json()) as ApiResponse) };
+    };
+    const open = async (branch: string, added: (typeof product)[], draft = false) => {
+      await insertBranch(mockDB, {
+        projectId,
+        name: branch,
+        parentBranch: 'main',
+        headCommitHash: target.hash,
+      });
+      const { hash } = await createRepositoryCommit({
+        projectId,
+        branch,
+        content: { trees: [product, ...added] as never, relations: [] },
+        message: branch,
+      });
+      const { data } = await call('', {
+        title: branch,
+        description: '',
+        source_branch: branch,
+        target_branch: 'main',
+        expected_source_commit_id: hash,
+        expected_target_commit_id: target.hash,
+        draft,
+      });
+      return { number: data.number as number, hash, branch };
+    };
+    const first = (await openPullRequest(projectId)).data.data;
+    const fits = await open('fits', [{ key: 'notes', slots: { version: 1 }, children: [] }]);
+    const clashes = await open('clashes', [
+      { key: 'release', slots: { ready: false } as never, children: [] },
+    ]);
+    const unfinished = await open(
+      'unfinished',
+      [{ key: 'later', slots: { version: 1 }, children: [] }],
+      true
+    );
+    const read = async (number: number) => (await call(`/${number}`, undefined, 'GET')).data;
+    expect(await read(fits.number)).toMatchObject({ status: 'ready', can_update_branch: false });
+
+    const merged = await call(`/${first.number}/merge`, {
+      expected_source_commit_id: source.hash,
+      expected_target_commit_id: target.hash,
+      strategy: 'deterministic_merge',
+    });
+    expect(merged.status).toBe(200);
+    const main = merged.data.merge_commit_id;
+    const tried = { target_base_commit_id: main, readiness_current: true, can_update_branch: true };
+    await vi.waitFor(
+      async () => {
+        expect(await read(fits.number)).toMatchObject({ ...tried, status: 'ready' });
+        expect(await read(clashes.number)).toMatchObject({ ...tried, status: 'blocked' });
+      },
+      { timeout: 10_000 }
+    );
+    // A draft waits until its author asks, and no branch has a new commit.
+    expect(await read(unfinished.number)).toMatchObject({ status: 'draft' });
+    for (const { branch, hash } of [fits, clashes])
+      expect((await findBranchByName(mockDB, projectId, branch))?.headCommitHash).toBe(hash);
+
+    expect(await call(`/${clashes.number}/update-branch`)).toMatchObject({
+      status: 409,
+      error: { code: 'UNRESOLVED_CONFLICTS' },
+    });
+    const updated = await call(`/${fits.number}/update-branch`);
+    expect(updated).toMatchObject({
+      status: 200,
+      data: { status: 'ready', can_update_branch: false, target_base_commit_id: main },
+    });
+    const head = (await findBranchByName(mockDB, projectId, 'fits'))?.headCommitHash;
+    expect(updated.data.source_commit_id).toBe(head);
+    const commit = await getRepositorySemanticCommit(mockDB, head!, projectId);
+    expect(commit?.semanticContent.trees.map(({ key }) => key).sort()).toEqual([
+      'notes',
+      'product',
+      'release',
+    ]);
+    expect((await findBranchByName(mockDB, projectId, 'main'))?.headCommitHash).toBe(main);
+    expect((await findBranchByName(mockDB, projectId, 'clashes'))?.headCommitHash).toBe(
+      clashes.hash
+    );
+    // Nothing is missing now, so there is nothing to update.
+    expect((await call(`/${fits.number}/update-branch`)).status).toBe(409);
+  });
+
   it('closes the issue that a merged pull request fixes, and leaves the others open', async () => {
     const fixture = await createBranchFixture();
     const { projectId } = fixture;

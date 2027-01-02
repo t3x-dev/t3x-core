@@ -228,3 +228,53 @@ test('merge every change of a branch, and write an own value for a conflict', as
     await cleanupProject(request, projectId);
   }
 });
+
+test('a merge tries the other pull requests at once, and a branch is updated only on request', async ({
+  page,
+  request,
+}, testInfo) => {
+  const fixture = await createRenewedWorkspaceFixture(request, 'early-check');
+  const project = `/projects/${fixture.projectId}`;
+  try {
+    const open = async (branch: string, changes: Record<string, unknown>) => {
+      await createTestBranch(request, fixture.projectId, branch, { parentBranch: 'main' });
+      return post(request, `${project}/pull-requests`, {
+        source_branch: branch,
+        target_branch: 'main',
+        title: branch,
+        expected_source_commit_id: await commitChange(request, fixture, branch, changes),
+        expected_target_commit_id: fixture.commitHash,
+      });
+    };
+    const first = await open('first', { 'prd/title': 'Title from first' });
+    const fits = await open('fits', { 'prd/requirements/me_too': requirement('Me too') });
+    const clashes = await open('clashes', { 'prd/title': 'Another title' });
+    await post(request, `${project}/pull-requests/${first.number}/merge`, {
+      expected_source_commit_id: first.source_commit_id,
+      expected_target_commit_id: first.target_base_commit_id,
+      strategy: 'deterministic_merge',
+    });
+
+    // Nobody opened this pull request, and the list already knows that it needs an answer.
+    const status = async () =>
+      (await (await request.get(`${API_BASE}${project}/pull-requests/${clashes.number}`)).json())
+        .data.status;
+    await expect.poll(status).toBe('blocked');
+
+    await page.goto(`${fixture.repoPath}/pull-requests?pr=${fits.number}`);
+    await expect(page.getByRole('button', { name: 'Merge PR' })).toBeEnabled();
+    await page.screenshot({ path: testInfo.outputPath('fits.png'), animations: 'disabled' });
+    const update = page.getByRole('button', { name: 'Update branch' });
+    await update.click();
+    await expect(update).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Merge PR' })).toBeEnabled();
+    await page.screenshot({ path: testInfo.outputPath('updated.png'), animations: 'disabled' });
+
+    await page.goto(`${fixture.repoPath}/pull-requests?pr=${clashes.number}`);
+    await expect(page.getByText('Changed on both')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Update branch' })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('clashes.png'), animations: 'disabled' });
+  } finally {
+    await cleanupProject(request, fixture.projectId);
+  }
+});

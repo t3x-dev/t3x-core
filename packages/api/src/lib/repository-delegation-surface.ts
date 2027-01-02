@@ -142,7 +142,7 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
   // The whole life of a pull request. The merge also asks for the owner's switch.
   if (
     method === 'POST'
-      ? /^pull-requests(?:\/\d+\/(?:checks\/rerun|merge|close|reopen|comments(?:\/[^/]+\/resolution)?))?$/.test(
+      ? /^pull-requests(?:\/\d+\/(?:checks\/rerun|update-branch|merge|close|reopen|comments(?:\/[^/]+\/resolution)?))?$/.test(
           target
         )
       : method === 'PATCH' && /^pull-requests\/\d+$/.test(target)

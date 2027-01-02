@@ -14,6 +14,8 @@ export interface PullRequestDetail {
   status: 'draft' | 'open' | 'checking' | 'ready' | 'blocked' | 'merged' | 'closed';
   readiness_current: boolean;
   needs_another_reviewer: boolean;
+  /** The target branch has commits that the source branch does not have yet. */
+  can_update_branch: boolean;
   page_path?: string;
   page_url?: string;
   checks: { id: string; kind: string; status: string; title: string; message: string | null }[];

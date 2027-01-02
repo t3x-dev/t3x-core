@@ -84,14 +84,23 @@ export const mergePullRequestDef: ToolDef = {
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
 };
 
-const UPDATES = ['comment', 'resolve_comment', 'edit', 'close', 'reopen', 'delete_branch'] as const;
+const UPDATES = [
+  'comment',
+  'resolve_comment',
+  'edit',
+  'close',
+  'reopen',
+  'update_branch',
+  'delete_branch',
+] as const;
 
 export const updatePullRequestDef: ToolDef = {
   name: 't3x_update_pull_request',
   description: [
-    'Comment on a pull request, change its words, close it without merging, open it again, or delete its branch after it is finished. Nothing on the target branch changes.',
+    'Comment on a pull request, change its words, close it without merging, open it again, bring its branch up to date, or delete its branch after it is finished. Nothing on the target branch changes.',
     'comment needs body. resolve_comment needs comment_id. edit needs title or description.',
     'Do this when the person asks for it. A comment says in T3X that you wrote it. To answer a comment with a change, commit the change instead.',
+    'update_branch merges the target branch into the branch of the pull request. A merge does not need it. Use it to go on working with the newest values.',
     'delete_branch keeps the commits. T3X stops it when the branch has work that is nowhere else.',
   ].join('\n'),
   inputSchema: {
@@ -439,6 +448,9 @@ export const updatePullRequestHandler: ToolHandler = async (args, options) =>
         break;
       case 'reopen':
         await client.reopenPullRequest(projectId, number);
+        break;
+      case 'update_branch':
+        await client.updatePullRequestBranch(projectId, number);
         break;
       case 'delete_branch': {
         const { source_branch: name, status } = await client.getPullRequest(projectId, number);

@@ -104,6 +104,7 @@ interface ProjectPullRequest {
   readinessCurrent?: boolean;
   needsAnotherReviewer?: boolean;
   currentHeads?: ApiProjectPullRequestDetail['current_heads'];
+  canUpdateBranch?: boolean;
   comments?: ApiProjectPullRequestDetail['comments'];
   checkStates?: ApiProjectPullRequest['check_states'];
   requiredAction?: { kind: 'schema_migration'; branch: string } | null;
@@ -237,6 +238,7 @@ function toProjectPullRequestDetail(api: ApiProjectPullRequestDetail): ProjectPu
     checkedDecisionRevision,
     requiredAction: api.required_action,
     currentHeads: api.current_heads,
+    canUpdateBranch: api.can_update_branch,
     activity: api.activity.map((item) => ({
       actor: item.actor_id,
       kind: item.type,
@@ -373,6 +375,7 @@ export function PullRequestPage({
     reopenPullRequest: reopenProjectPullRequest,
     rerunReadiness: rerunProjectPullRequestReadiness,
     saveMergeDecision,
+    updateBranch: updateProjectPullRequestBranch,
   } = useProjectPullRequestsApi();
   const [pullRequests, setPullRequests] = useState<ProjectPullRequest[]>([]);
   const [baseBranches, setBaseBranches] = useState<string[]>([]);
@@ -845,7 +848,11 @@ export function PullRequestPage({
     setConflictProgress(null);
   };
 
-  const rerunReadiness = (pullRequest: ProjectPullRequest) => {
+  /** Both end with new checks. Updating the branch first brings in what the target has. */
+  const rerunReadiness = (
+    pullRequest: ProjectPullRequest,
+    run = rerunProjectPullRequestReadiness
+  ) => {
     if (
       !canEdit ||
       !['draft', 'open', 'ready', 'blocked'].includes(pullRequest.status) ||
@@ -858,7 +865,7 @@ export function PullRequestPage({
     setRerunningId(pullRequest.id);
     setReadinessError(null);
 
-    rerunProjectPullRequestReadiness(projectId, { number: pullRequest.number })
+    run(projectId, { number: pullRequest.number })
       .then((updated) => {
         const mapped = toProjectPullRequestDetail(updated);
         setPullRequests((items) => items.map((item) => (item.id === mapped.id ? mapped : item)));
@@ -1051,6 +1058,7 @@ export function PullRequestPage({
         }}
         onMerge={(revision) => mergePullRequest(selectedPullRequest, revision)}
         onRerun={() => rerunReadiness(selectedPullRequest)}
+        onUpdateBranch={() => rerunReadiness(selectedPullRequest, updateProjectPullRequestBranch)}
         projectId={projectId}
         pullRequest={selectedPullRequest}
         repositoryPath={repositoryPath}
@@ -1828,6 +1836,7 @@ function PullRequestDetailView({
   onChangeTab,
   onMerge,
   onRerun,
+  onUpdateBranch,
   onResolutionChange,
   projectId,
   pullRequest,
@@ -1864,6 +1873,7 @@ function PullRequestDetailView({
   onChangeTab: (tab: PullRequestDetailTab) => void;
   onMerge: (revision?: number) => void;
   onRerun: () => void;
+  onUpdateBranch: () => void;
   onResolutionChange: PullRequestMergeReviewPanelProps['onResolutionChange'];
   projectId: string;
   pullRequest: ProjectPullRequest;
@@ -1949,8 +1959,9 @@ function PullRequestDetailView({
     (pullRequest.status === 'ready' || pullRequest.status === 'blocked') &&
     pullRequest.readinessCurrent === false;
   // A branch that moved makes the comparison old. Nobody has to ask for the new one.
-  // Once for each pull request, so an answer that is old again never starts a loop.
-  const rechecked = useRef<number>(undefined);
+  // Once for each pair of commits, so an answer that is old again never starts a loop.
+  const rechecked = useRef<string>(undefined);
+  const heads = JSON.stringify([pullRequest.number, pullRequest.currentHeads]);
   const recheck =
     checksOutdated &&
     canEdit &&
@@ -1962,8 +1973,8 @@ function PullRequestDetailView({
     saveState !== 'error' &&
     !readinessError;
   useEffect(() => {
-    if (!recheck || rechecked.current === pullRequest.number) return;
-    rechecked.current = pullRequest.number;
+    if (!recheck || rechecked.current === heads) return;
+    rechecked.current = heads;
     onRerun();
   });
   const migrationAction = checksOutdated
@@ -2303,6 +2314,16 @@ function PullRequestDetailView({
           )}
           {status === 'Ready' && !waitsForReviewer && unreviewed > 0 && (
             <span>Unreviewed: {unreviewed}</span>
+          )}
+          {status === 'Ready' && pullRequest.canUpdateBranch && (
+            <button
+              type="button"
+              className={detailStyles.textButton}
+              disabled={busy}
+              onClick={onUpdateBranch}
+            >
+              Update branch
+            </button>
           )}
           {!terminal && saveState !== 'idle' ? (
             <small data-state={saveState}>

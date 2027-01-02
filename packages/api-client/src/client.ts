@@ -1568,6 +1568,11 @@ export class T3xClient {
     return this.request('POST', this.pullRequests(projectId, `/${number}/checks/rerun`));
   }
 
+  /** Merge the target branch into the branch of the pull request. */
+  async updatePullRequestBranch(projectId: string, number: number): Promise<PullRequestDetail> {
+    return this.request('POST', this.pullRequests(projectId, `/${number}/update-branch`));
+  }
+
   async mergePullRequest(
     projectId: string,
     number: number,

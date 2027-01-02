@@ -15,6 +15,7 @@ import {
   reopenProjectPullRequest,
   rerunProjectPullRequestReadiness,
   resolvePullRequestComment,
+  updateProjectPullRequestBranch,
 } from '@/infrastructure/pullRequests';
 
 export {
@@ -60,6 +61,10 @@ export function completeProjectPullRequest(
 
 export function dismissProjectPullRequest(projectId: string, number: number) {
   return closeProjectPullRequest(projectId, number);
+}
+
+export function updatePullRequestBranch(projectId: string, number: number) {
+  return updateProjectPullRequestBranch(projectId, number);
 }
 
 export function rerunPullRequestReadiness(projectId: string, number: number) {

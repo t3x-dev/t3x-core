@@ -76,6 +76,7 @@ import {
 import { workspaceOwnerFromContext } from '../middleware/workspace-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 import { unknownWorkspaceFields, WorkspaceInputSchema } from '../schemas/workspace-input';
+import { checkOpenPullRequests } from './pull-requests.openapi';
 
 const SaveWorkspaceRequestSchema = z.strictObject({
   workspace: WorkspaceInputSchema,
@@ -759,8 +760,10 @@ workspaceRoutes.openapi(commitWorkspaceDraftRoute, async (c) => {
       reason: body.reason,
       schema: body.schema,
     });
-    if (result.kind === 'committed')
+    if (result.kind === 'committed') {
+      checkOpenPullRequests(c, db, projectId);
       return c.json({ success: true as const, data: { commit: result.commit } }, 200);
+    }
     if (result.kind === 'preparation')
       return c.json(
         { success: true as const, data: { commit: null, preparation: result.preparation } },

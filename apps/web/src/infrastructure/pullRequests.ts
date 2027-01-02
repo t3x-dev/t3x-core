@@ -97,6 +97,7 @@ export interface ApiProjectPullRequestActivity {
 
 export interface ApiProjectPullRequestDetail extends ApiProjectPullRequest {
   current_heads?: { source_commit_id: string | null; target_commit_id: string | null };
+  can_update_branch?: boolean;
   required_action?: { kind: 'schema_migration'; branch: string } | null;
   diff_summary: {
     changed_nodes: number;
@@ -346,6 +347,18 @@ export async function rerunProjectPullRequestReadiness(
     {
       method: 'POST',
     }
+  );
+  return handleResponse<ApiProjectPullRequestDetail>(res);
+}
+
+/** Merges the target branch into the branch of the pull request. */
+export async function updateProjectPullRequestBranch(
+  projectId: string,
+  number: number
+): Promise<ApiProjectPullRequestDetail> {
+  const res = await fetchWithTimeout(
+    `${API_V1}/projects/${encodeURIComponent(projectId)}/pull-requests/${number}/update-branch`,
+    { method: 'POST' }
   );
   return handleResponse<ApiProjectPullRequestDetail>(res);
 }
