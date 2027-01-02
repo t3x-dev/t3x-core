@@ -1,4 +1,4 @@
-/** Where each value of a version came from: the commit that last changed it, and who approved that. */
+/** Where each value of a version came from: the commit that last changed it, and who made it. */
 import {
   type DraftActionLedger,
   type DraftYOp,
@@ -16,10 +16,13 @@ import {
   getTransitionProposalMembership,
   getTransitionProposalPreparation,
   listChangeSources,
+  listProjectMachineActors,
   TransitionHistoryReader,
   type TransitionHistoryRow,
 } from '@t3x-dev/storage';
 import { commitMoves, traceMoves } from './recorded-moves';
+
+const MACHINE_ACTOR = /^(agent|service):api-key:(.+)$/;
 
 /** Further back, a page only says which version it shows. */
 const COMMITS_READ = 60;
@@ -32,7 +35,7 @@ export interface FactOrigin {
   place: FactPlace;
   /** What that commit says there. */
   value: unknown;
-  approvedBy: { kind: string; id: string } | null;
+  committedBy: { kind: string; id: string } | null;
   transitionId: string | null;
 }
 type Origins = Map<string, FactOrigin>;
@@ -106,7 +109,7 @@ async function readOrigins(
             at: row.recordedAt,
             place,
             value: valueAt(document, place),
-            approvedBy: row.audit?.actor ?? null,
+            committedBy: row.audit?.actor ?? null,
             transitionId: row.receipt?.transitionId ?? null,
           });
       }
@@ -203,7 +206,7 @@ function fieldNames(places: readonly FactPlace[]) {
 }
 
 /**
- * Notes for a page. Readers outside the project learn the field, the day and that a person approved
+ * Notes for a page. Readers outside the project learn the field, the day and that a person committed
  * it. Names, words and links are only for people in the project.
  */
 export async function factNotes(
@@ -226,8 +229,8 @@ export async function factNotes(
         (
           await findUserProfilesByIds(db, [
             ...new Set(
-              [...origins.values()].flatMap(({ approvedBy }) =>
-                approvedBy?.id.startsWith('user:') ? [approvedBy.id.slice(5)] : []
+              [...origins.values()].flatMap(({ committedBy }) =>
+                committedBy?.id.startsWith('user:') ? [committedBy.id.slice(5)] : []
               )
             ),
           ])
@@ -235,14 +238,31 @@ export async function factNotes(
           .map((user): [string, string] => [`user:${user.id}`, user.name ?? user.username])
           .concat(
             // A name from the T3X this project was imported from, not an account here.
-            [...origins.values()].flatMap(({ approvedBy }): [string, string][] =>
-              approvedBy?.id.startsWith('imported:')
-                ? [[approvedBy.id, `${approvedBy.id.slice(9)} (imported)`]]
+            [...origins.values()].flatMap(({ committedBy }): [string, string][] =>
+              committedBy?.id.startsWith('imported:')
+                ? [[committedBy.id, `${committedBy.id.slice(9)} (imported)`]]
                 : []
             )
           )
       )
     : new Map<string, string>();
+  if (member) {
+    // An AI app is named with the person it works for, as everywhere else in the project.
+    const machines = [...origins.values()].flatMap(({ committedBy }) => {
+      const [id, kind, keyId] = MACHINE_ACTOR.exec(committedBy?.id ?? '') ?? [];
+      return id && kind && keyId ? [{ id, kind, keyId }] : [];
+    });
+    const keys = machines.length
+      ? await listProjectMachineActors(db, input.projectId, [
+          ...new Set(machines.map(({ keyId }) => keyId)),
+        ])
+      : [];
+    for (const { id, kind, keyId } of machines) {
+      const key = keys.find((entry) => entry.id === keyId && entry.kind === kind);
+      if (key)
+        people.set(id, key.delegator ? `${key.name} for @${key.delegator.username}` : key.name);
+    }
+  }
   const words = member ? await reportedWords(db, input.projectId, origins) : new Map();
   const linksTo = (place: FactPlace, origin?: FactOrigin) => {
     if (!member?.repositoryPath) return {};
@@ -277,13 +297,13 @@ export async function factNotes(
             ...linksTo(place),
           },
         ];
-      const human = origin.approvedBy?.kind === 'human';
-      const who = human ? (people.get(origin.approvedBy!.id) ?? 'a person') : null;
+      const by = origin.committedBy;
+      const who = (by && people.get(by.id)) ?? (by?.kind === 'human' ? 'a person' : null);
       const source: ChangeSource | undefined = words.get(key);
       const file = source?.file;
       const lines = [
         fieldName(place),
-        who ? `Approved by ${who}, ${day(origin.at)}` : `Committed ${day(origin.at)}`,
+        who ? `Committed by ${who}, ${day(origin.at)}` : `Committed ${day(origin.at)}`,
         ...(file ? [`From ${file.name}${file.page ? `, page ${file.page}` : ''}`] : []),
       ];
       return [

@@ -48,7 +48,7 @@ it('writes Markdown a person can read, with the version it came from', () => {
 
 ---
 
-Approved version ${file.sourceCommit.digest.slice(7, 14)}
+Version ${file.sourceCommit.digest.slice(7, 14)}
 `);
   expect(file).toMatchObject({
     format: 'markdown',
