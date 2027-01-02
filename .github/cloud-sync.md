@@ -68,7 +68,7 @@ cd ../t3x-cloud
 corepack pnpm install --lockfile-only --no-frozen-lockfile
 corepack pnpm core:verify
 corepack pnpm core:web:check
-corepack pnpm core:database:check
+T3X_CORE_ROOT=../t3x-core corepack pnpm core:database:check
 corepack pnpm recovery:check
 git diff --check
 ```

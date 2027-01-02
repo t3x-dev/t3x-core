@@ -116,7 +116,8 @@ jobs:
         run: |
           corepack pnpm core:verify
           corepack pnpm core:web:check
-          corepack pnpm core:database:check
+          # Cloud dependencies are not installed here, so read the schema version from built Core.
+          T3X_CORE_ROOT="$GITHUB_WORKSPACE/t3x-core" corepack pnpm core:database:check
           corepack pnpm recovery:check
           git diff --check
 
