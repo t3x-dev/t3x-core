@@ -35,12 +35,8 @@ export interface EmbeddedConfig {
 }
 
 let pg: InstanceType<typeof EmbeddedPostgres> | null = null;
-let rawClient: ReturnType<InstanceType<typeof EmbeddedPostgres>['getPgClient']> | null = null;
 /** True if this process started the PostgreSQL instance (vs connecting to existing) */
 let ownsProcess = false;
-/** Connection params saved for creating standalone raw client when not owning the process */
-let connectionPort = DEFAULT_PORT;
-let connectionDatabase = DEFAULT_DATABASE;
 
 type PortProbeResult =
   | { status: 'in_use' }
@@ -114,10 +110,6 @@ export async function createEmbeddedStorage(config: EmbeddedConfig = {}): Promis
   const dataDir = config.dataDir || '.t3x/pg-data';
   const absoluteDataDir = resolveDataDir(dataDir);
 
-  // Save connection params for getEmbeddedRawClient
-  connectionPort = port;
-  connectionDatabase = database;
-
   // Check if PostgreSQL is already running on this port (e.g., another T3X process started it)
   const portProbe = await probePort(port);
 
@@ -186,37 +178,6 @@ export async function createEmbeddedStorage(config: EmbeddedConfig = {}): Promis
   return db;
 }
 
-/**
- * Get a raw pg.Client for direct SQL execution (dev tools).
- * Works both when this process owns PostgreSQL and when connecting to an existing instance.
- * Must call createEmbeddedStorage() first.
- */
-export function getEmbeddedRawClient() {
-  if (pg) {
-    // Owner process — use embedded-postgres's built-in client
-    if (!rawClient) {
-      rawClient = pg.getPgClient();
-    }
-    return rawClient;
-  }
-
-  // Non-owner process (connecting to existing instance) — create standalone client.
-  // pg is a transitive dependency of embedded-postgres, so require() is safe.
-  if (!rawClient) {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const pg = require('pg');
-    const client = new pg.Client({
-      host: 'localhost',
-      port: connectionPort,
-      user: 'postgres',
-      password: DEFAULT_PASSWORD,
-      database: connectionDatabase,
-    });
-    rawClient = client;
-  }
-  return rawClient;
-}
-
 /** Return the postgres.js client owned by this embedded entry point. */
 export function getEmbeddedPostgresClient() {
   return getPostgresClient();
@@ -228,16 +189,6 @@ export function getEmbeddedPostgresClient() {
 export async function closeEmbeddedStorage(): Promise<void> {
   // Close Drizzle/postgres.js connection first
   await closePostgresStorage();
-
-  // Disconnect raw client if used
-  if (rawClient) {
-    try {
-      await (rawClient as { end?: () => Promise<void> }).end?.();
-    } catch {
-      // Ignore — process is stopping
-    }
-    rawClient = null;
-  }
 
   // Stop PostgreSQL process (only if this process started it)
   if (pg && ownsProcess) {

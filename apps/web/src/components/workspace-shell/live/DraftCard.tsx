@@ -2,8 +2,8 @@ import { Check, FileDiff, ListChecks } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ChangeBox } from '@/components/changes/ChangeBox';
 import { ChangeRow } from '@/components/changes/ChangeRow';
-import { ChangesCard } from '@/components/changes/ChangesCard';
 import { CheckBlocks, Fact, Facts } from '@/components/page/Facts';
 import { StatusLabel } from '@/components/page/PageLayout';
 import { StateValueReader } from '@/components/project/StateValueReader';
@@ -272,7 +272,7 @@ function ChangeList({
       }}
     >
       {preview.error && <p role="alert">{preview.error}</p>}
-      <ChangesCard
+      <ChangeBox
         label="Changes in this draft"
         title={tally.length ? changePlaces(tally) : 'No changes yet'}
       >
@@ -325,7 +325,7 @@ function ChangeList({
             </>
           )}
         </DraftChanges>
-      </ChangesCard>
+      </ChangeBox>
     </SourceAnswers.Provider>
   );
 }

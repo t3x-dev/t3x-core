@@ -272,6 +272,8 @@ const manualReceipt =
     },
   });
 const get = (name: string | RegExp) => screen.getByRole('button', { name });
+/** One of the ways to read the content. */
+const format = (name: string) => screen.getByRole('tab', { name });
 const click = (name: string | RegExp) => fireEvent.click(get(name));
 /** The one thing the panel shows. Work behind it stays loaded, but hidden. */
 const shown = () =>
@@ -763,8 +765,8 @@ describe('Workspace Shell before the first message', () => {
     await open();
     type('Keep local');
     openContent();
-    await screen.findByRole('button', { name: 'YAML' });
-    click('YAML');
+    await screen.findByRole('tab', { name: 'YAML' });
+    fireEvent.click(format('YAML'));
     expect(screen.getByLabelText('Content YAML')).toHaveTextContent('Northbound');
     expect(api.commit).toHaveBeenCalledWith('head-main', 'project');
     click('Back to Draft');
@@ -1718,15 +1720,15 @@ describe('live Workspace Shell replies', () => {
     await open(false);
     const version = () => screen.getByRole('combobox', { name: 'Content version' });
     openContent();
-    expect(get('Read')).toHaveAttribute('aria-pressed', 'true');
-    click('Structure');
+    expect(format('Read')).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(format('Structure'));
     fireEvent.change(version(), { target: { value: 'base' } });
     fireEvent.click(screen.getByTitle('network/timeout'));
     click('Read field');
-    expect(get('Read')).toHaveAttribute('aria-pressed', 'true');
+    expect(format('Read')).toHaveAttribute('aria-selected', 'true');
     click('Close panel');
     openContent();
-    expect(get('Structure')).toHaveAttribute('aria-pressed', 'true');
+    expect(format('Structure')).toHaveAttribute('aria-selected', 'true');
     expect(version()).toHaveValue('base');
     expect(screen.queryByRole('region', { name: 'Selected field' })).toBeNull();
     cleanup();
@@ -1734,7 +1736,7 @@ describe('live Workspace Shell replies', () => {
     api.workspaceId = crypto.randomUUID();
     await open(false);
     openContent();
-    expect(get('Structure')).toHaveAttribute('aria-pressed', 'true');
+    expect(format('Structure')).toHaveAttribute('aria-selected', 'true');
     expect(version()).toHaveValue('draft');
     expect(api.save).not.toHaveBeenCalled();
   });
@@ -1753,17 +1755,17 @@ describe('live Workspace Shell replies', () => {
     await open(false);
     openContent();
     const panel = within(shown());
-    click('Structure');
+    fireEvent.click(format('Structure'));
     fireEvent.click(panel.getByTitle('network/timeout'));
     const selected = () => panel.getByRole('region', { name: 'Selected field' });
     expect(selected()).toHaveTextContent('60');
-    click('YAML');
+    fireEvent.click(format('YAML'));
     expect(panel.getByLabelText('Content YAML')).toHaveTextContent('timeout: 60');
     expect(selected()).toHaveTextContent('network/timeout');
     const stage = panel.getByRole('combobox', { name: 'Content version' });
     fireEvent.change(stage, { target: { value: 'base' } });
     expect(panel.getByLabelText('Content YAML')).toHaveTextContent('timeout: 30');
-    click('Structure');
+    fireEvent.click(format('Structure'));
     expect(selected()).toHaveTextContent('30');
     fireEvent.change(stage, { target: { value: 'draft' } });
     fireEvent.click(panel.getByTitle('network/retry'));
@@ -1790,13 +1792,13 @@ describe('live Workspace Shell replies', () => {
     });
     await open(false);
     openContent();
-    click('Structure');
+    fireEvent.click(format('Structure'));
     const panel = within(shown());
     expect(
       panel.getByTitle('content/trees/[key=report]/slots/value').closest('[role=treeitem]')
     ).toHaveTextContent('"false"');
     expect(panel.getByTitle('content/relations')).toBeVisible();
-    click('YAML');
+    fireEvent.click(format('YAML'));
     const { load } = await import('js-yaml');
     expect(load(panel.getByLabelText('Content YAML').textContent!)).toEqual(content);
   });
@@ -1832,7 +1834,7 @@ describe('live Workspace Shell replies', () => {
   it('retains field input after closing the panel, validates it, and applies to the local copy only', async () => {
     await open();
     openContent();
-    click('Structure');
+    fireEvent.click(format('Structure'));
     fireEvent.click(screen.getByTitle('network/timeout'));
     const selectedField = within(screen.getByRole('region', { name: 'Selected field' }));
     fireEvent.click(selectedField.getByRole('button', { name: 'Edit field' }));
@@ -1846,7 +1848,7 @@ describe('live Workspace Shell replies', () => {
     click('Close panel');
     expect(get('Draft · 2 changes')).toHaveFocus();
     openContent();
-    click('Structure');
+    fireEvent.click(format('Structure'));
     fireEvent.click(within(shown()).getByTitle('network/timeout'));
     fireEvent.click(
       within(screen.getByRole('region', { name: 'Selected field' })).getByRole('button', {

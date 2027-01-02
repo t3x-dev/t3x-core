@@ -15,14 +15,10 @@ import {
   ShieldCheck,
   Variable,
 } from 'lucide-react';
-import {
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useState,
-} from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { StateScrollArea } from '@/components/project/StateScrollArea';
 import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type {
   PromptRenderCheck,
   PromptRenderEval,
@@ -108,24 +104,6 @@ export function StatePromptReader({
     }
   }, [activeView, selectedResourceKey, selectedVariableKey]);
 
-  function handleViewKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>, currentIndex: number) {
-    let nextIndex = currentIndex;
-    if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % PROMPT_READER_VIEWS.length;
-    else if (event.key === 'ArrowLeft') {
-      nextIndex = (currentIndex - 1 + PROMPT_READER_VIEWS.length) % PROMPT_READER_VIEWS.length;
-    } else if (event.key === 'Home') nextIndex = 0;
-    else if (event.key === 'End') nextIndex = PROMPT_READER_VIEWS.length - 1;
-    else return;
-
-    event.preventDefault();
-    const nextView = PROMPT_READER_VIEWS[nextIndex];
-    if (!nextView) return;
-    setActiveView(nextView.id);
-    const tabs =
-      event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-    tabs?.[nextIndex]?.focus();
-  }
-
   function openMessage(key: string) {
     setSelectedMessageKey(key);
     showView('messages');
@@ -142,9 +120,12 @@ export function StatePromptReader({
   }
 
   return (
-    <section
+    <Tabs
       aria-label="Prompt schema render"
-      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--surface-card)]"
+      className="min-h-0 flex-1 gap-0 overflow-hidden bg-[var(--surface-card)]"
+      onValueChange={(view) => setActiveView(view as PromptReaderView)}
+      role="region"
+      value={activeView}
     >
       <header className="shrink-0 border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-4 pt-3">
         <div className="flex flex-wrap items-center gap-2 pb-3">
@@ -169,44 +150,20 @@ export function StatePromptReader({
             <span>{model.resources.length} resources</span>
           </div>
         </div>
-        <div
-          aria-label="Prompt reader views"
-          className="-mx-1 flex min-w-0 gap-0.5 overflow-x-auto px-1"
-          role="tablist"
-        >
-          {PROMPT_READER_VIEWS.map((view, index) => {
-            const Icon = view.icon;
-            return (
-              <button
-                aria-controls={`prompt-reader-panel-${view.id}`}
-                aria-selected={activeView === view.id}
-                className={cn(
-                  'flex h-10 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-2.5 text-xs font-bold text-[var(--text-tertiary)] transition-colors hover:text-[var(--text-primary)]',
-                  activeView === view.id &&
-                    'border-[var(--accent-commit)] text-[var(--accent-commit)]'
-                )}
-                id={`prompt-reader-tab-${view.id}`}
-                key={view.id}
-                onClick={() => setActiveView(view.id)}
-                onKeyDown={(event) => handleViewKeyDown(event, index)}
-                role="tab"
-                tabIndex={activeView === view.id ? 0 : -1}
-                type="button"
-              >
-                <Icon aria-hidden="true" className="size-3.5" />
-                {view.label}
-              </button>
-            );
-          })}
-        </div>
+        <TabsList aria-label="Prompt reader views" className="border-b-0">
+          {PROMPT_READER_VIEWS.map(({ id, icon: Icon, label }) => (
+            <TabsTrigger key={id} value={id}>
+              <Icon aria-hidden="true" />
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
       </header>
 
       <StateScrollArea className="min-h-0 flex-1" label={`${activeView} prompt view`}>
-        <div
-          aria-labelledby={`prompt-reader-tab-${activeView}`}
+        <TabsContent
           className="mx-auto w-full max-w-[1220px] p-3 min-[721px]:p-6"
-          id={`prompt-reader-panel-${activeView}`}
-          role="tabpanel"
+          value={activeView}
         >
           {activeView === 'overview' ? <OverviewView model={model} /> : null}
           {activeView === 'messages' ? (
@@ -238,9 +195,9 @@ export function StatePromptReader({
           ) : null}
           {activeView === 'quality' ? <QualityView model={model} /> : null}
           {activeView === 'yaml' ? <YamlView yamlText={yamlText} /> : null}
-        </div>
+        </TabsContent>
       </StateScrollArea>
-    </section>
+    </Tabs>
   );
 }
 

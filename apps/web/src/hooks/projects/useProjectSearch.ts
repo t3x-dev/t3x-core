@@ -43,8 +43,8 @@ export function useProjectSearch(
     queryFn: () => loadCommit(head!, projectId),
   });
   const schema = useCommittedSchema(projectId, head);
-  const open = useProjectReviews(projectId, 'open');
-  const done = useProjectReviews(projectId, 'done');
+  const open = useProjectReviews(projectId, { state: 'open' });
+  const done = useProjectReviews(projectId, { state: 'done' });
 
   const entries = useMemo<SearchEntry[]>(
     () => [

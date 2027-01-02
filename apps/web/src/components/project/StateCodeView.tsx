@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import styles from '@/components/project/StateCodeView.module.css';
 import { StateScrollArea } from '@/components/project/StateScrollArea';
 import { JsonCodeView } from '@/components/shared/JsonView';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { jsonFromYaml, matchingCodeLines } from '@/domain/format/json';
 import type { StateReading } from '@/hooks/commits/useStateReading';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
@@ -145,20 +146,18 @@ export function StateCodeView({
         </div>
 
         <div className={styles.controls}>
-          <div aria-label="Code format" className={styles.formatTabs} role="toolbar">
-            {(['yaml', 'json', 'raw'] as const).map((format) => (
-              <button
-                aria-label={format === 'raw' ? 'Raw' : undefined}
-                aria-pressed={mode === format}
-                className={cn(styles.formatButton, mode === format && styles.formatButtonActive)}
-                key={format}
-                onClick={() => setMode(format)}
-                type="button"
-              >
-                {format === 'raw' ? 'Plain' : format.toUpperCase()}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            ariaLabel="Code format"
+            className="h-8"
+            itemClassName="min-w-0 px-3"
+            items={[
+              { value: 'yaml', label: 'YAML' },
+              { value: 'json', label: 'JSON' },
+              { value: 'raw', label: 'Raw' },
+            ]}
+            onValueChange={setMode}
+            value={mode}
+          />
           <span aria-hidden="true" className={styles.separator} />
           <label className={styles.wrapControl}>
             <span>Wrap</span>

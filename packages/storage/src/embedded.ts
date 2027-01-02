@@ -19,7 +19,6 @@ export {
   createEmbeddedStorage,
   type EmbeddedConfig,
   getEmbeddedPostgresClient,
-  getEmbeddedRawClient,
 } from './adapters/embedded';
 // Backup & verification
 export {

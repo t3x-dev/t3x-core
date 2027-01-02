@@ -52,32 +52,6 @@
   outline-offset: 2px;
 }
 
-.heading {
-  margin-bottom: 28px;
-  min-width: 0;
-}
-
-.heading h1 {
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.heading > p {
-  max-width: 680px;
-  margin-top: 8px;
-  color: var(--text-secondary);
-  font-size: 14px;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.heading .context {
-  margin: 0 0 4px;
-  font-size: 13px;
-}
-
 .notice {
   display: flex;
   align-items: flex-start;

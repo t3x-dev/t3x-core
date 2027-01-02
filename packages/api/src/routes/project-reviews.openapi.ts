@@ -90,6 +90,12 @@ const listProjectReviewsRoute = createRoute({
         .enum(['needs_decision', 'blocked', 'ready'])
         .optional()
         .describe('Only the open reviews that this count covers'),
+      kind: z.enum(['draft', 'pull-request']).optional(),
+      q: z
+        .string()
+        .max(200)
+        .optional()
+        .describe('A number such as #4, or words of a title, a branch or a change'),
       cursor: z.string().max(2048).optional(),
       limit: z.coerce.number().int().min(1).max(100).default(25),
     }),
@@ -137,7 +143,7 @@ export const projectReviewsRoutes = new OpenAPIHono({ defaultHook: zodErrorHook 
 
 projectReviewsRoutes.openapi(listProjectReviewsRoute, async (c) => {
   const { projectId } = c.req.valid('param');
-  const { state, need, cursor, limit } = c.req.valid('query');
+  const { state, need, kind, q, cursor, limit } = c.req.valid('query');
   const db = await getDB();
   const access = await assertProjectAccess(c, db, projectId);
   if (access instanceof Response) return access;
@@ -153,6 +159,8 @@ projectReviewsRoutes.openapi(listProjectReviewsRoute, async (c) => {
     projectId,
     state,
     need,
+    kind,
+    q,
     before,
     limit: limit + 1,
   });

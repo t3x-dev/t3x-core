@@ -459,7 +459,7 @@ it('keeps the complete frozen Schema and content visible without loading a newer
   expect(screen.getByRole('region', { name: 'Reviewed Content' })).toHaveTextContent(
     'Frozen complete Draft'
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Schema', exact: true }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Schema', exact: true }));
   expect(screen.getByRole('region', { name: 'Reviewed Schema' })).toHaveTextContent('advantage');
   fireEvent.click(screen.getByRole('button', { name: 'Structure', exact: true }));
   route.query = 'reviewPane=changes';
@@ -728,9 +728,9 @@ it('reviews Schema and content in one Workspace snapshot without changing its ad
     />
   );
   expect(screen.getByRole('region', { name: 'Workspace Review' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Schema', exact: true }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Schema', exact: true }));
   expect(screen.getByRole('region', { name: 'Schema review' })).toHaveTextContent('item:');
-  fireEvent.click(screen.getByRole('button', { name: 'Content', exact: true }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Content', exact: true }));
   expect(screen.getByText(/Also in this decision/)).toBeVisible();
   expect(replace).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Commit' }));

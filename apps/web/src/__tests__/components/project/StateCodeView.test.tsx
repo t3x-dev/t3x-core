@@ -19,14 +19,14 @@ it('copies exact YAML in YAML and Raw, and JSON without converting date strings'
   render(<StateCodeView {...props} />);
   fireEvent.click(screen.getByRole('button', { name: 'Copy YAML code' }));
   await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(props.yamlText));
-  fireEvent.click(screen.getByRole('button', { name: 'JSON', exact: true }));
+  fireEvent.click(screen.getByRole('tab', { name: 'JSON', exact: true }));
   fireEvent.click(screen.getByRole('button', { name: 'Copy JSON code' }));
   await waitFor(() =>
     expect(JSON.parse(writeText.mock.calls.at(-1)![0])).toEqual({
       service: { image: 'app:v1', date: '2026-09-05', enabled: true },
     })
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Raw', exact: true }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Raw', exact: true }));
   fireEvent.click(screen.getByRole('button', { name: 'Copy YAML code' }));
   await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(props.yamlText));
   expect(screen.queryByText('Valid Schema')).not.toBeInTheDocument();
@@ -45,10 +45,10 @@ it('searches selected source and follows explicit revision updates', async () =>
 });
 it('keeps malformed YAML visible rather than exporting a synthetic JSON error object', () => {
   render(<StateCodeView {...props} yamlText="bad: [" />);
-  fireEvent.click(screen.getByRole('button', { name: 'JSON', exact: true }));
+  fireEvent.click(screen.getByRole('tab', { name: 'JSON', exact: true }));
   expect(screen.getByRole('alert')).toHaveTextContent('cannot be represented as JSON');
   expect(screen.getByRole('button', { name: 'Copy JSON code' })).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: 'Raw', exact: true }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Raw', exact: true }));
   expect(screen.getByText('bad: [')).toBeVisible();
 });
 it('reports clipboard denial and renders source markup as text', async () => {
@@ -83,7 +83,7 @@ it('derives source metadata from the selected format and navigates between match
   fireEvent.click(screen.getByRole('button', { name: 'Next match' }));
   expect(screen.getByText('2 of 2')).toBeInTheDocument();
   expect(scrollIntoView).toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'JSON', exact: true }));
+  fireEvent.click(screen.getByRole('tab', { name: 'JSON', exact: true }));
   expect(within(info).getByText('JSON')).toBeInTheDocument();
   expect(within(info).getByText('4')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Propose change' })).toBeNull();
@@ -91,7 +91,7 @@ it('derives source metadata from the selected format and navigates between match
 
 it('reveals folded JSON matches and returns to the folded view using the same search control', async () => {
   const { container } = render(<StateCodeView {...props} />);
-  fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'JSON' }));
   fireEvent.click(screen.getByRole('button', { name: /Collapse lines 2–/ }));
   expect(container).not.toHaveTextContent('app:v1');
   const find = screen.getByRole('button', { name: 'Find in code' });

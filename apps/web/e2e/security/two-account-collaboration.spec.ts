@@ -250,16 +250,7 @@ test.describe('two-account browser collaboration', () => {
       });
 
       await pageB.getByRole('link', { name: 'Reviews', exact: true }).click();
-      const pullRequestsB = pageB.getByRole('link', { name: 'Pull requests', exact: true });
-      await pullRequestsB.click();
-      await expect(pullRequestsB)
-        .toHaveAttribute('aria-current', 'page', { timeout: 2_000 })
-        .catch(async () => pullRequestsB.click());
-      await expect(pullRequestsB).toHaveAttribute('aria-current', 'page');
-      await pageB
-        .getByRole('button', { name: /New pull request|Create PR/ })
-        .first()
-        .click();
+      await pageB.getByRole('link', { name: 'New pull request', exact: true }).click();
       await expect(pageB.getByLabel('Into branch')).toContainText('main');
       await pageB.getByLabel('From branch').click();
       await pageB.getByRole('option', { name: new RegExp(`^${escapeRegExp(branchName)}`) }).click();
@@ -273,20 +264,7 @@ test.describe('two-account browser collaboration', () => {
       await pageB.getByRole('button', { name: 'Create pull request' }).click();
       expect((await createPullRequest).status()).toBe(201);
       const pullRequestHeading = pageB.getByRole('heading', { name: pullRequestTitle });
-      await expect(pullRequestHeading)
-        .toBeVisible({ timeout: 1_500 })
-        .catch(async () => {
-          await pageB
-            .getByRole('list', { name: 'Pull requests' })
-            .getByRole('button', { name: new RegExp(`^${escapeRegExp(pullRequestTitle)}`) })
-            .click();
-          await pageB
-            .getByRole('button', {
-              name: new RegExp(`View PR #\\d+: ${escapeRegExp(pullRequestTitle)}`),
-            })
-            .click();
-          await expect(pullRequestHeading).toBeVisible();
-        });
+      await expect(pullRequestHeading).toBeVisible();
       await pageB.screenshot({
         path: testInfo.outputPath('04-account-b-opened-pull-request.png'),
         fullPage: true,
@@ -294,21 +272,15 @@ test.describe('two-account browser collaboration', () => {
       });
 
       await pageA.getByRole('link', { name: 'Reviews', exact: true }).click();
-      const pullRequestsA = pageA.getByRole('link', { name: 'Pull requests', exact: true });
-      await pullRequestsA.click();
-      await expect(pullRequestsA)
-        .toHaveAttribute('aria-current', 'page', { timeout: 2_000 })
-        .catch(async () => pullRequestsA.click());
-      await expect(pullRequestsA).toHaveAttribute('aria-current', 'page');
-      await pageA
-        .getByRole('list', { name: 'Pull requests' })
-        .getByRole('button', { name: new RegExp(`^${escapeRegExp(pullRequestTitle)}`) })
-        .click();
-      await pageA
-        .getByRole('button', {
-          name: new RegExp(`View PR #\\d+: ${escapeRegExp(pullRequestTitle)}`),
-        })
-        .click();
+      const review = pageA
+        .getByRole('list', { name: 'Reviews', exact: true })
+        .getByRole('listitem')
+        .filter({
+          has: pageA.getByRole('button', {
+            name: new RegExp(`^${escapeRegExp(pullRequestTitle)}`),
+          }),
+        });
+      await review.getByRole('link', { name: /^(Review and merge|Open pull request|Open review)/ }).click();
       const mergeButton = pageA.getByRole('button', { name: 'Merge PR' });
       const step = pageA.getByRole('region', { name: 'Next step' });
       await expect(step.getByRole('button')).toHaveCount(1);
@@ -462,6 +434,8 @@ test.describe('two-account browser collaboration', () => {
         if (/\/namespaces\/[^/]+\/members$/.test(new URL(request.url()).pathname))
           directoryReads++;
       });
+      // An open page learns about a new role on its next load.
+      await pageB.reload();
       await pageB.getByRole('link', { name: 'Community', exact: true }).click();
       await expect(pageB.getByText(/The organization's people did not load/)).toBeVisible();
       await pageB.getByRole('link', { name: 'Manage project access' }).click();
@@ -521,15 +495,14 @@ test.describe('two-account browser collaboration', () => {
       await expect(revision).toBeFocused();
       await expect(fromB).toContainText('viewer');
       await captureCommunity('contribution-return');
-      // The merge title contains a PR number. The decision itself points to a
-      // different object, the resulting commit, and is not an authorship claim.
+      // The merge is a commit of the person who merged it.
       const merged = results.find((row: { id: string }) => row.id === reviewed.merge_commit_id);
       expect(merged?.address_number).toBeTruthy();
       const decision = table
         .getByRole('row')
         .filter({ hasText: accountA.displayName })
         .getByRole('link', {
-          name: new RegExp('^Decision on commit #' + merged.address_number + ' '),
+          name: new RegExp('^Commit #' + merged.address_number + ' '),
         });
       // The browser and the default server-side probe have separate request windows.
       await waitForRequestBudget(contextA.request, 25);
@@ -555,10 +528,10 @@ test.describe('two-account browser collaboration', () => {
           name: 'View State at ' + merged.id.replace('sha256:', '').slice(0, 7),
         })
       ).toBeVisible();
-      await expect(selected).toContainText('Decided by ' + accountA.displayName);
+      await expect(selected).toContainText('Merged by ' + accountA.displayName);
       const retry = selected.getByRole('button', { name: 'Retry comparison' });
       await expect(retry).toBeVisible();
-      await expect(selected.getByRole('button', { name: 'Structure diff' })).toHaveCount(0);
+      await expect(selected.getByRole('tab', { name: 'Structure diff' })).toHaveCount(0);
       await captureCommunity('decision-retry');
       await retry.click();
       await expect(selected.getByText(changeText, { exact: true })).toBeVisible();

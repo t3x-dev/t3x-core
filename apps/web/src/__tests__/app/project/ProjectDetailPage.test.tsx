@@ -246,6 +246,22 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(view.container).toBeEmptyDOMElement();
   });
 
+  it.each([
+    ['/t3x-dev/test-project/pull-requests', '', '/t3x-dev/test-project/reviews?kind=pull-request'],
+    ['/project/proj_test', 'tab=pull-requests', '/project/proj_test?tab=reviews&kind=pull-request'],
+  ])('opens the one list of reviews from the old list of pull requests at %s', (path, query, to) => {
+    searchParamsValue = new URLSearchParams(query);
+    pathnameValue = path;
+    const view = render(
+      <ProjectDetailPageContent
+        projectIdOverride="proj_test"
+        initialTabOverride={query ? undefined : 'reviews'}
+      />
+    );
+    expect(replaceMock).toHaveBeenCalledWith(to);
+    expect(view.container).toBeEmptyDOMElement();
+  });
+
   it('renders project detail from an owner/repo route override', async () => {
     routeParamsValue = { owner: 't3x-dev', repo: 'test-project' };
     useChatStore.setState({ activeProjectId: null, activeConversationId: null });

@@ -125,8 +125,10 @@ export function useProjectPullRequestsApi() {
     []
   );
 
-  const rerunReadiness = useCallback((projectId: string, input: { number: number }) => {
-    return rerunPullRequestReadiness(projectId, input.number);
+  const rerunReadiness = useCallback(async (projectId: string, input: { number: number }) => {
+    const checked = await rerunPullRequestReadiness(projectId, input.number);
+    announceReviewsChanged(projectId);
+    return checked;
   }, []);
 
   const fetchMergeReview = useCallback((projectId: string, number: number) => {

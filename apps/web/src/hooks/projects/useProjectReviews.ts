@@ -1,17 +1,24 @@
 import { useEffect } from 'react';
-import type { ProjectReviewNeed, ProjectReviewState } from '@/domain/project/reviews';
+import type { ProjectReviewFilter } from '@/domain/project/reviews';
 import { COMMIT_CREATED_EVENT, isCommitCreatedForProject } from '@/hooks/commits/commitEvents';
 import { invalidateQueries, prefetchQuery, useQuery } from '@/hooks/shared/useQuery';
 import { fetchProjectReviews } from '@/queries/reviews';
 
 const FRESH_MS = 5_000;
+/** Pointing at Reviews reads the list, so a visit right after it does not read twice. An older
+ * answer could miss what someone else opened just now, and would stay until the next visit. */
+const VISIT_FRESH_MS = 1_000;
 const REVIEWS_CHANGED_EVENT = 't3x:reviews-changed';
-const key = (
-  projectId: string,
-  state: ProjectReviewState,
-  cursor = '',
-  need: ProjectReviewNeed | '' = ''
-) => ['project-reviews', projectId, state, cursor, need];
+const OPEN: ProjectReviewFilter = { state: 'open' };
+const key = (projectId: string, { state, cursor, need, kind, q }: ProjectReviewFilter) => [
+  'project-reviews',
+  projectId,
+  state,
+  cursor ?? '',
+  need ?? '',
+  kind ?? '',
+  q ?? '',
+];
 
 /** Something now waits for a decision, or no longer does. A new commit says so by itself. */
 export function announceReviewsChanged(projectId: string) {
@@ -20,31 +27,26 @@ export function announceReviewsChanged(projectId: string) {
 
 export function prefetchProjectReviews(projectId: string) {
   prefetchQuery(
-    key(projectId, 'open'),
-    (signal) => fetchProjectReviews(projectId, 'open', undefined, signal),
+    key(projectId, OPEN),
+    (signal) => fetchProjectReviews(projectId, OPEN, signal),
     FRESH_MS
   );
 }
 
-export function useProjectReviews(
-  projectId: string,
-  state: ProjectReviewState,
-  cursor?: string,
-  need?: ProjectReviewNeed
-) {
+export function useProjectReviews(projectId: string, filter: ProjectReviewFilter) {
   return useQuery({
-    queryKey: key(projectId, state, cursor, need),
-    staleTime: FRESH_MS,
-    queryFn: (signal) => fetchProjectReviews(projectId, state, cursor, signal, need),
+    queryKey: key(projectId, filter),
+    staleTime: VISIT_FRESH_MS,
+    queryFn: (signal) => fetchProjectReviews(projectId, filter, signal),
   });
 }
 
 /** How many reviews wait for someone: a decision, or the last step after one. It shares its answer with the open list. */
 export function useWaitingReviewCount(projectId?: string) {
   const { data, refetch } = useQuery({
-    queryKey: key(projectId ?? '', 'open'),
+    queryKey: key(projectId ?? '', OPEN),
     staleTime: FRESH_MS,
-    queryFn: (signal) => fetchProjectReviews(projectId!, 'open', undefined, signal),
+    queryFn: (signal) => fetchProjectReviews(projectId!, OPEN, signal),
     enabled: !!projectId,
   });
   useEffect(() => {

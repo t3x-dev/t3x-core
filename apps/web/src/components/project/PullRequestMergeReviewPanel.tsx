@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ChangeValue } from '@/components/changes/ChangeValue';
 import { RunStatus } from '@/components/checks/RunStatus';
 import { StatusLabel } from '@/components/page/PageLayout';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { displayName } from '@/domain/changes/changePresentation';
 import { formatChangeValue } from '@/domain/diff/structuredStateDiff';
 import { shortHash } from '@/domain/format/formatters';
@@ -41,7 +42,7 @@ import { ChangeStory } from './ChangeStory';
 import { DecisionTally } from './DecisionTally';
 import { MergeDecisionConflict, PreviousChoices } from './MergeDecisionConflict';
 import { MergeSchemaEditor } from './MergeSchemaEditor';
-import detailStyles from './ProjectReviewsDetail.module.css';
+import detailStyles from './PullRequestDetail.module.css';
 import styles from './PullRequestMergeReview.module.css';
 
 export interface MergeResolutionProgress {
@@ -606,25 +607,16 @@ export function PullRequestMergeReviewPanel({
           <div>
             <DecisionTally changes={changes} />
           </div>
-          <div className={detailStyles.viewSwitch}>
-            <button
-              aria-pressed={!conflictsOnly}
-              className={!conflictsOnly ? detailStyles.viewActive : undefined}
-              onClick={() => selectConflicts(false)}
-              type="button"
-            >
-              All
-            </button>
-            <button
-              aria-pressed={conflictsOnly}
-              className={conflictsOnly ? detailStyles.viewActive : undefined}
-              disabled={conflicts.length === 0}
-              onClick={() => selectConflicts(true)}
-              type="button"
-            >
-              Conflicts
-            </button>
-          </div>
+          <SegmentedControl
+            ariaLabel="Which changes"
+            itemClassName="min-w-0 px-3"
+            items={[
+              { value: 'all', label: 'All' },
+              { value: 'conflicts', label: 'Conflicts', disabled: conflicts.length === 0 },
+            ]}
+            onValueChange={(value) => selectConflicts(value === 'conflicts')}
+            value={conflictsOnly ? 'conflicts' : 'all'}
+          />
         </div>
         {conflicts.length > 0 && !readOnly ? (
           <div className={styles.bulkActions}>
