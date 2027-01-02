@@ -1,4 +1,5 @@
 import { T3xApiError } from '@t3x-dev/api-client';
+import { repositoryProject } from './repository-location.js';
 import { withTransitionApi } from './transition/index.js';
 import type { ToolDef, ToolHandler } from './types.js';
 
@@ -59,17 +60,9 @@ const optional = (value: unknown, name: string) => {
 export const readHandler: ToolHandler = (args) =>
   withTransitionApi(async (client) => {
     const view = VIEWS.find((name) => name === args.action);
-    const address =
-      typeof args.repository === 'string'
-        ? args.repository.match(/^\/?([^/\s]+)\/([^/\s]+)$/)
-        : null;
-    if (!view || !address || address.slice(1).some((part) => part === '.' || part === '..'))
-      throw new T3xApiError(
-        'INVALID_ARGUMENT',
-        `Provide repository as owner/name and action ${VIEWS.join(', ')}.`,
-        400
-      );
-    const { project_id: projectId } = await client.resolveRepository(address[1], address[2]);
+    if (!view)
+      throw new T3xApiError('INVALID_ARGUMENT', `action must be one of ${VIEWS.join(', ')}.`, 400);
+    const projectId = await repositoryProject(client, args.repository);
     return {
       project_id: projectId,
       ...(await client.readRepository(projectId, view, {

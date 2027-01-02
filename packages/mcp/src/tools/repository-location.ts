@@ -22,19 +22,13 @@ export const repositoryLocationDef: ToolDef = {
 };
 
 export const repositoryLocationHandler: ToolHandler = async ({ repository, ref }, options) => {
-  const parts =
-    typeof repository === 'string' ? repository.match(/^\/?([^/\s]+)\/([^/\s]+)$/) : null;
-  if (!parts || parts.slice(1).some((part) => part === '.' || part === '..')) {
-    return fail('repository must be an owner/name address.');
-  }
   if (typeof ref !== 'string' || ref.length === 0) {
     return fail('ref must be an explicit branch name.');
   }
-  const [, owner, name] = parts;
   const client = getApiClient();
 
   try {
-    const address = await client.resolveRepository(owner, name);
+    const address = await findRepository(client, repository);
     const branch = await findApiBranch(
       client,
       address.project_id,
@@ -60,17 +54,47 @@ export const repositoryLocationHandler: ToolHandler = async ({ repository, ref }
   }
 };
 
-export function repositoryAddress(repository: unknown): [owner: string, name: string] {
+/** People say the name of a project, not its address. The app can look the address up by itself. */
+const FIND_IT =
+  'Do not ask the person for the address. List their projects with t3x_query target=projects, and send the canonical_path of the one they mean.';
+
+/** The same for a public repository of somebody else. */
+export const FIND_PUBLIC = 'Search for it with t3x_public action=find.';
+
+export function repositoryAddress(
+  repository: unknown,
+  hint = FIND_IT
+): [owner: string, name: string] {
   const parts =
     typeof repository === 'string' ? repository.match(/^\/?([^/\s]+)\/([^/\s]+)$/) : null;
   if (!parts || parts.slice(1).some((part) => part === '.' || part === '..'))
-    throw new T3xApiError('INVALID_ARGUMENT', 'repository must be an owner/name address.', 400);
+    throw new T3xApiError(
+      'INVALID_ARGUMENT',
+      `repository must be an owner/name address. ${hint}`,
+      400
+    );
   return [parts[1]!, parts[2]!];
+}
+
+/** What an owner/name address stands for. An app that guessed it learns where to look it up. */
+export async function findRepository(client: T3xClient, repository: unknown) {
+  const [owner, name] = repositoryAddress(repository);
+  return client.resolveRepository(owner, name).catch((error: unknown) => {
+    if (error instanceof T3xApiError && error.status === 404)
+      throw new T3xApiError(
+        error.code,
+        `There is no repository ${owner}/${name} that this person can open. ${FIND_IT}`,
+        404,
+        error.details,
+        error.requestId
+      );
+    throw error;
+  });
 }
 
 /** The project behind an owner/name address. */
 export async function repositoryProject(client: T3xClient, repository: unknown) {
-  return (await client.resolveRepository(...repositoryAddress(repository))).project_id;
+  return (await findRepository(client, repository)).project_id;
 }
 
 /** The same, also where the person is only a visitor of a public project. */
