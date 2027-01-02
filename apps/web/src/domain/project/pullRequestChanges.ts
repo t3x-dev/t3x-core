@@ -70,15 +70,26 @@ function sectionValue(section: unknown): unknown {
   };
 }
 
-/** Names each step inside a field. A list item goes by its key, or else by its position. */
-function innerCrumbs(field: unknown, steps: string[]) {
+/** Names each step inside a field. A list item goes by its name, or else by its position. */
+function innerCrumbs(
+  field: unknown,
+  path: string,
+  steps: string[],
+  named: Record<string, string> = {}
+) {
   let at = field;
-  return steps.map((step) => {
+  const pointer = path.split('/');
+  return steps.map((step, index) => {
+    // Everything before this step is the address of the list or group that holds it.
+    const name = named[pointer.slice(0, index + 2).join('/')];
     const list = Array.isArray(at);
     at = at !== null && typeof at === 'object' ? (at as Record<string, unknown>)[step] : undefined;
     if (!list) return displayName(step);
-    const key = (at as { key?: unknown } | undefined)?.key;
-    return typeof key === 'string' ? displayName(key) : displayName(`[${step}]`);
+    const item = at as Record<string, unknown> | null | undefined;
+    const key = (name && item?.[name]) ?? item?.key;
+    return typeof key === 'string' || typeof key === 'number'
+      ? displayName(String(key))
+      : displayName(`[${step}]`);
   });
 }
 
@@ -120,7 +131,11 @@ export function pullRequestChanges(
         ...(node ? nodeCrumbs(node) : changeCrumbs(change.node)),
         ...(field === undefined
           ? []
-          : [displayName(field), ...innerCrumbs(slot?.target ?? slot?.source, inner)]),
+          : [
+              displayName(field),
+              ...innerCrumbs(slot?.target ?? slot?.source, change.path, inner, node?.item_fields),
+              ...(change.item === undefined ? [] : [displayName(String(change.item))]),
+            ]),
       ],
       kind: kindOf(before, after),
       before,

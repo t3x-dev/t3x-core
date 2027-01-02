@@ -2,6 +2,7 @@ import { chooseMerge } from '@t3x-dev/core/merge-choices';
 import {
   type ApiPullRequestMergeReviewNode,
   contentOf,
+  itemFieldIn,
 } from '@/domain/project/pullRequestMergeReview';
 
 /** The changes that the server lists for these sections. */
@@ -10,7 +11,9 @@ export const changesOf = (nodes: unknown[]) => {
   return chooseMerge(
     contentOf(sections, 'base'),
     contentOf(sections, 'source'),
-    contentOf(sections, 'target')
+    contentOf(sections, 'target'),
+    {},
+    itemFieldIn(sections)
   ).changes;
 };
 

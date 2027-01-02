@@ -1,5 +1,6 @@
 export type { SchemaFormat } from './formats';
 export { SCHEMA_FORMATS, schemaFormat } from './formats';
+export { itemFieldAt } from './itemField';
 export { ITEM_KEY_PATTERN, isItemKey, isSchemaKey, SCHEMA_KEY_PATTERN } from './names';
 export { normalizeYSchemaObject, parseYSchema } from './normalize';
 export { generatePromptContract } from './promptContract';

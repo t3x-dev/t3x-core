@@ -1,4 +1,10 @@
-import { createRepositorySemanticState, type SemanticContent, yvalueToTrees } from '@t3x-dev/core';
+import { currentComposition } from '@t3x-dev/application';
+import {
+  createRepositorySemanticState,
+  createYOpsState,
+  type SemanticContent,
+  yvalueToTrees,
+} from '@t3x-dev/core';
 import {
   type AnyDB,
   ensureMainBranch,
@@ -19,7 +25,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createBranchWorkspace } from '../lib/branch-workspace';
 import {
   commitRepositoryYOpsMerge,
+  commitRepositoryYOpsState,
+  decideRepositoryYOpsMerge,
   prepareRepositoryYOpsMerge,
+  reviewRepositoryYOpsMerge,
 } from '../lib/repository-state-transition';
 import {
   initializeWorkspaceAuthoring,
@@ -27,6 +36,7 @@ import {
   workspaceAuthoringState,
 } from '../lib/workspace-authoring';
 import { prepareWorkspaceAuthoringReview } from '../lib/workspace-authoring-review';
+import { reconcileWorkspaceAuthoring } from '../lib/workspace-reconciliation';
 import { decideWorkspaceTransition } from '../lib/workspace-transition';
 import { resolveWorkspaceYSchema } from '../lib/workspace-yschema';
 import { pullRequestRoutes } from '../routes/pull-requests.openapi';
@@ -60,7 +70,10 @@ async function commit(
   projectId: string,
   branch: string,
   definition: YSchema,
-  document: SemanticContent | { candidate: { requirements: { title: string } } } | null
+  document:
+    | SemanticContent
+    | { candidate: { requirements: { title: string; days?: object[] } } }
+    | null
 ) {
   const head = await getTransitionRefHead(db, { projectId, refName: branch });
   const hash = await sha256CompositionValue(definition);
@@ -213,6 +226,109 @@ describe('Schema/content merge across verified Commits', () => {
     keepRelationsFromSource: true,
     keepRelationsFromTarget: true,
   };
+
+  describe('a list that the schema names by date', () => {
+    const definition = schema({
+      days: {
+        type: 'array',
+        itemKey: 'date',
+        items: {
+          type: 'object',
+          properties: { date: { type: 'string' }, plan: { type: 'string' } },
+          requiredProperties: ['date'],
+        },
+      },
+    });
+    const plans = (first: string, second: string) => ({
+      candidate: {
+        requirements: {
+          title: 'Trip',
+          days: [
+            { date: '1 March', plan: first },
+            { date: '2 March', plan: second },
+          ],
+        },
+      },
+    });
+    const start = async () => {
+      const projectId = (await insertProject(db, { name: 'Days' })).projectId;
+      await ensureMainBranch(db, projectId);
+      await commit(projectId, 'main', definition, plans('Museum', 'Beach'));
+      return projectId;
+    };
+    const main = async (projectId: string) =>
+      (await getTransitionRefHead(db, { projectId, refName: 'main' })).state.value;
+
+    it('merges two days of a pull request and asks about one plan', async () => {
+      const projectId = await start();
+      await insertBranch(db, { projectId, name: 'dev', parentBranch: 'main' });
+      const sourceDigest = await commit(projectId, 'dev', definition, plans('Museum', 'Boat'));
+      let targetDigest = await commit(projectId, 'main', definition, plans('Park', 'Beach'));
+      const review = await reviewRepositoryYOpsMerge({ db, projectId, sourceDigest, targetDigest });
+      expect(review.changes).toMatchObject([
+        { path: '/days/0/plan', from: 'target', conflict: false },
+        { path: '/days/1/plan', from: 'source', conflict: false },
+      ]);
+      expect(review.nodes).toMatchObject([{ status: 'auto', item_fields: { '/days': 'date' } }]);
+
+      targetDigest = await commit(projectId, 'main', definition, plans('Park', 'Hike'));
+      const merge = { db, projectId, sourceDigest, targetDigest };
+      const [clash] = (await reviewRepositoryYOpsMerge(merge)).changes.filter(
+        ({ conflict }) => conflict
+      );
+      expect(clash).toMatchObject({ path: '/days/1/plan', source: 'Boat', target: 'Hike' });
+      await commitRepositoryYOpsMerge({
+        ...merge,
+        refName: 'main',
+        actor,
+        decisions: await decideRepositoryYOpsMerge({
+          ...merge,
+          choices: { [clash!.id]: { value: 'Rest' } },
+        }),
+        message: 'Merge the plan',
+      });
+      expect(await main(projectId)).toEqual(plans('Park', 'Rest'));
+    });
+
+    it('updates a draft in the same way', async () => {
+      const projectId = await start();
+      const workspaceId = 'fixture:main';
+      const draft = (await findWorkspaceDraft(db, projectId, workspaceId))!;
+      const before = workspaceAuthoringState(draft.workspace_state!);
+      const edited = await publishWorkspaceAuthoringAction(db, {
+        projectId,
+        workspaceId,
+        actionId: 'boat',
+        actor,
+        channel: 'manual',
+        operations: [
+          { set: { path: 'candidate/requirements/days/[date=2 March]/plan', value: 'Boat' } },
+        ],
+        expectedRevision: before.ledger.compositionRevision,
+        expectedWorkspaceRevision: draft.revision,
+        expectedRefHead: before.basis.refHead,
+      });
+      const next = await commitRepositoryYOpsState({
+        db,
+        projectId,
+        refName: 'main',
+        expectedHead: before.basis.refHead,
+        target: createYOpsState(plans('Park', 'Beach')),
+        actor,
+      });
+      const synced = await reconcileWorkspaceAuthoring(db, {
+        projectId,
+        workspaceId,
+        requestId: 'sync',
+        actor,
+        expectedWorkspaceRevision: edited.draft.revision,
+        expectedRefHead: next.commitDigest,
+      });
+      expect(
+        currentComposition(workspaceAuthoringState(synced.draft.workspace_state!).ledger)
+      ).toEqual(plans('Park', 'Boat'));
+    });
+  });
 
   it('validates the native Workspace result before advancing main and restores its bound schema', async () => {
     const projectId = (await insertProject(db, { name: 'Native Workspace merge' })).projectId;

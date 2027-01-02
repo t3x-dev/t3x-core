@@ -28,6 +28,7 @@ import {
   describeTransitionObject,
   executeMerge,
   flattenTrees,
+  type ItemField,
   type MergeChange,
   type MergeChoices,
   type MergeDecision,
@@ -52,6 +53,7 @@ import {
   type VerifiedTransitionCommitGraph,
 } from '@t3x-dev/storage';
 import type { CanonicalTimestamp, EvidenceRef, ProtocolValue } from '@t3x-dev/transition';
+import { itemFieldAt } from '@t3x-dev/yschema';
 import { commitDistances } from './commit-distances';
 import { isOwnProposal } from './own-proposal';
 import {
@@ -494,9 +496,27 @@ async function loadRepositoryMergeContext(input: {
   };
 }
 
+/** The steps of a JSON pointer. */
+const stepsOf = (pointer: string) =>
+  pointer
+    .split('/')
+    .slice(1)
+    .map((step) => step.replaceAll('~1', '/').replaceAll('~0', '~'));
+
 /** The field that a JSON pointer inside a section starts with. */
 function fieldOf(pointer: string): string {
-  return (pointer.split('/')[1] ?? '').replaceAll('~1', '/').replaceAll('~0', '~');
+  return stepsOf(pointer)[0] ?? '';
+}
+
+/** What the merged schema says about the names of list items. */
+function itemFieldOf({ schema }: RepositoryMergeContext): ItemField | undefined {
+  if (!schema) return undefined;
+  return (node, path) => {
+    const [root, ...inside] = node.split('/');
+    return root === schema.rootKey
+      ? itemFieldAt(schema.definition, [...inside, ...stepsOf(path)])
+      : undefined;
+  };
 }
 
 /** Writes one choice per change as the decision that a merge commit stores. */
@@ -506,7 +526,16 @@ function decideMerge(
   relations?: Pick<MergeDecision, 'keepRelationsFromSource' | 'keepRelationsFromTarget'>
 ): MergeDecision {
   const { base, source, target } = context.content;
-  return decisionFromChoices(base, source, target, context.prepared, choices, relations);
+  return decisionFromChoices(
+    base,
+    source,
+    target,
+    context.prepared,
+    choices,
+    relations,
+    'choices',
+    itemFieldOf(context)
+  );
 }
 
 /** The decision for these choices. Without choices, every change that does not clash is taken. */
@@ -652,6 +681,8 @@ export interface RepositoryMergeReviewNode {
   status: 'conflict' | 'auto' | 'source_only' | 'target_only';
   presence: { base: boolean; source: boolean; target: boolean };
   slots: RepositoryMergeReviewSlot[];
+  /** The field that names the items of a list, by the JSON pointer of that list. */
+  item_fields?: Record<string, string>;
 }
 
 export interface RepositoryMergeReview {
@@ -727,7 +758,13 @@ export async function reviewRepositoryYOpsMerge(
   const baseFrames = frames(context.content.base);
   const sourceFrames = frames(context.content.source);
   const targetFrames = frames(context.content.target);
-  const { changes, trees } = chooseMerge(base, source, target);
+  const named = itemFieldOf(context);
+  const itemFields = new Map<string, Record<string, string>>();
+  const { changes, trees } = chooseMerge(base, source, target, {}, (node, path) => {
+    const field = named?.(node, path);
+    if (field !== undefined) itemFields.set(node, { ...itemFields.get(node), [path]: field });
+    return field;
+  });
   const mergedFrames = new Map(flattenTrees(trees).map((frame) => [frame.id, frame]));
   // A field needs a decision only when one of its changes clashes. Lists can merge item by item.
   const conflictKeys = new Map<string, Set<string>>();
@@ -770,6 +807,7 @@ export async function reviewRepositoryYOpsMerge(
           status,
           presence: { base: Boolean(base), source: Boolean(source), target: Boolean(target) },
           slots,
+          ...(itemFields.has(path) && { item_fields: itemFields.get(path) }),
         },
       ];
     });

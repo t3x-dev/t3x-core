@@ -103,13 +103,17 @@ describe('Workspace branch reconciliation', () => {
       reconcileDocuments({ a: 1, b: 1, c: 1 }, { a: 2, c: null }, { a: 1, b: 1, c: 1, d: 3 })
     ).toEqual({ current: { a: 2, c: null, d: 3 }, conflicts: [] });
     expect(reconcileDocuments({ a: 1 }, { a: 2 }, { a: 2 }).conflicts).toEqual([]);
-    expect(reconcileDocuments({ a: { b: 1 } }, {}, { a: { b: 2 } }).conflicts).toEqual(['/a']);
-    expect(reconcileDocuments({ a: [1] }, { a: [1, 2] }, { a: [0, 1] }).conflicts).toEqual(['/a']);
+    expect(reconcileDocuments({ a: { b: 1 } }, {}, { a: { b: 2 } }).conflicts).toMatchObject([
+      { path: '/a' },
+    ]);
+    expect(reconcileDocuments({ a: [1] }, { a: [1, 2] }, { a: [0, 1] }).conflicts).toMatchObject([
+      { path: '/a' },
+    ]);
     const dangerous = JSON.parse('{"__proto__":{"old":1}}');
     expect(reconcileDocuments(dangerous, {}, dangerous).current).toEqual({});
   });
 
-  it('merges slots of aligned tree nodes without guessing identity or array order', () => {
+  it('merges named list items one by one without guessing a name', () => {
     const tree = (audience: string, outcome: string) => ({
       content: {
         trees: [{ key: 'prd', children: [{ key: 'summary', slots: { audience, outcome } }] }],
@@ -121,14 +125,21 @@ describe('Workspace branch reconciliation', () => {
     });
     const a = { key: 'a', v: 0 },
       b = { key: 'b', v: 0 };
-    for (const list of [[a, a], [a, b], [a]]) {
-      const mine = [{ ...a, v: 1 }, b];
-      const remote = [a, { ...b, v: 2 }];
-      if (list.length === 2 && list[1] === b) remote.reverse();
-      expect(reconcileDocuments({ list }, { list: mine }, { list: remote }).conflicts).toEqual([
-        '/list',
-      ]);
-    }
+    const mine = [{ ...a, v: 1 }, b];
+    const remote = [a, { ...b, v: 2 }];
+    const clashes = (list: unknown[], theirs: unknown[]) =>
+      reconcileDocuments({ list } as never, { list: mine }, { list: theirs } as never);
+    // A name that is used twice names nothing.
+    expect(clashes([a, a], remote).conflicts).toMatchObject([{ path: '/list' }]);
+    // Only the branch changed the order, and only the draft changed the first item.
+    expect(clashes([a, b], [...remote].reverse())).toEqual({
+      current: { list: [remote[1], mine[0]] },
+      conflicts: [],
+    });
+    // Both added the second item, with another value.
+    expect(clashes([a], remote).conflicts).toMatchObject([
+      { path: '/list/1/v', source: 0, target: 2 },
+    ]);
   });
 
   it('previews pending operations without writing and binds the decision to the exact batch', async () => {
@@ -194,7 +205,7 @@ describe('Workspace branch reconciliation', () => {
     const preview = await prepareWorkspaceReconciliation(setup.db, input);
     expect(preview.conflicts).toMatchObject([
       {
-        path: '/items/0/slots/a',
+        path: '/items/[key=card]/slots/a',
         kind: 'value',
         base: { value: 1 },
         ours: { value: 2 },
@@ -729,6 +740,43 @@ describe('Workspace branch reconciliation', () => {
       })
     ).rejects.toThrow('diverged from the Draft Base');
     expect(await f.read()).toEqual(before);
+  });
+
+  it('asks only about the list item that one side removed and the other changed', async () => {
+    const card = (key: string, v: number) => ({ key, v });
+    const f = await fixture({ items: [card('a', 1), card('b', 1), card('c', 1)] });
+    const next = await f.advance({ items: [card('a', 1), card('b', 2), card('c', 3)] });
+    const input = {
+      projectId: f.projectId,
+      workspaceId: f.workspaceId,
+      expectedWorkspaceRevision: f.init.draft.revision,
+      expectedRefHead: next.commitDigest,
+      localChanges: {
+        expected_revision: 0,
+        expected_ref_head: f.base.commitDigest,
+        operations: [{ drop: { path: 'items/[key=b]' } }],
+      },
+    };
+    const preview = await prepareWorkspaceReconciliation(setup.db, input);
+    expect(preview.conflicts).toMatchObject([
+      {
+        path: '/items/[key=b]',
+        kind: 'delete_modify',
+        ours: { present: false },
+        theirs: { present: true, value: card('b', 2) },
+      },
+    ]);
+    await decideWorkspaceReconciliation(setup.db, {
+      ...input,
+      requestId: 'keep-removed',
+      actor,
+      action: 'resolve',
+      preparationDigest: preview.preparationDigest,
+      resolutions: [{ conflictId: preview.conflicts[0]!.id, choice: 'ours' }],
+    });
+    expect(
+      currentComposition(workspaceAuthoringState((await f.read())!.workspace_state!).ledger)
+    ).toEqual({ items: [card('a', 1), card('c', 3)] });
   });
 
   it('resolves every structured conflict explicitly and validates the complete result before applying', async () => {
