@@ -14,7 +14,7 @@ function hasOwn(value: object, key: PropertyKey): boolean {
   // biome-ignore lint/suspicious/noPrototypeBuiltins: core targets ES2021 without Object.hasOwn.
   return Object.prototype.hasOwnProperty.call(value, key);
 }
-const EDITABLE_ROOTS = new Set(['nodes', 'relationTypes', 'rules']);
+const EDITABLE_ROOTS = new Set(['nodes', 'relationTypes', 'rules', 'functions']);
 
 export type WorkspaceSchemaYOpsErrorCode =
   | 'INVALID_COMMAND'
@@ -120,7 +120,7 @@ function validateOperations(operations: readonly NativeYOp[]): NativeYOp[] {
       if (!root || root.type !== 'key' || !EDITABLE_ROOTS.has(root.value)) {
         throw new WorkspaceSchemaYOpsError(
           'PATH_OUT_OF_BOUNDS',
-          `Schema YOps path "${path}" is outside nodes, relationTypes, and rules`,
+          `Schema YOps path "${path}" is outside nodes, relationTypes, rules, and functions`,
           index
         );
       }

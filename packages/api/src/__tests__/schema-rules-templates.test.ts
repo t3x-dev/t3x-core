@@ -37,7 +37,7 @@ const places = (list: { path: string }[] = []) => [...new Set(list.map(({ path }
 describe('the templates in the new form of a schema', () => {
   it.each(
     schemaEcosystemStarters.map((starter) => [starter.canonicalName, starter] as const)
-  )('%s gives the same answers as before', (name, { contribution, starter }) => {
+  )('%s gives every finding of the rules to the saved check', (name, { contribution, starter }) => {
     const schema = normalizeYSchemaObject({
       yschema: '0.1',
       name,

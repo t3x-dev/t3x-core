@@ -132,7 +132,7 @@ describe('t3x/prompt P0 schema', () => {
         {
           code: 'REQUIRED_SLOT_MISSING',
           path: 'contract/outputs',
-          message: 'contract/outputs is required before commit.',
+          message: 'outputs is required.',
           gapQuestion: 'What outputs must this prompt produce?',
         },
         {
@@ -164,22 +164,22 @@ describe('t3x/prompt P0 schema', () => {
           path: 'manifest/name',
           message: 'name must match ^[a-z0-9]+(?:-[a-z0-9]+)*$.',
           details: {
-            pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$',
+            expected: '^[a-z0-9]+(?:-[a-z0-9]+)*$',
             actual: 'Extract Requirements',
           },
         },
         {
           code: 'INVALID_TYPE',
           path: 'variables/user_request/required',
-          message: 'required must be a boolean',
+          message: 'required must be a boolean.',
           details: { expected: 'boolean', actual: 'string' },
         },
         {
           code: 'INVALID_ENUM',
           path: 'messages/user_task/role',
-          message: 'role must be one of system, developer, user, assistant',
+          message: 'role must be one of system, developer, user, assistant.',
           details: {
-            allowed: ['system', 'developer', 'user', 'assistant'],
+            expected: ['system', 'developer', 'user', 'assistant'],
             actual: 'operator',
           },
         },

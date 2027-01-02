@@ -34,7 +34,7 @@ const WORDS = new Set(
     '$schema $comment title description default type enum const minimum maximum exclusiveMinimum ' +
     'exclusiveMaximum minLength maxLength pattern format minItems maxItems uniqueItems ' +
     'minProperties maxProperties propertyNames items required properties additionalProperties if ' +
-    'then else'
+    'then else allOf'
   ).split(' ')
 );
 const PARTS = ['items', 'additionalProperties', 'propertyNames', 'if', 'then', 'else'];
@@ -43,7 +43,7 @@ function isOurs(schema: unknown): boolean {
   if (typeof schema === 'boolean') return true;
   return Object.entries(schema as object).every(([word, value]) => {
     if (!WORDS.has(word)) return false;
-    if (word === 'properties') return Object.values(value).every(isOurs);
+    if (word === 'properties' || word === 'allOf') return Object.values(value).every(isOurs);
     return PARTS.includes(word) ? isOurs(value) : true;
   });
 }
@@ -68,8 +68,8 @@ describe('the official tests of JSON Schema', () => {
     const count = (list: typeof groups) => list.reduce((sum, { tests }) => sum + tests.length, 0);
     expect({ ours: count(ours), others: count(groups) - count(ours) }).toMatchInlineSnapshot(`
       {
-        "others": 83,
-        "ours": 887,
+        "others": 90,
+        "ours": 910,
       }
     `);
   });

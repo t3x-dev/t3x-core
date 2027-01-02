@@ -247,6 +247,7 @@ function runYSchemaStatementProviderForTree(
     errors: result.errors,
     gaps: result.gaps,
     fixes: result.fixes,
+    ...(result.warnings?.length ? { warnings: result.warnings } : {}),
   } as YSchemaValidationPredicate;
 
   return buildYSchemaValidationStatement({

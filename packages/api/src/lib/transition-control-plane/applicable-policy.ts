@@ -441,7 +441,7 @@ export function resolveApplicableTransitionPolicy(input: {
     workspaceSchemaReview?.draft.status === 'bound' &&
     !isSchemaOnlyWorkspaceReview(workspaceSchemaReview)
       ? createAcceptancePolicyResource({
-          uri: `t3x://policies/workspace-schema-overlay/v1/${ref.resource.digest.slice('sha256:'.length)}`,
+          uri: `t3x://policies/workspace-schema-overlay/v2/${ref.resource.digest.slice('sha256:'.length)}`,
           policy: {
             ...structuredClone(ref.policy),
             checks: {
@@ -451,7 +451,12 @@ export function resolveApplicableTransitionPolicy(input: {
                 requirement: 'required',
               },
             },
-            override: { ...structuredClone(ref.policy.override), allowMissingValidation: false },
+            override: {
+              ...structuredClone(ref.policy.override),
+              // A broken rule of the schema has no exception: change the value or the rule.
+              allowFailedValidation: ref.policy.override.allowFailedValidation && 'missing_sources',
+              allowMissingValidation: false,
+            },
           },
         })
       : ref;

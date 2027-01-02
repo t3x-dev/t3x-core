@@ -130,8 +130,10 @@ const validationErrorCodeSchema = z.enum([
   'SELF_RELATION',
   'DUPLICATE_RELATION',
   'RELATION_CYCLE',
+  'REQUIRED_RELATION_MISSING',
   'UNEXPECTED_NODE',
   'UNEXPECTED_SLOT',
+  'RULE_BROKEN',
   'INVALID_SCHEMA',
 ]);
 
@@ -161,6 +163,19 @@ const validationGapSchema = z
     gapQuestion: nonEmptyString.optional(),
     fixIds: z.array(nonEmptyString).optional(),
     details: z.record(z.string(), protocolValueSchema).optional(),
+  })
+  .strict();
+
+/** A broken rule that only warns. It is saved with the check, and it does not change the result. */
+const validationWarningSchema = z
+  .object({
+    code: z.union([
+      validationErrorCodeSchema,
+      validationGapCodeSchema,
+      z.literal('UNDECLARED_FIELD'),
+    ]),
+    path: nonEmptyString,
+    message: nonEmptyString,
   })
   .strict();
 
@@ -259,6 +274,7 @@ const yschemaPassedSchema = z
     errors: z.array(validationErrorSchema),
     gaps: z.array(validationGapSchema),
     fixes: z.array(fixProposalSchema),
+    warnings: z.array(validationWarningSchema).min(1).optional(),
   })
   .strict()
   .superRefine(validateYSchemaFlags);
@@ -272,6 +288,7 @@ const yschemaFailedSchema = z
     errors: z.array(validationErrorSchema),
     gaps: z.array(validationGapSchema),
     fixes: z.array(fixProposalSchema),
+    warnings: z.array(validationWarningSchema).min(1).optional(),
   })
   .strict()
   .superRefine((value, context) => {

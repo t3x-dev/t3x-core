@@ -22,8 +22,9 @@ describe('native field value probe', () => {
     expect(result.passed).toBe(passed);
     for (const issue of result.issues) expect(issue.path).toBe(path);
   });
-  it('keeps UTF-16 length and whitespace word counts identical to YSchema', () => {
-    expect(test({ type: 'string', maxLength: 1 }, '😀').passed).toBe(false);
+  it('counts characters as a person does, and words between spaces', () => {
+    expect(test({ type: 'string', maxLength: 1 }, '😀').passed).toBe(true);
+    expect(test({ type: 'string', maxLength: 1 }, '😀😀').passed).toBe(false);
     expect(test({ type: 'string', maxWords: 1 }, '中文词语').passed).toBe(true);
     expect(test({ type: 'string', maxWords: 1 }, 'two words').passed).toBe(false);
   });

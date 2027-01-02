@@ -35,6 +35,7 @@ describe('YSchema public export surface', () => {
       'isItemKey',
       'isMissingIssue',
       'isSchemaKey',
+      'movePartInRules',
       'normalizeYSchemaObject',
       'parseYSchema',
       'readRuleSchema',

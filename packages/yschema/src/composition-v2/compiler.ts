@@ -1,6 +1,7 @@
 import { sha256CompositionValue } from '../composition/canonical';
 import { normalizeYSchemaObject } from '../p0/normalize';
 import type { NodeSchema, YSchema } from '../p0/types';
+import { sameValue } from '../rules/values';
 import type {
   CompiledYSchemaCompositionV2,
   CompileYSchemaCompositionV2Input,
@@ -84,6 +85,9 @@ const NODE_SCALAR_FIELDS = [
   'description',
   'contentGuidance',
   'value',
+  'warn',
+  'synonyms',
+  'mentioned',
 ] as const;
 
 function clone<T>(value: T): T {
@@ -408,6 +412,24 @@ export async function compileYSchemaCompositionV2(
   const policies: Array<{ module: YSchemaModuleArtifactV2; policy: YSchemaCompositionPolicyV2 }> =
     [];
 
+  /** Two parts can bring the same function. Two different ones with one name are a conflict. */
+  const addFunctions = (functions: YSchema['functions'], module?: string) => {
+    for (const [name, definition] of Object.entries(functions ?? {})) {
+      const known = rawSchema.functions?.[name];
+      if (known && !sameValue(known, definition)) {
+        issues.push({
+          code: 'FUNCTION_CONFLICT',
+          blocking: true,
+          ...(module ? { module } : {}),
+          path: `functions/${name}`,
+          message: `Function ${name} is already declared with another check.`,
+        });
+      } else if (!known) {
+        rawSchema.functions = { ...rawSchema.functions, [name]: clone(definition) };
+      }
+    }
+  };
+
   for (const module of semanticOrder) {
     const key = moduleKey(module);
     const origin = {
@@ -457,6 +479,7 @@ export async function compileYSchemaCompositionV2(
       rawSchema.rules?.push(rule);
       originsByRule[rule.id] = origin;
     }
+    addFunctions(module.contribution.functions, key);
     for (const policy of module.contribution.policies ?? []) policies.push({ module, policy });
   }
 
@@ -523,6 +546,7 @@ export async function compileYSchemaCompositionV2(
         rawSchema.rules?.push(clone(rule));
         originsByRule[rule.id] = localOrigin;
       }
+      addFunctions(local.contribution.functions);
     }
   }
 

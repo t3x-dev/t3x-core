@@ -162,7 +162,8 @@ export const acceptancePolicySchema = z
     override: z
       .object({
         allowClaimFailures: z.boolean(),
-        allowFailedValidation: z.boolean(),
+        // With `missing_sources` a value without its source can be accepted. A broken rule cannot.
+        allowFailedValidation: z.union([z.boolean(), z.literal('missing_sources')]),
         allowMissingHumanConfirmation: z.boolean(),
         allowMissingValidation: z.boolean(),
         allowFailedRunner: z.boolean().optional(),
