@@ -98,7 +98,7 @@ describe('Schema evolution impact', () => {
       if (action === 'remove_node') delete schema.nodes.product;
       else {
         delete schema.nodes.product!.slots!.title;
-        schema.nodes.product!.requiredSlots = [];
+        delete schema.nodes.product!.requiredSlots;
       }
     });
     const current = workspace();

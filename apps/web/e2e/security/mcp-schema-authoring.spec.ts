@@ -215,9 +215,36 @@ test('saved Schema candidate, read-only stdio preview, one Save on the Web, and 
     });
     const previous = await activity();
     const exactBase = await previewDefinition(machine);
+    // The same change as actions: first on the bound Schema, then on the candidate that it saved.
+    const withActions = (ifRevision: number, rebase: boolean, actions: object[]) =>
+      invoke<StudioSchemaEditCandidateSaveResult>(machine, 't3x_schema_candidate', {
+        ...scope,
+        action: 'save',
+        input: {
+          candidateIds: [],
+          ifRevision,
+          rebase,
+          retryKey: randomUUID(),
+          intent: 'Change the Schema with actions',
+          actions,
+        },
+      });
+    const shorter = await withActions(existingRef.revision, true, [
+      { action: 'remove_part', at: 'item/obsolete' },
+    ]);
+    const acted = await withActions(shorter.candidate.revision, false, [
+      { action: 'set_rule', at: 'item/title', rule: 'maxWords', value: 6, level: 'warn' },
+    ]);
+    const actedPreview = await previewDefinition(machine, {
+      candidateId: acted.candidate.candidateId,
+      revision: acted.candidate.revision,
+    });
+    expect(actedPreview.schema.nodes).toEqual({
+      item: { slots: { title: { type: 'string', warn: { maxWords: 6 } } } },
+    });
     const saveInput = {
       candidateIds: [],
-      ifRevision: existingRef.revision,
+      ifRevision: acted.candidate.revision,
       retryKey: randomUUID(),
       intent: 'Remove the obsolete slot',
       rebase: true,

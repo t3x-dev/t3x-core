@@ -3,16 +3,16 @@ import {
   AssistantSchemaSettingsInputSchema,
 } from '@t3x-dev/api-client';
 import { compileWorkspaceSchemaDefinition } from '@t3x-dev/core';
+import { normalizeYSchemaObject } from '@t3x-dev/yschema';
 import {
-  isSchemaKey,
-  movePartInRules,
-  normalizeYSchemaObject,
-  type YSchemaRuleSchema,
-} from '@t3x-dev/yschema';
-
-type Definition = Record<string, unknown>;
-const record = (value: unknown): Definition =>
-  value && typeof value === 'object' && !Array.isArray(value) ? (value as Definition) : {};
+  type Definition,
+  editSchema,
+  type PartKind,
+  record,
+  type SchemaAction,
+  schemaParts,
+  sharedRules,
+} from '@t3x-dev/yschema/edit';
 
 /** The own function of a rule travels inside the rule, so that a person decides both at once. */
 function withFunction(rule: Definition, functions: Definition): Definition {
@@ -20,18 +20,22 @@ function withFunction(rule: Definition, functions: Definition): Definition {
   return own ? { ...rule, function: functions[rule.check as string] } : rule;
 }
 
-/** Puts the own function of a changed rule into the Schema, and returns the rule without it. */
-function takeFunction(rule: Definition, schema: Definition, others: Definition[]): Definition {
-  const { function: own, ...rest } = rule;
-  if (own === undefined) return rest;
-  const name = rest.check;
-  if (rest.kind !== 'condition' || typeof name !== 'string')
+/** The own function that comes with a rule. Nobody else's function changes along the way. */
+function functionAction(
+  rule: Definition,
+  own: unknown,
+  schema: Definition,
+  others: Definition[]
+): SchemaAction[] {
+  if (own === undefined) return [];
+  const name = rule.check;
+  if (rule.kind !== 'condition' || typeof name !== 'string')
     throw new TypeError(
       'INVALID_SCHEMA: an own function belongs to a rule of the kind condition, and check is its name'
     );
   const functions = record(schema.functions);
   const before = Object.hasOwn(functions, name) ? functions[name] : undefined;
-  if (before !== undefined && JSON.stringify(before) === JSON.stringify(own)) return rest;
+  if (before !== undefined && JSON.stringify(before) === JSON.stringify(own)) return [];
   if (before !== undefined && others.some((other) => other.check === name))
     throw new TypeError(
       `INVALID_SCHEMA: another rule uses the function ${name}. Give the new function its own name`
@@ -41,190 +45,133 @@ function takeFunction(rule: Definition, schema: Definition, others: Definition[]
     throw new TypeError(
       `INVALID_SCHEMA: the function ${name} needs examples: at least one that fits and one that breaks`
     );
-  schema.functions = { ...functions, [name]: own };
-  return rest;
+  return [{ action: 'set_function', name, value: own }];
 }
 
-function patchNode(base: Definition, patch: Definition): Definition {
-  const result = { ...base, ...patch };
-  if (patch.slots) {
-    const slots = { ...record(base.slots) };
-    for (const [key, value] of Object.entries(record(patch.slots)))
-      slots[key] = { ...record(slots[key]), ...record(value) };
-    result.slots = slots;
+/** What a card changes, as actions of the YSchema package. */
+function cardActions(input: AssistantSchemaSettingsInput, schema: Definition): SchemaAction[] {
+  const [verb, sort] = input.action.split('_');
+  const { name, definition, definitionMode, required } = input;
+  const unset = input.unsetAttributes ?? [];
+  const replace = definitionMode === 'replace';
+  const without = (value: Definition) =>
+    Object.fromEntries(Object.entries(value).filter(([key]) => !unset.includes(key)));
+
+  if (sort === 'relation') {
+    if (verb === 'remove') return [{ action: 'remove_relation', name }];
+    const before = replace ? {} : record(record(schema.relationTypes)[name]);
+    const next = without({ ...before, ...definition });
+    return [{ action: 'set_relation', name, definition: next }];
   }
-  if (patch.children && patch.children !== 'any') {
-    const children = { ...record(base.children) };
-    for (const [key, value] of Object.entries(record(patch.children)))
-      children[key] = patchNode(record(children[key]), record(value));
-    result.children = children;
+  if (sort === 'rule') {
+    if (verb === 'remove') return [{ action: 'remove_between', id: name }];
+    const rules = sharedRules(schema);
+    const before = record(rules.find(({ id }) => id === name));
+    const next = without({
+      ...(replace ? {} : withFunction(before, record(schema.functions))),
+      ...definition,
+    });
+    // Another check leaves the function of the rule behind.
+    if (next.check !== before.check && !Object.hasOwn(definition, 'function')) delete next.function;
+    const { function: own, ...rule } = { ...next, id: name } as Definition;
+    return [
+      ...functionAction(
+        rule,
+        own,
+        schema,
+        rules.filter(({ id }) => id !== name)
+      ),
+      verb === 'add' ? { action: 'add_between', rule } : { action: 'set_between', id: name, rule },
+    ];
   }
-  return result;
+
+  const kind = sort === 'slot' ? 'slot' : 'node';
+  const at = [input.nodePath, name].filter(Boolean).join('/');
+  const level = (place: string): SchemaAction[] =>
+    kind === 'node' || required === undefined
+      ? []
+      : required
+        ? [{ action: 'set_rule', at: place, kind, rule: 'required', value: true }]
+        : [{ action: 'remove_rule', at: place, kind, rule: 'required', level: 'error' }];
+  switch (verb) {
+    case 'remove':
+      return [{ action: 'remove_part', at, kind }];
+    case 'rename':
+      if (!input.newName || input.newName === name)
+        throw new TypeError('Choose a different machine-safe new name.');
+      return [{ action: 'rename_part', at, kind, name: input.newName }];
+    case 'move': {
+      if (input.targetNodePath === undefined) throw new TypeError('Select a destination Node.');
+      const to = input.targetNodePath.split('/').filter(Boolean).join('/');
+      const newName = input.newName ?? name;
+      if (to === input.nodePath && newName === name)
+        throw new TypeError('Destination name already exists.');
+      const place = [to, newName].filter(Boolean).join('/');
+      return [{ action: 'move_part', at, kind, to, name: newName }, ...level(place)];
+    }
+  }
+  const changes = {
+    ...definition,
+    ...(kind === 'node' && required !== undefined && { required }),
+  };
+  if (verb === 'add') {
+    const part = { kind, in: input.nodePath, name, definition: without(changes) } as const;
+    return [{ action: 'add_part', ...part }, ...level(at)];
+  }
+  // A card that a person confirmed holds the whole definition, so what it leaves out goes.
+  const old = replace ? Object.keys(record(findPart(schema, at, kind)?.definition)) : [];
+  return [
+    { action: 'change_part', at, kind, definition: {}, unset: old },
+    { action: 'change_part', at, kind, definition: changes, unset },
+    ...level(at),
+  ];
 }
+
+const findPart = (schema: Definition, at: string, kind: PartKind) =>
+  schemaParts(schema).find((part) => part.semanticPath === at && part.kind === kind);
 
 /** One task contract for the card and the generator. Never mutates Base or content. */
 export function schemaChangeTarget(baseInput: unknown, raw: AssistantSchemaSettingsInput) {
   const input = AssistantSchemaSettingsInputSchema.parse(raw);
-  const schema = structuredClone(normalizeYSchemaObject(baseInput)) as unknown as Definition;
-  const kind = input.action.split('_')[1];
-  let owner: Definition;
-  let parent: Definition | undefined;
-  if (kind === 'rule') {
-    const rules = (schema.rules ?? []) as Definition[];
-    owner = Object.fromEntries(rules.map((rule) => [String(rule.id), rule]));
-  } else if (kind === 'relation') {
-    owner = record(schema.relationTypes);
-    schema.relationTypes = owner;
-  } else {
-    let nodes = record(schema.nodes);
-    for (const segment of input.nodePath.split('/').filter(Boolean)) {
-      if (!isSchemaKey(segment) || !Object.hasOwn(nodes, segment))
-        throw new TypeError(`Node ${input.nodePath} does not exist.`);
-      parent = record(nodes[segment]);
-      nodes = record(parent.children);
+  const base = normalizeYSchemaObject(baseInput) as unknown as Definition;
+  const sort = input.action.split('_')[1];
+  /** The definition that a card shows, and whether a field is required. */
+  const shown = (schema: Definition, name: string, nodePath: string) => {
+    if (sort === 'rule') {
+      const rule = sharedRules(schema).find(({ id }) => id === name);
+      return { definition: rule && withFunction(rule, record(schema.functions)) };
     }
-    if (kind === 'slot') {
-      if (!parent) throw new TypeError('Select the Slot parent Node.');
-      owner = { ...record(parent.slots) };
-      parent.slots = owner;
-    } else {
-      if (parent && (parent.repeated || parent.children === 'any'))
-        throw new TypeError('This Node cannot own child definitions.');
-      owner = parent ? record(parent.children) : record(schema.nodes);
-      if (parent) parent.children = owner;
+    if (sort === 'relation') {
+      const types = record(schema.relationTypes);
+      return { definition: Object.hasOwn(types, name) ? record(types[name]) : undefined };
     }
-  }
-  const exists = Object.hasOwn(owner, input.name);
-  const before = exists
-    ? withFunction(
-        structuredClone(record(owner[input.name])),
-        kind === 'rule' ? record(schema.functions) : {}
-      )
-    : undefined;
-  const currentRequired =
-    kind === 'slot' && Array.isArray(parent?.requiredSlots)
-      ? parent.requiredSlots.includes(input.name)
-      : undefined;
-  const adding = input.action.startsWith('add_');
-  if (adding ? exists : !exists)
+    const at = [nodePath, name].filter(Boolean).join('/');
+    const part = findPart(schema, at, sort === 'slot' ? 'slot' : 'node');
+    return {
+      definition: part?.definition,
+      ...(sort === 'slot' && part && { required: part.required }),
+    };
+  };
+  const before = shown(base, input.name, input.nodePath);
+  if (input.action.startsWith('add_') ? before.definition : !before.definition)
     throw new TypeError(
-      adding ? 'This definition already exists.' : 'The selected definition does not exist.'
+      before.definition
+        ? 'This definition already exists.'
+        : 'The selected definition does not exist.'
     );
-  let movedPart: { from: string; to: string } | undefined;
-  let pathMapping: { from: string; to: string } | undefined;
-  if (input.action.startsWith('remove_')) delete owner[input.name];
-  else if (input.action.startsWith('move_')) {
-    if (input.targetNodePath === undefined) throw new TypeError('Select a destination Node.');
-    const from = [input.nodePath, input.name].filter(Boolean).join('/');
-    if (
-      kind === 'node' &&
-      (input.targetNodePath === from || input.targetNodePath.startsWith(from + '/'))
-    )
-      throw new TypeError('A Node cannot be moved inside itself.');
-    let nodes = record(schema.nodes);
-    let target: Definition | undefined;
-    for (const segment of input.targetNodePath.split('/').filter(Boolean)) {
-      if (!isSchemaKey(segment) || !Object.hasOwn(nodes, segment))
-        throw new TypeError('Destination Node does not exist.');
-      target = record(nodes[segment]);
-      nodes = record(target.children);
-    }
-    if (kind === 'slot' && !target) throw new TypeError('Slots require a destination Node.');
-    if (kind === 'node' && target && (target.repeated || target.children === 'any'))
-      throw new TypeError('Destination Node cannot own child definitions.');
-    const field = kind === 'slot' ? 'slots' : 'children';
-    const destination = target ? record(target[field]) : record(schema.nodes);
-    const name = input.newName ?? input.name;
-    if (Object.hasOwn(destination, name)) throw new TypeError('Destination name already exists.');
-    destination[name] = owner[input.name];
-    if (target) target[field] = destination;
-    delete owner[input.name];
-    movedPart = { from, to: [input.targetNodePath, name].filter(Boolean).join('/') };
-    if (kind === 'slot' && target) {
-      const required = new Set((target.requiredSlots ?? []) as string[]);
-      if (input.required ?? currentRequired) required.add(name);
-      target.requiredSlots = [...required];
-    }
-    if (kind === 'node')
-      pathMapping = { from, to: [input.targetNodePath, name].filter(Boolean).join('/') };
-  } else if (input.action.startsWith('rename_')) {
-    if (!input.newName || !isSchemaKey(input.newName) || input.newName === input.name)
-      throw new TypeError('Choose a different machine-safe new name.');
-    if (Object.hasOwn(owner, input.newName)) throw new TypeError('The new name already exists.');
-    owner[input.newName] = owner[input.name];
-    delete owner[input.name];
-    if (kind === 'node' || kind === 'slot') {
-      movedPart = {
-        from: [input.nodePath, input.name].filter(Boolean).join('/'),
-        to: [input.nodePath, input.newName].filter(Boolean).join('/'),
-      };
-    }
-    if (kind === 'node') {
-      pathMapping = {
-        from: [input.nodePath, input.name].filter(Boolean).join('/'),
-        to: [input.nodePath, input.newName].filter(Boolean).join('/'),
-      };
-    }
-  } else {
-    const next =
-      input.definitionMode === 'replace'
-        ? { ...input.definition }
-        : kind === 'node'
-          ? patchNode(before ?? {}, input.definition)
-          : { ...before, ...input.definition };
-    // Another check leaves the function of the rule behind.
-    if (
-      kind === 'rule' &&
-      next.check !== before?.check &&
-      !Object.hasOwn(input.definition, 'function')
-    )
-      delete next.function;
-    for (const key of input.unsetAttributes ?? []) delete next[key];
-    if (kind === 'node' && input.required !== undefined) next.required = input.required;
-    if (kind === 'rule') next.id = input.name;
-    const others = Object.entries(owner).flatMap(([name, rule]) =>
-      name === input.name ? [] : [record(rule)]
-    );
-    owner[input.name] = kind === 'rule' ? takeFunction(next, schema, others) : next;
-  }
-  if (pathMapping) {
-    const { from, to } = pathMapping;
-    const rewrite = (path: string) =>
-      path === from || path.startsWith(from + '/') ? to + path.slice(from.length) : path;
-    for (const item of [
-      ...Object.values(record(schema.relationTypes)).map(record),
-      ...((schema.rules ?? []) as Definition[]),
-    ])
-      for (const side of ['from', 'to'])
-        if (typeof item[side] === 'string') item[side] = rewrite(item[side] as string);
-  }
-  if (kind === 'slot' && parent) {
-    const required = new Set((parent.requiredSlots ?? []) as string[]);
-    if (input.action === 'remove_slot' || input.action === 'move_slot') required.delete(input.name);
-    else if (input.action === 'rename_slot' && required.delete(input.name))
-      required.add(input.newName!);
-    else if (input.required !== undefined) {
-      if (input.required) required.add(input.name);
-      else required.delete(input.name);
-    }
-    if (parent.requiredSlots !== undefined || required.size > 0)
-      parent.requiredSlots = [...required];
-  }
-  if (movedPart && schema.rules)
-    schema.rules = movePartInRules(
-      schema.rules as YSchemaRuleSchema[],
-      movedPart.from,
-      movedPart.to
-    );
-  if (kind === 'rule') schema.rules = Object.values(owner);
+  // The compiler checks the result, and says what is missing.
+  const result = editSchema(base, cardActions(input, base), { draft: true });
+  if (!result.ok) throw new TypeError(result.reason);
+  const after = shown(
+    result.schema,
+    input.newName ?? input.name,
+    input.action.startsWith('move_') ? (input.targetNodePath ?? '') : input.nodePath
+  );
   return {
-    schema,
-    currentDefinition: before,
-    currentRequired,
-    proposedDefinition: withFunction(
-      record(owner[input.newName ?? input.name]),
-      kind === 'rule' ? record(schema.functions) : {}
-    ),
+    schema: result.schema,
+    currentDefinition: before.definition,
+    currentRequired: before.required,
+    proposedDefinition: record(after.definition),
   };
 }
 

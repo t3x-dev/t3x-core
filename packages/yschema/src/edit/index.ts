@@ -37,6 +37,7 @@ export {
   type SchemaEdit,
   schemaProblem,
 } from './editSchema';
+export { SCHEMA_ACTION_EXAMPLES, SCHEMA_ACTION_GUIDE } from './guide';
 export {
   type Definition,
   type PartKind,

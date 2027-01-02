@@ -58,7 +58,11 @@ export type PartAction =
   | { action: 'remove_value'; rule: string; value: unknown; level?: RuleLevel }
   | { action: 'set_detail'; detail: string; value: unknown }
   /** Whether a section takes fields that the schema does not name. Without a mode, as around it. */
-  | { action: 'set_other_fields'; mode?: SchemaMode };
+  | { action: 'set_other_fields'; mode?: SchemaMode }
+  /** Several changes at once. What `definition` names changes, what `unset` names goes. */
+  | { action: 'change_part'; definition: Definition; unset?: string[] };
+
+const ruleActions = ['set_rule', 'remove_rule', 'set_level', 'add_value', 'remove_value'];
 
 const fits = ({ types }: PartRule, type: unknown) =>
   !types || typeof type !== 'string' || types.includes(type);
@@ -94,6 +98,19 @@ function known(kind: PartKind, rule: string, level: RuleLevel = 'error'): PartRu
 /** The same values, whatever the order of their keys. */
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** A section keeps the fields and sections that a change does not name. */
+function merged(before: Definition, patch: Definition): Definition {
+  const next = { ...before, ...patch };
+  for (const key of ['slots', 'children'] as const) {
+    if (!patch[key] || typeof patch[key] !== 'object') continue;
+    const held = record(before[key]);
+    next[key] = { ...held };
+    for (const [name, part] of Object.entries(record(patch[key])))
+      record(next[key])[name] = merged(record(held[name]), record(part));
+  }
+  return next;
+}
+
 /** One change of a section or field on its own. `required` of a field stands in its section, so
  * only `editSchema` can change it. */
 export function changePart(kind: PartKind, definition: Definition, change: PartAction): Definition {
@@ -118,6 +135,13 @@ export function changePart(kind: PartKind, definition: Definition, change: PartA
     if (kind === 'slot') refuse('Only a section can take other fields.');
     return withOtherFields(definition, change.mode);
   }
+  if (change.action === 'change_part') {
+    const next = merged(definition, change.definition);
+    for (const key of change.unset ?? []) delete next[key];
+    return next;
+  }
+  // An AI can send anything, and an unknown action must not change a value.
+  if (!ruleActions.includes(change.action)) refuse(`There is no action ${change.action} here.`);
   const { rule } = change;
   if (rule === 'required' && kind === 'slot') refuse('A section keeps which fields are required.');
   const rules = known(kind, rule, change.level);

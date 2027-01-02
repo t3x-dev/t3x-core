@@ -166,6 +166,9 @@ function change(schema: Definition, action: SchemaAction): Changed {
     }
     case 'add_between': {
       const rules = sharedRules(schema);
+      const { id } = action.rule;
+      if (id !== undefined && rules.some((rule) => rule.id === id))
+        refuse(`There is already a rule ${id}.`, 'name_taken');
       return withRules(schema, [...rules, { id: nextRuleId(rules), ...action.rule }]);
     }
     case 'set_between':
