@@ -13,7 +13,7 @@ import {
   InMemoryTransitionObjectResolver,
   type ProtocolObject,
   parseAcceptancePolicy,
-  type SourcedYOp,
+  type SourcedStep,
   type StatementObservation,
   sha256,
 } from '@t3x-dev/core';
@@ -243,7 +243,7 @@ async function createDemoWorkspaceRows(
         at: seededAt,
         surface: 'script',
       },
-    })) satisfies SourcedYOp[],
+    })) satisfies SourcedStep[],
     version: 1,
     pipelineState: 'completed',
     metadata: {

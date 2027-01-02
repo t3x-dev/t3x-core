@@ -637,6 +637,24 @@ export const pullRequestChecks = pgTable(
   ]
 );
 
+/** One finished run of the checks, with the two versions it compared. It never changes. */
+export const pullRequestCheckRuns = pgTable(
+  'pull_request_check_runs',
+  {
+    runId: text('run_id').primaryKey(),
+    pullRequestId: text('pull_request_id')
+      .notNull()
+      .references(() => pullRequests.pullRequestId, { onDelete: 'cascade' }),
+    number: integer('number').notNull(),
+    sourceCommitHash: text('source_commit_hash').notNull(),
+    targetCommitHash: text('target_commit_hash').notNull(),
+    actorId: text('actor_id').notNull(),
+    checks: jsonb('checks').$type<Record<string, unknown>[]>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [unique().on(table.pullRequestId, table.number)]
+);
+
 /** Append-only user-visible audit trail for a pull request. */
 export const pullRequestActivity = pgTable(
   'pull_request_activity',
@@ -1102,6 +1120,7 @@ export type NewMergeDraft = typeof mergeDrafts.$inferInsert;
 export type PullRequest = typeof pullRequests.$inferSelect;
 export type NewPullRequest = typeof pullRequests.$inferInsert;
 export type PullRequestCheck = typeof pullRequestChecks.$inferSelect;
+export type PullRequestCheckRun = typeof pullRequestCheckRuns.$inferSelect;
 export type NewPullRequestCheck = typeof pullRequestChecks.$inferInsert;
 export type PullRequestActivity = typeof pullRequestActivity.$inferSelect;
 export type NewPullRequestActivity = typeof pullRequestActivity.$inferInsert;

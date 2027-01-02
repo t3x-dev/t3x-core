@@ -20,7 +20,7 @@ export const proposeChangeDef: ToolDef = {
   name: 't3x_propose_change',
   description: [
     'Make a change in one call: save it, run the checks and commit it to a branch, never straight to main. status says what happened: committed, check_failed when a value does not fit the Schema and you correct it, or needs_decision when a person has to commit it.',
-    'Main does not change. It takes your work through a pull request: t3x_create_pull_request.',
+    'Main does not change. It takes your work through a pull request: t3x_create_pull_request. Only the first version of an empty project goes to main itself: leave out new_branch and ref.',
     'Always say which branch the change is on: the result names it.',
     'Use it as soon as the person settles or changes something this repository records.',
     'Read the current values first with t3x_read, so that paths match. Then read the open comments of that branch with t3x_context.',
@@ -50,7 +50,7 @@ export const proposeChangeDef: ToolDef = {
         minItems: 1,
         items: { type: 'object' },
         description:
-          'YOps in order, each an object with one operation name. Use the paths from t3x_read as they are. {"set":{"path","value"}} writes one value. {"append":{"path","value"}} adds to the end of a list, the only place for something new: when the person named another place, add it at the end and say so. A new item goes into the children path of its collection as {"key","slots","children":[]}. {"drop":{"path"}} removes a value or an item. {"rename":{"path","to"}} and {"move":{"from","to"}} keep the value. To put an item into another list, move it to the children path of that list. An item without a key is its number in brackets, starting at 0: trip/days/[2]/cost. Change only what the person decided, never set a whole list again.',
+          'The steps in order. A place is a path from t3x_read with "/" in front, such as /trip/days/2/cost. Items count from 0, and an item that has a key is [key=its key]. {"set":place,"to":value} changes what is there. {"add":value,"in":place,"name":field} puts in a field that is not there yet. {"add":value,"in":place} adds to the end of a list, or beside an item with "before" or "after": the place of that item. A new item has the form of the items beside it: only in a "children" list is that {"key","slots","children":[]}. {"remove":place} takes out a value or an item. {"rename":place,"to":name} and {"move":place,"in":place} keep the value and its history, and move with only "before" or "after" changes the order. Never remove something and add it again elsewhere. Change only what the person decided, never set a whole list again.',
       },
       quote: {
         type: 'string',
@@ -149,7 +149,7 @@ async function startBranch(
   if (!origin.head_commit_hash)
     throw new T3xApiError(
       'NO_COMMITS',
-      `${origin.name} has no commits yet, so there is nothing to start a branch from. Nothing was saved. Leave out new_branch and send ref ${origin.name}: the person commits the first version.`,
+      `${origin.name} has no commits yet, so there is nothing to start a branch from. Nothing was saved. Leave out new_branch and send ref ${origin.name} for the first version.`,
       409
     );
   const taken = new T3xApiError(
@@ -390,7 +390,8 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
       ...changes,
     };
     const committed =
-      commits && ref !== 'main'
+      // The first version has nothing to be compared with, so it goes to main itself.
+      commits && (ref !== 'main' || !branch.head_commit_hash)
         ? await commitReview(client, projectId, actionId, prepared.view)
         : { reason: null };
     if ('commit' in committed) {
@@ -404,9 +405,12 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
         ...about,
         commit: committed.commit,
         ...(pull ? { pull_request: await describePullRequest(client, projectId, pull) } : {}),
-        next_step: pull
-          ? `Say what you committed to ${ref}. Pull request #${pull.number} has it already. An earlier yes to merge does not cover it: follow the next step of the pull request.`
-          : `Say what you committed to ${ref}, and go on while there is more to do. When this piece of work is done, show the changes and the link and ask "Can I open a pull request?". If the person already asked for one, call t3x_create_pull_request without asking.`,
+        next_step:
+          ref === 'main'
+            ? 'Say that the project has its first version on main, and give the link. From now on your work goes on a branch: name it in new_branch.'
+            : pull
+              ? `Say what you committed to ${ref}. Pull request #${pull.number} has it already. An earlier yes to merge does not cover it: follow the next step of the pull request.`
+              : `Say what you committed to ${ref}, and go on while there is more to do. When this piece of work is done, show the changes and the link and ask "Can I open a pull request?". If the person already asked for one, call t3x_create_pull_request without asking.`,
         project_id: projectId,
         workspace_id: workspaceId,
         transition_id: prepared.view.transition_id,

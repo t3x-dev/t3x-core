@@ -49,7 +49,7 @@ export function SchemaCheckSummary({
           <RunStatus status={check.status} label={SCHEMA_CHECK_LABELS[check.status]} />
         ) : null}
         <span className={styles.version}>
-          Newest version of {branch}
+          {branch}
           {head ? (
             <>
               {' '}
@@ -71,15 +71,11 @@ export function SchemaCheckSummary({
         ) : null}
       </div>
       <p className={styles.detail}>
-        {failed
-          ? 'The schema check could not be loaded. Refresh to try again.'
-          : check
-            ? schemaCheckDetail(check)
-            : 'Loading the schema check…'}
+        {failed ? 'Not loaded' : check ? schemaCheckDetail(check) : 'Loading'}
         {checkedAt ? (
           <>
             {' '}
-            Checked <When at={checkedAt} />.
+            Checked <When at={checkedAt} />
           </>
         ) : null}
       </p>
@@ -93,7 +89,7 @@ export function SchemaCheckSummary({
               {problem.message}
             </li>
           ))}
-          {more > 0 ? <li>{more} more in the full result</li> : null}
+          {more > 0 ? <li>Problems not shown: {more}</li> : null}
         </ul>
       ) : null}
     </section>

@@ -663,6 +663,18 @@ CREATE TABLE IF NOT EXISTS pull_request_checks (
 CREATE INDEX IF NOT EXISTS idx_pull_request_checks_pr
   ON pull_request_checks(pull_request_id);
 
+CREATE TABLE IF NOT EXISTS pull_request_check_runs (
+  run_id TEXT PRIMARY KEY,
+  pull_request_id TEXT NOT NULL REFERENCES pull_requests(pull_request_id) ON DELETE CASCADE,
+  number INTEGER NOT NULL,
+  source_commit_hash TEXT NOT NULL,
+  target_commit_hash TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  checks JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL,
+  UNIQUE(pull_request_id, number)
+);
+
 CREATE TABLE IF NOT EXISTS pull_request_activity (
   activity_id TEXT PRIMARY KEY,
   pull_request_id TEXT NOT NULL REFERENCES pull_requests(pull_request_id) ON DELETE CASCADE,

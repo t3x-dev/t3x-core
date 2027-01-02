@@ -17,7 +17,7 @@ export type ProjectPublicReading = 'introduction' | 'values' | 'all';
 export type ProjectPublicIssues = 'off' | 'members' | 'everyone';
 
 export interface Project {
-  last_change?: { message: string | null; at: string } | null;
+  last_change?: { message: string | null; at: string; changed_paths?: string[] } | null;
   fields_count?: number | null;
   repository_profile?: RepositoryProfile;
   can_edit?: boolean;

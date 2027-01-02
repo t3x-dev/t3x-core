@@ -410,6 +410,8 @@ const CommitDisplayFields = {
   decided_by: CommitActorSchema.nullable().optional(),
   operation_count: z.number().int().nonnegative().optional(),
   message: z.string().nullable().optional(),
+  /** The places that name a commit without a message. */
+  changed_paths: z.array(z.string()).optional(),
   /** Entries renamed or moved since the first parent, oldest first. */
   moves: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
 };
@@ -425,7 +427,7 @@ const DescriptorBaseSchema = z.object({
   digest: z.string(),
 });
 
-const CommitHistoryProjectionSchema = z.object({
+export const CommitHistoryProjectionSchema = z.object({
   ...CommitDisplayFields,
   address_number: z.string().optional(),
   format: z.literal('transition_v2'),

@@ -2,7 +2,6 @@
  * YLint — Knowledge Tree Linter (4 Normal Forms)
  *
  * Pure, deterministic linter for TreeNode structures.
- * Each warning optionally carries a YOps fix operation.
  *
  * General layer — always runs, no schema needed:
  *   Form 1: Keys Are Nouns (naming hygiene)
@@ -52,11 +51,6 @@ export const DEFAULT_LINT_CONFIG: LintConfig = {
   enabled_forms: [1, 2, 3, 4],
 };
 
-/** Convert dot-path (ylint internal) to slash-path (YOps). */
-function toYOpsPath(dotPath: string): string {
-  return dotPath.replace(/\./g, '/');
-}
-
 function checkForm1(key: string, path: string, cfg: LintConfig, warnings: LintWarning[]): void {
   const segments = key.split('_');
 
@@ -67,7 +61,6 @@ function checkForm1(key: string, path: string, cfg: LintConfig, warnings: LintWa
       path,
       message: `Key "${key}" has ${segments.length} words (max ${cfg.max_key_words})`,
       severity: 'warn',
-      // No auto-fix: needs domain knowledge to pick a better name
     });
   }
 
@@ -80,7 +73,6 @@ function checkForm1(key: string, path: string, cfg: LintConfig, warnings: LintWa
       path,
       message: `Key "${key}" contains verb "${foundVerb}"`,
       severity: 'warn',
-      // No auto-fix: needs domain knowledge to pick a noun
     });
   }
 }
@@ -100,7 +92,6 @@ function checkForm2Scalar(
       path: `${path}.${slotKey}`,
       message: `Scalar has ${commaSegments.length} comma-separated segments`,
       severity: 'warn',
-      // No auto-fix: splitting requires understanding which parts are separate facts
     });
   }
 
@@ -132,14 +123,12 @@ function checkForm3List(
   warnings: LintWarning[]
 ): void {
   if (items.length === 1) {
-    const yopsPath = toYOpsPath(`${path}.${slotKey}`);
     warnings.push({
       form: 3,
       rule: 'list-single-item',
       path: `${path}.${slotKey}`,
       message: 'List has only one item',
       severity: 'info',
-      fix: [{ set: { path: yopsPath, value: items[0] as import('@t3x-dev/yops').YValue } }],
     });
   }
 
@@ -153,7 +142,6 @@ function checkForm3List(
           path: `${path}.${slotKey}[${i}]`,
           message: `List item looks like a key-value pair: "${item.length > 50 ? `${item.slice(0, 50)}...` : item}"`,
           severity: 'warn',
-          // No auto-fix: parsing "key: value" strings requires heuristics
         });
       }
     }
@@ -175,19 +163,16 @@ function checkForm4(
       path,
       message: `Node at depth ${depth} exceeds max depth ${cfg.max_depth}`,
       severity: 'warn',
-      // No auto-fix: restructuring deep trees needs domain knowledge
     });
   }
 
   if (node.children.length === 1 && parentChildCount === 1) {
-    const yopsPath = toYOpsPath(path);
     warnings.push({
       form: 4,
       rule: 'single-child-chain',
       path,
       message: `Node "${node.key}" forms a single-child chain`,
       severity: 'info',
-      fix: [{ fold: { path: yopsPath } }],
     });
   }
 
@@ -198,7 +183,6 @@ function checkForm4(
       path,
       message: `Key "${node.key}" is a generic container name`,
       severity: 'warn',
-      // No auto-fix: needs domain knowledge to pick a better name
     });
   }
 }

@@ -1,4 +1,6 @@
 import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
+import { placeOfPath } from '@t3x-dev/yops';
+import { placeOf, splitPlace } from './draftPlaces';
 import { type DraftYOp, draftPathSegment } from './draftStructure';
 import { applyDraftOpsToCurrent } from './manualStaging';
 
@@ -39,14 +41,10 @@ export type DraftRootPlacement = NonNullable<ReturnType<typeof missingDraftRoot>
 export function previewDraftRoot(placement: DraftRootPlacement, destination: string) {
   const { before, rootKey, destinations } = placement;
   if (!destinations.includes(destination)) throw new Error('Choose a location in the Schema.');
-  const operations: DraftYOp[] = [
-    { assert: { path: rootKey, exists: false } },
-    { define: { path: rootKey } },
-  ];
-  if (destination !== rootKey) operations.push({ define: { path: destination } });
-  for (const key of Object.keys(before)) {
-    const from = draftPathSegment(key);
-    operations.push({ move: { from, to: destination + '/' + from } });
-  }
+  // Adding refuses a name that is already there.
+  const operations: DraftYOp[] = [{ add: {}, in: '', name: rootKey }];
+  if (destination !== rootKey) operations.push({ add: {}, ...splitPlace(destination) });
+  const into = placeOfPath(destination);
+  for (const key of Object.keys(before)) operations.push({ move: placeOf([key]), in: into });
   return { operations, after: applyDraftOpsToCurrent(before, operations) };
 }

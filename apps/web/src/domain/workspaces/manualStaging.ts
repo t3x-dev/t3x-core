@@ -1,14 +1,8 @@
 import type { TransitionProtocolValue, WorkspaceAuthoringCard } from '@t3x-dev/api-client';
-import { applyYOps, type YOp, type YValue } from '@t3x-dev/yops';
+import { applySteps, pathOfPlace, pathsOfStep, relocationOfStep, type YValue } from '@t3x-dev/yops';
 import { resolvePath } from '@t3x-dev/yops/paths';
 import { composeValuesEqual } from './composeObjectChanges';
-import {
-  type DraftYOp,
-  draftOpReason,
-  joinDraftPath,
-  lastDraftPathSegment,
-  parentDraftPath,
-} from './draftStructure';
+import type { DraftYOp } from './draftStructure';
 
 export interface StagedManualCard {
   id: string;
@@ -20,11 +14,9 @@ export interface StagedManualCard {
 }
 
 export function applyDraftOpsToCurrent(current: unknown, operations: readonly DraftYOp[]): unknown {
-  const result = applyYOps((current ?? {}) as YValue, operations as YOp[]);
-  if (!result.ok) {
-    throw new Error(result.error?.message ?? 'Could not apply this change.');
-  }
-  return result.doc;
+  const result = applySteps(current ?? {}, operations);
+  if (!result.ok) throw new Error(result.error.message);
+  return result.document;
 }
 
 export function draftValueAt(current: unknown, path: string): unknown {
@@ -32,20 +24,10 @@ export function draftValueAt(current: unknown, path: string): unknown {
 }
 
 export function draftOpFocus(operation: DraftYOp): { path: string; afterPath?: string } {
-  const name = Object.keys(operation)[0];
-  const body = Object.values(operation)[0] as {
-    path?: string;
-    from?: string;
-    to?: string;
-  };
-  const path = body.path ?? body.from ?? '';
-  if (name === 'rename' && body.to) {
-    return { path, afterPath: joinDraftPath(parentDraftPath(path), body.to) };
-  }
-  if ((name === 'move' || name === 'clone') && body.to) {
-    return { path, afterPath: joinDraftPath(body.to, lastDraftPathSegment(path)) };
-  }
-  return { path };
+  const relocated = relocationOfStep(operation);
+  return relocated
+    ? { path: pathOfPlace(relocated.from), afterPath: pathOfPlace(relocated.to) }
+    : { path: pathsOfStep(operation)[0]! };
 }
 
 export function cardFromDraftOp(
@@ -65,6 +47,10 @@ export function cardFromDraftOp(
       : {}),
     ...(afterValue !== undefined ? { after: afterValue as WorkspaceAuthoringCard['after'] } : {}),
   };
+}
+
+function draftOpReason(op: DraftYOp) {
+  return `${Object.keys(op)[0]} ${pathsOfStep(op)[0]}`.trim();
 }
 
 export function stageDraftOp(
@@ -95,9 +81,9 @@ export function assertStagedEditsCurrent<T>(published: T, items: readonly Staged
       right as TransitionProtocolValue | undefined
     );
   for (const item of items) {
-    const name = Object.keys(item.operation)[0];
     const path = item.card.beforePath ?? item.card.path;
-    const canCompareField = (name === 'set' || name === 'unset') && !/\[\d+\]/.test(path);
+    const canCompareField =
+      ('set' in item.operation || 'remove' in item.operation) && !/\[\d+\]/.test(path);
     const unchanged = canCompareField
       ? equal(draftValueAt(current, path), item.card.before)
       : equal(current, item.beforeDocument);

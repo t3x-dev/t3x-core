@@ -53,10 +53,7 @@ export function CommitPullRequests({
         <Link
           prefetch={false}
           key={pr.id}
-          href={withReturnTo(
-            pullRequestsHref(commit.project_id, pathname, pr.number, 'activity'),
-            returnTo
-          )}
+          href={withReturnTo(pullRequestsHref(commit.project_id, pathname, pr.number), returnTo)}
         >
           {pr.merge_commit_id === commit.hash ? 'Merged via' : 'Source of'} PR #{pr.number} ·{' '}
           {pr.source_branch} → {pr.target_branch} · {pr.title}

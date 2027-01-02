@@ -5,6 +5,7 @@ import {
   type LLMPrompt,
   type NativeYValue,
   resolveNativeYOpsPath,
+  yopsPlaceOfPath,
 } from '@t3x-dev/core';
 import {
   addPullRequestActivity,
@@ -98,6 +99,9 @@ const proposal = (instruction: string, onlyPaths?: string[], previewOnly = false
 });
 const readAction = (actionId: string): Step => ({ name: 'readAction', input: { actionId } });
 const set = (path: string, value: string | number) => ({ set: { path, value } });
+/** The same edit as the Draft keeps it. */
+const savedStep = (path: string, to: string | number) =>
+  expect.objectContaining({ set: yopsPlaceOfPath(path), to });
 const fixtureSchema = (requireOwner: boolean) =>
   normalizeYSchemaObject({
     yschema: '0.1',
@@ -524,19 +528,40 @@ describe('Workspace conversation', () => {
     expect(JSON.stringify(saved)).toContain('This is the first commit');
   });
 
-  it('moves an item that the same edit adds', async () => {
+  it('moves an item of a list that it names by a field', async () => {
+    const ask = await fixture('no-schema');
+    const list = `/${service}/steps`;
+    const change = async (operation: unknown) => {
+      const { candidate, scope } = await ask(
+        'Change the steps.',
+        [write([{ operations: [operation], reason: 'You asked for it.' }])],
+        [],
+        rich
+      );
+      await publishWorkspaceGeneration({
+        ...scope,
+        db: setup.db,
+        actor,
+        requestId: 'compose:' + candidate.transitionId,
+        transitionId: candidate.transitionId,
+      });
+      return readWorkspaceAuthoring(setup.db, scope);
+    };
+    await change({ add: [{ id: 'a' }, { id: 'b' }], in: `/${service}`, name: 'steps' });
+    const { current } = await change({ move: `${list}/[id=b]`, before: `${list}/[id=a]` });
+    expect(generationValueAtPath(current, `${service}/steps`)).toEqual([{ id: 'b' }, { id: 'a' }]);
+  });
+
+  it('renames an item that the same edit adds', async () => {
     const ask = await fixture();
-    const add = (key: string) => ({ append: { path: features, value: tree(key, { title: key }) } });
     const { candidate, scope } = await ask(
       'Add search, then call it find.',
       [
         write([
           {
             operations: [
-              add('search'),
-              {
-                move: { from: `${features}/[key=search]`, to: `${features}/[key=find]` },
-              },
+              { add: tree('search', { title: 'search' }), in: `/${features}` },
+              { rename: `/${features}/[key=search]`, to: 'find' },
             ],
             reason: 'You asked for the name.',
           },
@@ -787,7 +812,7 @@ describe('Workspace conversation', () => {
     const next = await ask(
       '标题改为第二周',
       [proposal('Change the title only.', [listTitle])],
-      [{ set: { path: 'content', value: replacement } }],
+      [{ set: '/content', to: replacement }],
       rich
     );
     expect(next.candidate.status).toBe('blocked');
@@ -838,14 +863,16 @@ describe('Workspace conversation', () => {
       currentTarget: { path, state: 'present' },
       value: { background, abstract: '本系统可以帮住研究人员。' },
     });
-    expect(focused.after.selected?.action.operations).toEqual([fix]);
+    expect(focused.after.selected?.action.operations).toEqual([
+      savedStep(fix.set.path, fix.set.value),
+    ]);
     const other = await ask(
       '这次只改服务标题，叫新版服务。',
       [proposal('Set the service title to 新版服务', [heading])],
       [set(heading, '新版服务')],
       selection
     );
-    expect(other.after.selected?.action.operations).toEqual([set(heading, '新版服务')]);
+    expect(other.after.selected?.action.operations).toEqual([savedStep(heading, '新版服务')]);
   });
   it('keeps an attempted rollback across a later edit in preview even when the model skipped history', async () => {
     const ask = await fixture();
@@ -959,7 +986,7 @@ describe('Workspace conversation', () => {
       [set(timeout, 45), set(path, 'Works offline')],
       rich
     );
-    expect(second.context.openProposal).toMatchObject({ edits: [set(timeout, 45)] });
+    expect(second.context.openProposal).toMatchObject({ edits: [savedStep(timeout, 45)] });
     // The tools come first in a request. If they changed here, nothing could be read from a cache.
     expect(JSON.stringify(runtime.generateWithTools.mock.calls[0]![1])).toBe(tools);
     expect(second.candidate).toMatchObject({ status: 'candidate', onlyPaths: [path, timeout] });
@@ -1396,7 +1423,7 @@ describe('Workspace conversation', () => {
       expect(JSON.stringify(saved.context)).not.toContain('本系统可以帮住研究人员。');
       expect(saved.after.compositionRevision).toBe(2);
       expect(saved.after.selected?.action.operations).toEqual([
-        set(path, background.replace('帮住', '帮助')),
+        savedStep(path, background.replace('帮住', '帮助')),
       ]);
       expect(
         saved.after.selected?.action.generation?.preparation.context.sources.map(
@@ -1456,7 +1483,7 @@ describe('Workspace conversation', () => {
         expect(resolveNativeYOpsPath(undo.after.current, timeout)).toBe(90);
         expect(resolveNativeYOpsPath(undo.after.current, heading)).toBe(title);
         expect(undo.after.compositionRevision).toBe(4);
-        expect(undo.after.selected?.action.operations).toEqual([set(heading, title)]);
+        expect(undo.after.selected?.action.operations).toEqual([savedStep(heading, title)]);
         const original = await app.request(
           `/v1/projects/${projectId}/workspaces/${first.scope.workspaceId}/source-chat/assistant/operations/${first.candidate.operationId}`
         );
@@ -1469,7 +1496,7 @@ describe('Workspace conversation', () => {
               actionId: first.actionId,
               beforeRevision: 1,
               afterRevision: 2,
-              operations: [set(timeout, 60), set(heading, '新版服务')],
+              operations: [savedStep(timeout, 60), savedStep(heading, '新版服务')],
             },
             cards: first.after.selected?.cards,
           },
@@ -1523,7 +1550,7 @@ describe('Workspace conversation', () => {
         const replyPrompt: LLMPrompt = runtime.generateWithTools.mock.calls.at(-1)![0];
         const [told] = replyPrompt.messages.at(-2)!.content as { content: string }[];
         const result = JSON.parse(told!.content);
-        expect(result.generatedEdits).toEqual([{ append: { path: features, value: item } }]);
+        expect(result.generatedEdits).toEqual([{ add: item, in: yopsPlaceOfPath(features) }]);
         const review = await prepareWorkspaceAuthoringReview({
           ...added.scope,
           db: setup.db,

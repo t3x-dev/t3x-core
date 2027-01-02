@@ -31,7 +31,7 @@ export interface ProjectSummary {
   updatedAt: string;
   createdAt?: string;
   /** The newest commit. Null when there is none, and missing until it was read. */
-  lastChange?: { message: string | null; at: string } | null;
+  lastChange?: { message: string | null; at: string; changed_paths?: string[] } | null;
   owner: string;
   status: 'draft' | 'active' | 'paused';
   nodes: number;

@@ -6,6 +6,7 @@ import {
   CHECK_KIND_LABELS,
   type CheckRecord,
   checkRecordView,
+  checksRan,
   object,
   passedCheckCount,
   textValue,
@@ -119,7 +120,7 @@ export function operationHeading(preview: unknown) {
   const { name, path, location, total } = object(preview);
   if (
     typeof name !== 'string' ||
-    !DRAFT_YOP_NAMES.some((op) => op === name) ||
+    ![...DRAFT_YOP_NAMES, 'add', 'remove'].some((op) => op === name) ||
     typeof path !== 'string' ||
     !path ||
     typeof total !== 'number' ||
@@ -174,7 +175,7 @@ export function runSubject(record: CheckRecord, view: ReturnType<typeof checkRec
         : '',
     ]
       .filter(Boolean)
-      .join(' · ') || 'Workspace version not recorded'
+      .join(' · ') || 'Workspace version: none'
   );
 }
 
@@ -197,7 +198,9 @@ export function runResult(record: CheckRecord, view = checkRecordView(record)) {
       : record.kind === 'schema' && view.status === 'failed' && problems
         ? `${problems} ${problems === 1 ? 'problem' : 'problems'}`
         : record.kind === 'pull-request' && !checks.length
-          ? 'Not run yet'
+          ? checksRan(object(record.payload).checks as { status: string }[])
+            ? 'Schema not set'
+            : 'Not run yet'
           : resultLabel(view.status);
   const value = [
     outcome,

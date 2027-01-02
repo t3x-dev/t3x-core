@@ -3,7 +3,7 @@ import type {
   PublishWorkspaceAuthoringInput as Input,
   WorkspaceAuthoringView,
 } from '@t3x-dev/api-client';
-import { YOpSchema } from '@t3x-dev/yops';
+import { isStep } from '@t3x-dev/yops';
 import { draftSaveSession } from './draftSaveRecovery';
 import {
   clearManualSaveRecovery,
@@ -80,12 +80,7 @@ export function readManualSave(session: string, subject: string): Input | undefi
       !Array.isArray(input.operations) ||
       !input.operations.length ||
       !input.operations.every(
-        (op: unknown) =>
-          op &&
-          typeof op === 'object' &&
-          Object.keys(op).length === 1 &&
-          'set' in op &&
-          YOpSchema.safeParse(op).success
+        (op: unknown) => isStep(op) && 'set' in op && Object.keys(op).length === 2
       ) ||
       Object.keys(input).length !== 6
     )

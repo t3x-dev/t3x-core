@@ -24,7 +24,7 @@ npm install @t3x-dev/yops @t3x-dev/yschema
 Save as `change.mjs` and run `node change.mjs`:
 
 ```js
-import { applyYOps, parseYOpsYaml } from '@t3x-dev/yops';
+import { applySteps, parseYOpsYaml } from '@t3x-dev/yops';
 import { validateTree } from '@t3x-dev/yschema';
 
 const compose = {
@@ -50,41 +50,39 @@ const schema = {
 
 function propose(yaml) {
   const { ops } = parseYOpsYaml(yaml);
-  const result = applyYOps(compose, ops);
+  const result = applySteps(compose, ops);
   if (!result.ok) return console.log('not applied:', result.error.code);
-  const check = validateTree({ schema, tree: result.doc });
-  console.log(check.ready ? 'ready:' : 'rejected:', check.errors[0]?.message ?? result.doc.services.web);
+  const check = validateTree({ schema, tree: result.document });
+  console.log(check.ready ? 'ready:' : 'rejected:', check.errors[0]?.message ?? result.document.services.web);
 }
 
 // Change the image, but only if it is still the version we reviewed.
 propose(`
-- assert: { path: services/web/image, equals: "nginx:1.28-alpine" }
-- set: { path: services/web/image, value: "nginx:1.29-alpine" }
+- { set: /services/web/image, to: "nginx:1.29-alpine", was: "nginx:1.28-alpine" }
 `);
 
 // A plausible mistake: the Compose field is "restart".
 propose(`
-- set: { path: services/web/restarts, value: always }
+- { add: always, in: /services/web, name: restarts }
 `);
 
 // Written against a version that is no longer there.
 propose(`
-- assert: { path: services/web/image, equals: "nginx:1.27-alpine" }
-- set: { path: services/web/image, value: "nginx:1.29-alpine" }
+- { set: /services/web/image, to: "nginx:1.29-alpine", was: "nginx:1.27-alpine" }
 `);
 ```
 
 ```text
 ready: { image: 'nginx:1.29-alpine', restart: 'unless-stopped' }
 rejected: services/web/restarts is not declared in schema.
-not applied: ASSERTION_FAILED
+not applied: WAS_DIFFERENT
 ```
 
 ## How it works
 
-- **Changes, not rewrites.** [YOps](../packages/yops/) has 18 operations with fixed
-  behavior. The same base and operations always give the same result, and a failed
-  step stops the whole change.
+- **Changes, not rewrites.** [YOps](../packages/yops/) has five words with fixed
+  behavior: set, add, remove, rename and move. The same base and steps always give
+  the same result, and a failed step stops the whole change.
 - **A strict gate.** [YSchema](../packages/yschema/) reports unknown fields, wrong
   types, disallowed values and missing required fields before commit.
 - **The reason stays attached.** A commit keeps its source, rationale, checks and

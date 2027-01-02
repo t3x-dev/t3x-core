@@ -70,6 +70,7 @@ import {
   commitRoutes,
   contextRoutes,
   conversationRoutes,
+  copyPullRequestRoutes,
   createExploreEditorPicksRoutes,
   createProjectVisibilityRoutes,
   createTransitionControlPlaneRoutes,
@@ -287,6 +288,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', projectIssueRoutes);
   api.route('/', publicIssueRoutes);
   api.route('/', publicPullRequestRoutes);
+  api.route('/', copyPullRequestRoutes);
   api.route('/', projectReviewsRoutes);
   api.route('/', stateSinceRoutes);
   api.route('/', contextRoutes);

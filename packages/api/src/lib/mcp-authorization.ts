@@ -122,9 +122,11 @@ export function registeredClient(clientId: string | null, redirect: string | nul
 // Work modes are nested. Some clients request every advertised scope in one
 // space-delimited parameter. This only sets a ceiling for the consent screen.
 function requestedMode(scope: string | null): WorkMode {
-  if (scope === null) return 'commit';
+  // Every app can renew its access, also one that does not ask for it.
+  const tokens = scope?.split(' ').filter((token) => token !== 'offline_access');
+  if (!tokens?.length) return 'commit';
   let ceiling: WorkMode = 'read';
-  for (const token of scope.split(' ')) {
+  for (const token of tokens) {
     const mode = delegationModes.find((value) => scopeFor(value) === token);
     if (!mode) throw new AuthorizationError(400, 'Unsupported repository scope.');
     if (scopeAllows(mode, ceiling)) ceiling = mode;

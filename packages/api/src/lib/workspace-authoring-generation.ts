@@ -12,7 +12,7 @@ import {
   compileProposalDraft,
   createYOpsState,
   describeTransitionObject,
-  generationValueAtPath,
+  generationPathChanged,
   type ProposalDraft,
   type ProposalGenerationPreparationV1,
   parseProposalGenerationPreparation,
@@ -22,6 +22,7 @@ import { canonicalizeProtocolValue, type ProtocolValue } from '@t3x-dev/transiti
 import { generatedSemanticEnvelopeIssue } from './semantic-schema-layout';
 import {
   buildAuthoringEffect,
+  ledgerMakesEffect,
   type WorkspaceAuthoringBasis,
   workspaceAuthoringState,
 } from './workspace-authoring';
@@ -125,15 +126,7 @@ export function buildWorkspaceGeneration(input: {
     if (issue) throw new DraftAuthoringConflictError(issue.message);
   }
   for (const binding of input.generation.bindings) {
-    if (
-      binding.paths.every((path) => {
-        const prior = generationValueAtPath(before, path);
-        const next = generationValueAtPath(after, path);
-        return prior === undefined || next === undefined
-          ? prior === next
-          : canonicalizeProtocolValue(prior) === canonicalizeProtocolValue(next);
-      })
-    )
+    if (!binding.paths.some((path) => generationPathChanged(before, after, path)))
       throw new DraftAuthoringConflictError(
         `Generated change group ${binding.groupId} does not change the current Draft`
       );
@@ -261,10 +254,7 @@ export async function authoringGenerationChecks(context: VerificationContext) {
     authoringLedger: value.ledger,
     authoringBasis: value.basis,
   });
-  if (
-    describeTransitionObject(buildAuthoringEffect(ledger).effect).digest !==
-    describeTransitionObject(context.effect).digest
-  )
+  if (!ledgerMakesEffect(ledger, context.effect))
     throw new TypeError('Authoring manifest does not describe the full Effect');
   // A snapshot cannot self-assert authorization. Require the same server-written receipt.
   const frozenReceipts = Array.isArray(value.deletionAuthorizations)

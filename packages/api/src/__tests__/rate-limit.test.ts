@@ -62,7 +62,11 @@ function createL2TestApp(store: RateLimitStore = new MemoryRateLimitStore()) {
     const keyId = c.req.header('X-Test-Key-Id');
     if (keyId) {
       // biome-ignore lint/suspicious/noExplicitAny: test mock access
-      (c as any).set('apiKey', { id: keyId, name: 'Test Key' });
+      (c as any).set('apiKey', {
+        id: keyId,
+        name: 'Test Key',
+        credential_kind: c.req.header('X-Test-Key-Kind'),
+      });
     }
     return next();
   });
@@ -205,6 +209,15 @@ describe('Rate Limit Middleware', () => {
   });
 
   describe('L2 — Key-based rate limiting', () => {
+    it('gives an AI app as many requests as a signed-in person', async () => {
+      const app = createL2TestApp();
+      const headers = { 'X-Test-Key-Id': 'app', 'X-Test-Key-Kind': 'mcp' };
+      const statuses = [];
+      for (let i = 0; i < 301; i++) statuses.push((await app.request('/test', { headers })).status);
+      expect(statuses.slice(0, 300).every((status) => status === 200)).toBe(true);
+      expect(statuses[300]).toBe(429);
+    });
+
     it('allows requests under the key limit', async () => {
       const app = createL2TestApp();
 

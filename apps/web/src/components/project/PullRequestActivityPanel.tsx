@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDown, ArrowRight, ArrowUp, ChevronRight } from 'lucide-react';
+import { ArrowRight, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { JsonBlock } from '@/components/shared/JsonView';
@@ -29,11 +29,6 @@ interface Location {
 function eventAnchor(id: string) {
   return 'pr-event-' + encodeURIComponent(id);
 }
-function showEvent(row: HTMLElement | null) {
-  row?.scrollIntoView?.({ block: 'nearest' });
-  row?.focus({ preventScroll: true });
-}
-
 function Revision({
   version,
   location,
@@ -57,12 +52,7 @@ function Revision({
           branch: version.branch ?? 'all',
           commit: hash,
           returnTo:
-            pullRequestsHref(
-              projectId,
-              repositoryPath ?? getProjectIdRepoPath(projectId),
-              number,
-              'activity'
-            ) +
+            pullRequestsHref(projectId, repositoryPath ?? getProjectIdRepoPath(projectId), number) +
             '#' +
             anchor,
         })}
@@ -185,13 +175,27 @@ function ActivityRow({
   );
 }
 
-export function PullRequestActivityPanel({
-  activity,
+/** The event that the address names, with the parts of it that were open. */
+function openEvent(row: HTMLElement) {
+  const open = window.location.hash.slice(1).split(':').slice(1);
+  for (const part of row.querySelectorAll<HTMLDetailsElement>('details[data-section]'))
+    part.open = open.includes(part.dataset.section ?? '');
+  row.scrollIntoView?.({ block: 'nearest' });
+  row.focus({ preventScroll: true });
+}
+
+export const namedEvent = () =>
+  typeof window === 'undefined' ? '' : window.location.hash.slice(1).split(':')[0];
+export const isNamedEvent = (id: string) => eventAnchor(id) === namedEvent();
+
+/** What happened between two comments. */
+export function PullRequestEvents({
+  events,
   ...location
-}: { activity: PullRequestActivity[] } & Location) {
+}: { events: PullRequestActivity[] } & Location) {
   const list = useRef<HTMLOListElement>(null);
   const name = useActorName(
-    activity.flatMap((event) => {
+    events.flatMap((event) => {
       const { by, delegate } = activityFacts(event);
       return [by, delegate];
     }),
@@ -199,54 +203,18 @@ export function PullRequestActivityPanel({
   );
   const restored = useRef(false);
   useEffect(() => {
-    if (restored.current || !activity.length || !window.location.hash) return;
-    const [id, ...open] = window.location.hash.slice(1).split(':');
-    const target = document.getElementById(id);
-    if (target && target.parentElement === list.current) {
-      restored.current = true;
-      for (const part of target.querySelectorAll<HTMLDetailsElement>('details[data-section]')) {
-        part.open = open.includes(part.dataset.section ?? '');
-      }
-      showEvent(target);
-    }
-  }, [activity.length]);
+    if (restored.current) return;
+    const named = namedEvent();
+    const row = [...(list.current?.children ?? [])].find(({ id }) => id === named);
+    if (!row) return;
+    restored.current = true;
+    openEvent(row as HTMLElement);
+  });
   return (
-    <section aria-label="Pull request audit trail" className={styles.panel}>
-      <header>
-        <h2>Activity</h2>
-        {activity.length > 0 && (
-          <span>
-            {activity.length} {activity.length === 1 ? 'event' : 'events · Oldest first'}
-          </span>
-        )}
-        {activity.length > 3 && (
-          <button
-            type="button"
-            onClick={() => showEvent(list.current?.lastElementChild as HTMLElement | null)}
-          >
-            Jump to latest <ArrowDown size={14} aria-hidden="true" />
-          </button>
-        )}
-      </header>
-      {!activity.length ? (
-        <p className={styles.empty}>No pull request activity has been recorded.</p>
-      ) : (
-        <ol ref={list}>
-          {activity.map((event) => (
-            <ActivityRow key={event.id} event={event} location={location} name={name} />
-          ))}
-        </ol>
-      )}
-      {activity.length > 5 && (
-        <footer>
-          <button
-            type="button"
-            onClick={() => showEvent(list.current?.firstElementChild as HTMLElement | null)}
-          >
-            Back to first event <ArrowUp size={14} aria-hidden="true" />
-          </button>
-        </footer>
-      )}
-    </section>
+    <ol ref={list} aria-label="Events" className={styles.events}>
+      {events.map((event) => (
+        <ActivityRow key={event.id} event={event} location={location} name={name} />
+      ))}
+    </ol>
   );
 }

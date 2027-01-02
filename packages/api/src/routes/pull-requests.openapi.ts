@@ -38,6 +38,7 @@ import {
   listPullRequestsByProject,
   listRepositoryObjectAddresses,
   type PullRequestStatus,
+  recordPullRequestCheckRun,
   replacePullRequestChecks,
   type PullRequest as StoredPullRequest,
   type PullRequestActivity as StoredPullRequestActivity,
@@ -50,6 +51,7 @@ import type { ActorRef } from '@t3x-dev/transition';
 import type { Context } from 'hono';
 import { getAuthorFromContext } from '../lib/auth';
 import { commitDistances } from '../lib/commit-distances';
+import { listCommitsAhead } from '../lib/commit-reading';
 import { getDB } from '../lib/db';
 import { zodErrorHook } from '../lib/errors';
 import { readMergeDraftDecision, type StoredMergeDecision } from '../lib/merge-draft-decisions';
@@ -82,6 +84,7 @@ import {
   reviewRepositoryYOpsMerge,
   TransitionReviewStaleError,
 } from '../lib/repository-state-transition';
+import { requestAuthor } from '../lib/request-person';
 import { getRequestPrincipal } from '../lib/request-principal';
 import { pullRequestPage } from '../lib/review-page';
 import {
@@ -103,6 +106,7 @@ import {
   type MergeDecisionRequest,
   MergeDecisionRequestSchema,
 } from '../schemas/merge';
+import { CommitHistoryProjectionSchema } from './commits.openapi';
 
 export const pullRequestRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
@@ -187,6 +191,7 @@ const PullRequestActivitySchema = z.object({
     'checks_reran',
     'commented',
     'comment_answered',
+    'copy_sent',
     'comment_resolved',
     'comment_reopened',
     'base_updated',
@@ -628,6 +633,88 @@ pullRequestRoutes.openapi(comparePullRequestsRoute, async (c) => {
   );
 });
 
+/** Writes a pull request with its first checks. The caller has compared the two commits. */
+export async function recordPullRequest(
+  db: AnyDB,
+  input: {
+    projectId: string;
+    title: string;
+    description: string;
+    source: { branch: string; commit: RepositoryCommitView };
+    target: { branch: string; commit: RepositoryCommitView };
+    actor: Parameters<typeof actorAudit>[0];
+    changedNodes: number;
+    draft?: boolean;
+    reviewOwnerId?: string;
+    linkedWork?: string;
+  }
+) {
+  const { projectId, source, target, actor } = input;
+  const sourceCommit = source.commit;
+  const targetCommit = target.commit;
+  const pullRequest = await createPullRequest(db, {
+    projectId,
+    title: input.title,
+    description: input.description,
+    sourceBranch: source.branch,
+    targetBranch: target.branch,
+    sourceCommitHash: sourceCommit.hash,
+    targetBaseCommitHash: targetCommit.hash,
+    status: input.draft ? 'draft' : 'open',
+    authorId: actor.id,
+    authorKind: actor.kind,
+    ...(actor.delegator === undefined ? {} : { authorDelegatorId: actor.delegator.id }),
+    reviewOwnerId: input.reviewOwnerId,
+    linkedWork: input.linkedWork,
+    diffSummary: {
+      changed_nodes: input.changedNodes,
+      yops_operations: sourceCommit.yops_log_ids.length,
+      output_impacts: 0,
+      source_refs: sourceCommit.sources?.length ?? 0,
+    },
+  });
+  const startedAt = pullRequest.createdAt;
+  await replacePullRequestChecks(db, pullRequest.pullRequestId, [
+    {
+      kind: 'source_commit',
+      status: 'passed',
+      title: 'Source commit',
+      message: `${sourceCommit.hash} exists on ${source.branch}.`,
+      startedAt,
+      completedAt: startedAt,
+    },
+    {
+      kind: 'target_commit',
+      status: 'passed',
+      title: 'Target commit',
+      message: `${targetCommit.hash} exists on ${target.branch}.`,
+      startedAt,
+      completedAt: startedAt,
+    },
+    {
+      kind: 'merge_simulation',
+      status: 'pending',
+      title: 'Merge simulation',
+      message: 'Run readiness to prepare a deterministic merge.',
+      startedAt,
+    },
+  ]);
+  await addPullRequestActivity(db, pullRequest.pullRequestId, {
+    actorId: actor.id,
+    type: 'created',
+    message: 'Pull request created. Merge readiness checks are queued.',
+    details: {
+      ...actorAudit(actor),
+      source_branch: source.branch,
+      source_commit_id: sourceCommit.hash,
+      target_branch: target.branch,
+      target_commit_id: targetCommit.hash,
+    },
+    createdAt: pullRequest.createdAt,
+  });
+  return pullRequest;
+}
+
 const createPullRequestRoute = createRoute({
   method: 'post',
   path: '/v1/projects/{projectId}/pull-requests',
@@ -797,65 +884,17 @@ pullRequestRoutes.openapi(createPullRequestRoute, async (c) => {
     throw error;
   }
   const actor = createAuthority.principal.actor;
-  const pullRequest = await createPullRequest(db, {
+  const pullRequest = await recordPullRequest(db, {
     projectId,
     title: body.title,
     description: body.description,
-    sourceBranch: sourceBranch.name,
-    targetBranch: targetBranch.name,
-    sourceCommitHash: sourceCommit.hash,
-    targetBaseCommitHash: targetCommit.hash,
-    status: body.draft ? 'draft' : 'open',
-    authorId: actor.id,
-    authorKind: actor.kind,
-    ...(actor.delegator === undefined ? {} : { authorDelegatorId: actor.delegator.id }),
+    source: { branch: sourceBranch.name, commit: sourceCommit },
+    target: { branch: targetBranch.name, commit: targetCommit },
+    actor,
+    changedNodes,
+    draft: body.draft,
     reviewOwnerId: body.review_owner_id,
     linkedWork: body.linked_work,
-    diffSummary: {
-      changed_nodes: changedNodes,
-      yops_operations: sourceCommit.yops_log_ids.length,
-      output_impacts: 0,
-      source_refs: sourceCommit.sources?.length ?? 0,
-    },
-  });
-  const startedAt = pullRequest.createdAt;
-  await replacePullRequestChecks(db, pullRequest.pullRequestId, [
-    {
-      kind: 'source_commit',
-      status: 'passed',
-      title: 'Source commit',
-      message: `${sourceCommit.hash} exists on ${sourceBranch.name}.`,
-      startedAt,
-      completedAt: startedAt,
-    },
-    {
-      kind: 'target_commit',
-      status: 'passed',
-      title: 'Target commit',
-      message: `${targetCommit.hash} exists on ${targetBranch.name}.`,
-      startedAt,
-      completedAt: startedAt,
-    },
-    {
-      kind: 'merge_simulation',
-      status: 'pending',
-      title: 'Merge simulation',
-      message: 'Run readiness to prepare a deterministic merge.',
-      startedAt,
-    },
-  ]);
-  await addPullRequestActivity(db, pullRequest.pullRequestId, {
-    actorId: actor.id,
-    type: 'created',
-    message: 'Pull request created. Merge readiness checks are queued.',
-    details: {
-      ...actorAudit(actor),
-      source_branch: sourceBranch.name,
-      source_commit_id: sourceCommit.hash,
-      target_branch: targetBranch.name,
-      target_commit_id: targetCommit.hash,
-    },
-    createdAt: pullRequest.createdAt,
   });
   if (
     body.draft ||
@@ -916,6 +955,78 @@ pullRequestRoutes.openapi(getPullRequestRoute, async (c) => {
   );
   if (!detail) return c.json(errorBody('PULL_REQUEST_NOT_FOUND', 'Pull request not found.'), 404);
   return c.json({ success: true as const, data: detail }, 200);
+});
+
+const listPullRequestCommitsRoute = createRoute({
+  method: 'get',
+  path: '/v1/projects/{projectId}/pull-requests/{number}/commits',
+  tags: ['Pull requests'],
+  summary: 'List the commits that a pull request adds, oldest first',
+  request: {
+    params: z.object({ projectId: z.string().min(1), number: z.coerce.number().int().positive() }),
+  },
+  responses: {
+    200: {
+      description: 'The newest 250 commits of the pull request, and how many there are',
+      content: {
+        'application/json': {
+          schema: SuccessResponseSchema(
+            z.object({
+              commits: z.array(CommitHistoryProjectionSchema),
+              total: z.number().int().nonnegative(),
+            })
+          ),
+        },
+      },
+    },
+    404: {
+      description: 'Project or pull request not found',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+// @ts-expect-error - OpenAPI handler return type
+pullRequestRoutes.openapi(listPullRequestCommitsRoute, async (c) => {
+  const { number, projectId } = c.req.valid('param');
+  const { access, db } = await requireProject(c, projectId);
+  if (access instanceof Response) return access;
+  const pullRequest = await findPullRequestByNumber(db, projectId, number);
+  if (!pullRequest)
+    return c.json(errorBody('PULL_REQUEST_NOT_FOUND', 'Pull request not found.'), 404);
+  // An open pull request follows its branches. A finished one keeps what it was finished with.
+  const [source, target] = FINISHED_STATUSES.includes(pullRequest.status as PullRequestStatus)
+    ? []
+    : await Promise.all([
+        findBranchByName(db, projectId, pullRequest.sourceBranch),
+        findBranchByName(db, projectId, pullRequest.targetBranch),
+      ]);
+  const { commits, total } = await listCommitsAhead(
+    db,
+    projectId,
+    source?.headCommitHash ?? pullRequest.sourceCommitHash,
+    target?.headCommitHash ?? pullRequest.targetBaseCommitHash,
+    250
+  );
+  const addresses = await listRepositoryObjectAddresses(
+    db,
+    projectId,
+    'commit',
+    commits.map(({ id }) => id)
+  );
+  return c.json(
+    {
+      success: true as const,
+      data: {
+        commits: commits.map((commit) => ({
+          ...commit,
+          address_number: addresses.get(commit.id),
+        })),
+        total,
+      },
+    },
+    200
+  );
 });
 
 const listChecksRoute = createRoute({
@@ -999,7 +1110,7 @@ async function keptDecision(
 }
 
 /** Prepare the deterministic merge for an active PR and record its readiness checks. */
-async function runPullRequestReadiness(
+export async function runPullRequestReadiness(
   db: AnyDB,
   input: {
     projectId: string;
@@ -1167,7 +1278,7 @@ async function runPullRequestReadiness(
       if (!preparedPullRequest)
         throw new MergeError('PULL_REQUEST_NOT_FOUND', 'Pull request not found.');
       const now = preparedPullRequest.updatedAt;
-      await replacePullRequestChecks(tx, preparedPullRequest.pullRequestId, [
+      const checks = await replacePullRequestChecks(tx, preparedPullRequest.pullRequestId, [
         {
           kind: 'source_commit',
           status: 'passed',
@@ -1245,6 +1356,7 @@ async function runPullRequestReadiness(
             ]
           : []),
       ]);
+      await recordPullRequestCheckRun(tx, preparedPullRequest, actor.id, checks);
       await addPullRequestActivity(tx, preparedPullRequest.pullRequestId, {
         actorId: actor.id,
         type: 'checks_reran',
@@ -1296,7 +1408,7 @@ async function runPullRequestReadiness(
                   : pullRequest.targetBranch,
             }
           : null;
-      await replacePullRequestChecks(tx, failed.pullRequestId, [
+      const checks = await replacePullRequestChecks(tx, failed.pullRequestId, [
         {
           kind: 'source_commit',
           status: 'passed',
@@ -1334,6 +1446,7 @@ async function runPullRequestReadiness(
             ]
           : []),
       ]);
+      await recordPullRequestCheckRun(tx, failed, actor.id, checks);
       await addPullRequestActivity(tx, failed.pullRequestId, {
         actorId: actor.id,
         type: 'checks_reran',
@@ -1958,20 +2071,26 @@ const PullRequestNumberSchema = z.object({
   number: z.coerce.number().int().positive(),
 });
 
-/** An app reads comments. Only a person writes one, so nobody mistakes the words of an AI for a wish. */
+/** People and the apps they connected. What an app writes is marked, so nobody mistakes it for a wish. */
 async function requireCommenter(c: Context, projectId: string) {
   const db = await getDB();
   const access = await assertProjectEditAndRead(c, db, projectId);
   if (access instanceof Response) return access;
   const actor = readerOf(c);
-  return actor.kind === 'human'
+  return requestAuthor(c) || actor.kind === 'human'
     ? { db, actor }
-    : c.json(errorBody('FORBIDDEN', 'Only a person can comment on a pull request.'), 403);
+    : c.json(
+        errorBody(
+          'FORBIDDEN',
+          'Only a person, or an app that a person connected, can comment on a pull request.'
+        ),
+        403
+      );
 }
 
 const commentResponses = {
   403: {
-    description: 'Only a person who can edit the project comments',
+    description: 'Only people who can edit the project comment, and the apps they connected',
     content: { 'application/json': { schema: ErrorResponseSchema } },
   },
   404: {

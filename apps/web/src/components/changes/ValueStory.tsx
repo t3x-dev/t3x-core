@@ -204,8 +204,8 @@ export function StoryAuthor({ story }: { story: ValueStoryFacts }) {
     <>
       <StoryBy who={who} id={whoId} projectId={projectId} how={how} at={commit.committed_at} />
       <Link {...link} title={commit.hash} href={commitHref}>
-        {commit.message?.trim()
-          ? commitTitle(commit.message)
+        {commit.message?.trim() || commit.changed_paths
+          ? commitTitle(commit.message, undefined, commit.changed_paths)
           : `Commit ${commit.address_number ?? shortHash(commit.hash)}`}
       </Link>
       {action && lacksSource(action, action.reportedSource) && !action.generation && (
