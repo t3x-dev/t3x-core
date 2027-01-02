@@ -2,7 +2,7 @@ import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
 import { GitPullRequest } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -28,6 +28,7 @@ export function DraftCommit({
   pullRequestOnly = false,
   needsPullRequest = false,
   blocked,
+  onBusy,
   onReview,
   onMoved,
   onSaved,
@@ -42,10 +43,12 @@ export function DraftCommit({
   needsPullRequest?: boolean;
   /** The draft cannot be committed right now. */
   blocked: boolean;
+  /** Tells the page that the newest version of this draft is the person's own. */
+  onBusy: (busy: boolean) => void;
   onReview?: () => void;
   /** The changes left this draft. The pull request may still need another press. */
   onMoved: () => void;
-  onSaved: (commit: string) => void;
+  onSaved: (commit: string) => unknown;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -66,6 +69,10 @@ export function DraftCommit({
   const onlyRequest = !first && (needsPullRequest || pullRequestOnly || !!problem?.pullRequest);
   const heading = title?.trim() || suggestedTitle;
   const busy = saving || request.busy;
+  useEffect(() => {
+    onBusy(busy);
+    return () => onBusy(false);
+  }, [busy, onBusy]);
   const asking = name !== undefined;
   const newBranch = (asking ? name : '').trim();
   const pullRequest = () =>

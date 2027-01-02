@@ -53,6 +53,7 @@ const view = (refName: string) =>
   }) as WorkspaceAuthoringView;
 const moved = vi.fn();
 const saved = vi.fn();
+const busy = vi.fn();
 const show = (branch = 'main', blocked = false, needsPullRequest = false) =>
   render(
     <DraftCommit
@@ -62,6 +63,7 @@ const show = (branch = 'main', blocked = false, needsPullRequest = false) =>
       suggestedTitle="Update audience"
       blocked={blocked}
       needsPullRequest={needsPullRequest}
+      onBusy={busy}
       onMoved={moved}
       onSaved={saved}
     />
@@ -93,6 +95,18 @@ it('commits the draft with one press and the suggested title', async () => {
   await waitFor(() => expect(saved).toHaveBeenCalledWith('sha256:new'));
   expect(mocks.save).toHaveBeenCalledWith(view('main'), 'Update audience');
   expect(mocks.move).not.toHaveBeenCalled();
+});
+
+it("says that the draft is the person's own while it goes to a new branch", async () => {
+  compared('update-audience-2');
+  const { unmount } = show();
+  expect(busy).toHaveBeenLastCalledWith(false);
+  press('Pull request');
+  await screen.findByLabelText('New branch');
+  press('Open pull request');
+  await waitFor(() => expect(busy).toHaveBeenLastCalledWith(true));
+  unmount();
+  expect(busy).toHaveBeenLastCalledWith(false);
 });
 
 it('takes the draft to a new branch and opens its pull request', async () => {
@@ -177,6 +191,7 @@ it('offers only the commit while main is empty, because a pull request has nothi
       suggestedTitle="First values"
       pullRequestOnly
       blocked={false}
+      onBusy={busy}
       onMoved={moved}
       onSaved={saved}
     />
