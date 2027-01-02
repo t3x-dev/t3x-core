@@ -5,6 +5,9 @@ describe('YSchema public export surface', () => {
   it('exposes only the reviewed runtime API', () => {
     expect(Object.keys(yschema).sort()).toEqual([
       'ITEM_KEY_PATTERN',
+      'RULE_COMPARISONS',
+      'RULE_OPERATIONS',
+      'RuleSchemaError',
       'SCHEMA_FORMATS',
       'SCHEMA_KEY_PATTERN',
       'builtInEsphomeDeviceCoreArtifact',
@@ -18,6 +21,7 @@ describe('YSchema public export surface', () => {
       'builtInYSchemaCores',
       'builtInYSchemaModules',
       'canonicalizeCompositionValue',
+      'checkRules',
       'checkSchemaFit',
       'compileYSchemaComposition',
       'compileYSchemaCompositionV2',
@@ -33,14 +37,19 @@ describe('YSchema public export surface', () => {
       'isSchemaKey',
       'normalizeYSchemaObject',
       'parseYSchema',
+      'readRuleSchema',
       'renderComposedYSchemaMarkdown',
       'renderYSchemaMarkdown',
       'resolveSchemaMode',
+      'runRuleExamples',
+      'runRuleFunction',
       'schemaFormat',
       'sha256CompositionValue',
       't3xPrdP0Fixtures',
       't3xPromptP0Fixtures',
       't3xSkillP0Fixtures',
+      'translateYSchema',
+      'uncheckedFormats',
       'validateTree',
     ]);
   });
