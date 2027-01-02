@@ -1,4 +1,5 @@
 import { frameWithConflictsFrom, insertMissing, type MergeRules, mergeSections } from './merge';
+import { mergeParagraphs } from './merge-text';
 import { equalValues, hasOwn, isMapping, type MergeValue } from './three-way';
 import { flattenTrees } from './tree';
 import type { FlatNode, MergeDecision, MergeResult, SemanticContent, TreeNode } from './types';
@@ -184,6 +185,18 @@ function decideValue(at: Location, versions: Versions, rules: Rules): Maybe {
     const merged = decideList(at, { base: base ?? [], source, target }, rules);
     if (merged === 'unnamed') return rules.decide(at, versions, { reason: merged });
     if (merged) return merged;
+  }
+  if (
+    typeof base === 'string' &&
+    typeof source === 'string' &&
+    typeof target === 'string' &&
+    base !== source &&
+    base !== target
+  ) {
+    const joined = mergeParagraphs(base, source, target);
+    // The target already has its own paragraphs, so what is left is a change of the source.
+    if (joined === target) return target;
+    if (joined !== undefined) return rules.decide(at, { base: target, source: joined, target });
   }
   return rules.decide(at, versions);
 }

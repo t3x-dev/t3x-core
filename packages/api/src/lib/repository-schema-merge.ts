@@ -5,6 +5,7 @@ import {
   createYSchemaResourceDescriptor,
   describeCommitV2,
   describeTransitionObject,
+  mergeDocuments,
   runRepositorySemanticYSchemaStatementProvider,
   runYSchemaRootStatementProvider,
   runYSchemaStatementProvider,
@@ -61,7 +62,24 @@ const equal = (left: unknown, right: unknown) =>
     : canonicalizeProtocolValue(left as ProtocolValue) ===
       canonicalizeProtocolValue(right as ProtocolValue);
 
-/** Application-level contract merge. Arrays/constraints are atomic; no inferred renames or relaxed unions. */
+/**
+ * Both sides only added choices to one field, so the field gets all of them, each after its
+ * neighbour. A removed choice makes a rule stricter for one side only, so a person decides then.
+ */
+function joinedChoices(before: unknown, incoming: unknown, current: unknown) {
+  const lists = [before, incoming, current];
+  if (!lists.every((list) => Array.isArray(list) && list.every((item) => typeof item === 'string')))
+    return undefined;
+  const [base, source, target] = lists as string[][];
+  if (base.some((item) => !source.includes(item) || !target.includes(item))) return undefined;
+  const { value, conflicts } = mergeDocuments(base, source, target);
+  return conflicts.length ? undefined : value;
+}
+
+/**
+ * Application-level contract merge. Arrays/constraints are atomic, except for choices that both
+ * sides added; no inferred renames or relaxed unions.
+ */
 export function mergeSchemaDefinitions(
   base: YSchema | null,
   source: YSchema | null,
@@ -94,6 +112,10 @@ export function mergeSchemaDefinitions(
           return value === undefined ? [] : [[key, value]];
         })
       );
+    }
+    if (path.endsWith('/enum')) {
+      const choices = joinedChoices(before, incoming, current);
+      if (choices) return choices;
     }
     conflicts.push({ path: path || '/', base: before, source: incoming, target: current });
     const key = path || '/';
