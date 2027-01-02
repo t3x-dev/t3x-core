@@ -131,7 +131,7 @@ test('edit → Save → one commit → edit again, with a review in between and 
     // A new rule that an old value breaks: the value gets its own row, and one press saves both.
     await editAgain();
     await openField(page, 'item/title');
-    await page.getByText('Add rule', { exact: true }).click();
+    await page.getByLabel('Validation rules').getByText('Add rule', { exact: true }).click();
     await page.getByRole('button', { name: /^Maximum length/ }).click();
     await page.getByLabel('Maximum length for slot item/title', { exact: true }).fill('8');
     await expect(saveSchemaButton(page)).toBeEnabled();
