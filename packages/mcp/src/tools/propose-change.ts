@@ -8,7 +8,7 @@ import {
 import { changeLine, changeLines } from './change-line.js';
 import { prepareDraftReview } from './draft-review.js';
 import { describePullRequest, refreshPullRequest } from './pull-request.js';
-import { findApiBranch } from './repository-location.js';
+import { findApiBranch, repositoryAddress, repositoryProject } from './repository-location.js';
 import { withTransitionApi } from './transition/index.js';
 import type { ToolDef, ToolHandler } from './types.js';
 
@@ -237,10 +237,7 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
       new_branch,
     } = args;
     const from = args.ref ?? 'main';
-    const address =
-      typeof repository === 'string' ? repository.match(/^\/?([^/\s]+)\/([^/\s]+)$/) : null;
-    if (!address || address.slice(1).some((part) => part === '.' || part === '..'))
-      invalid('repository must be an owner/name address.');
+    repositoryAddress(repository);
     if (!text(from)) invalid('ref must be a branch name.');
     if (new_branch !== undefined && !text(new_branch))
       invalid('new_branch must be a branch name. Leave it out to stay on ref.');
@@ -256,7 +253,7 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
     const { workspaces } = client;
     const requestId = request_id.trim();
     const actionId = ACTION_PREFIX + requestId;
-    const { project_id: projectId } = await client.resolveRepository(address[1], address[2]);
+    const projectId = await repositoryProject(client, repository);
     const origin = await findApiBranch(
       client,
       projectId,

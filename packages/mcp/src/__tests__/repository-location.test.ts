@@ -66,6 +66,20 @@ it('retains the API denial for a private repository without listing its branches
   expect(apiClient.listBranches).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['Japan trip', undefined],
+  ['dana/japan', new T3xApiError('NOT_FOUND', 'Repository not found', 404)],
+])('tells an app that sends "%s" where to find the address', async (repository, missing) => {
+  if (missing) apiClient.resolveRepository.mockRejectedValue(missing);
+  const answer = await repositoryLocationHandler({ ...args, repository });
+  expect(answer.isError).toBe(true);
+  const { error } = JSON.parse(answer.content[0].text);
+  expect(error.message).toContain('Do not ask the person for the address.');
+  expect(error.message).toContain('t3x_query target=projects');
+  expect(error.status).toBe(missing ? 404 : 400);
+  expect(apiClient.resolveRepository).toHaveBeenCalledTimes(missing ? 1 : 0);
+});
+
 it('requires a repository address, and an explicit ref', async () => {
   expect((await repositoryLocationHandler({ repository: args.repository })).isError).toBe(true);
   expect((await repositoryLocationHandler({ ...args, repository: '../repo' })).isError).toBe(true);

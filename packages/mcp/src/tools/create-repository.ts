@@ -1,5 +1,5 @@
 import { T3xApiError } from '@t3x-dev/api-client';
-import { repositoryAddress } from './repository-location.js';
+import { FIND_PUBLIC, repositoryAddress } from './repository-location.js';
 import { withTransitionApi } from './transition/index.js';
 import type { ToolDef, ToolHandler } from './types.js';
 
@@ -37,7 +37,7 @@ export const createRepositoryHandler: ToolHandler = async ({ name, description, 
     const from =
       copy_of === undefined
         ? null
-        : (await client.readPublicRepository(...repositoryAddress(copy_of))).use;
+        : (await client.readPublicRepository(...repositoryAddress(copy_of, FIND_PUBLIC))).use;
     if (copy_of !== undefined && !from?.content)
       throw new T3xApiError('NOT_FOUND', `${copy_of} does not share its content for a copy.`, 404);
     const project = await client.createProject({

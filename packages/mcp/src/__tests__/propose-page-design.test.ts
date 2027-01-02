@@ -7,7 +7,10 @@ const api = vi.hoisted(() => ({
   proposePageDesign: vi.fn(),
 }));
 vi.mock('../backend.js', () => ({ getApiClient: () => api }));
-vi.mock('../tools/repository-location.js', () => ({ findApiBranch: api.findApiBranch }));
+vi.mock('../tools/repository-location.js', async (original) => ({
+  ...(await original<typeof import('../tools/repository-location.js')>()),
+  findApiBranch: api.findApiBranch,
+}));
 
 import { proposePageDesignHandler } from '../tools/propose-page-design.js';
 

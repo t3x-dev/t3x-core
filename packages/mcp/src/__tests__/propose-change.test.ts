@@ -41,8 +41,8 @@ vi.mock('../backend.js', () => ({
     },
   }),
 }));
-vi.mock('../tools/repository-location.js', () => ({
-  REPOSITORY: {},
+vi.mock('../tools/repository-location.js', async (original) => ({
+  ...(await original<typeof import('../tools/repository-location.js')>()),
   findApiBranch: api.listBranches,
   repositoryBranch: vi.fn(),
 }));
