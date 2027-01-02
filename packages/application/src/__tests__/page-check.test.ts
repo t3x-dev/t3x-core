@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { writeFact } from '../repository/factNotes';
 import { checkLinks, checkPage, valueAt } from '../repository/pageCheck';
 
-const note = { lines: ['Budget › Total', 'Approved by Dana'], quote: 'Another 15 thousand' };
+const note = { lines: ['Budget › Total', 'Committed by Dana'], quote: 'Another 15 thousand' };
 const document = {
   budget: { total: 195000, share: 1234.5 },
   days: ['Temples', 'Food market'],
