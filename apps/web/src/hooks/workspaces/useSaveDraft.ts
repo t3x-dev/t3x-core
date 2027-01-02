@@ -61,7 +61,8 @@ export function useSaveDraft({
 }: {
   projectId: string;
   workspaceId: string;
-  onSaved: (commit: string) => void;
+  /** Saving lasts until the page shows the new commit. */
+  onSaved: (commit: string) => unknown;
 }) {
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<SaveProblem>();
@@ -111,7 +112,7 @@ export function useSaveDraft({
         if (answer.commit)
           dispatchCommitCreated({ projectId, hash: answer.commit, branch: basis.refName });
         if (!current()) return;
-        if (answer.commit) latest.current(answer.commit);
+        if (answer.commit) await latest.current(answer.commit);
         else if (answer.preparation) return answer.preparation;
         else setProblem(blocker(answer.review));
       } catch (cause) {

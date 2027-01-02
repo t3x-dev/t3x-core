@@ -436,7 +436,7 @@ function DraftCard() {
   const { loadLatest } = activity;
   const reload = useCallback(
     () =>
-      void loadLatest().catch(() => {
+      loadLatest().catch(() => {
         // Activity owns its read error and offers to refresh.
       }),
     [loadLatest]
@@ -449,7 +449,7 @@ function DraftCard() {
       resolveSnapshot(transitionId, commit);
       if (!commit || keepEdits || settled.current === commit) return;
       settled.current = commit;
-      reload();
+      void reload();
     },
     [resolveSnapshot, reload, keepEdits]
   );
@@ -463,7 +463,7 @@ function DraftCard() {
   const unresolved = !!(saving.attempt || saving.restoreError || saving.restoring);
   const sync = (activity.newActivity ?? view).synchronization;
   const branchChanged = sync && (sync.required || sync.currentRefHead !== view.basis.refHead);
-  const changed = revision !== view.workspaceRevision || newerDraft;
+  const changed = !activity.held && (revision !== view.workspaceRevision || newerDraft);
   const failed = activity.error || savedSchema.error || activity.awaitingPublishRefresh;
   const blocked = branchChanged
     ? 'The branch has newer commits. Your draft needs them before review.'
@@ -580,7 +580,8 @@ function DraftCard() {
     </button>
   ) : null;
   // The draft ends where a person has read it: below the changes.
-  const committing = canEdit && !dirty && (wasMoved || (!action && hasChanges !== false));
+  const committing =
+    canEdit && !dirty && (activity.held || wasMoved || (!action && hasChanges !== false));
   // One sentence, and only when something is in the way. An empty draft already says so.
   const note = savingFirst
     ? savingNote(saving, items.length)
@@ -711,13 +712,14 @@ function DraftCard() {
                     suggestedTitle={changeMessage(saved, view.schemaHasChanges)}
                     blocked={!!reason || !!schemaPreparation}
                     onReview={() => (openReview ? openReview() : undefined)}
+                    onBusy={activity.hold}
                     onMoved={() => {
                       setWasMoved(true);
-                      reload();
+                      void reload();
                     }}
                     onSaved={(commit) => {
                       setDone(commit);
-                      reload();
+                      return reload();
                     }}
                   />
                 )

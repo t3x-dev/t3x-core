@@ -21,7 +21,7 @@ export function DraftCommitCard({ block, active }: { block: Block; active: boole
     composeDraftChangeCards(view.netDiff, view.base, view.current, view.moves)
   );
   const reload = () =>
-    void activity.loadLatest().catch(() => {
+    activity.loadLatest().catch(() => {
       // Activity owns its read error and offers to refresh.
     });
   const count = changes.total || (view.schemaHasChanges ? 1 : 0);
@@ -59,13 +59,14 @@ export function DraftCommitCard({ block, active }: { block: Block; active: boole
               !!view.synchronization?.required
             }
             onReview={() => open('draft')}
+            onBusy={activity.hold}
             onMoved={() => {
               setMoved(true);
-              reload();
+              void reload();
             }}
             onSaved={(commit) => {
               setDone(commit);
-              reload();
+              return reload();
             }}
           />
         </div>
