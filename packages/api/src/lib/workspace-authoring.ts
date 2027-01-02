@@ -27,7 +27,12 @@ import {
   selectedActionView,
   writtenChanges,
 } from '@t3x-dev/application';
-import { createYOpsEffect, createYOpsState, describeTransitionObject } from '@t3x-dev/core';
+import {
+  createYOpsEffect,
+  createYOpsState,
+  describeTransitionObject,
+  YOPS_MUTATION_DRIVER_REF,
+} from '@t3x-dev/core';
 import {
   type AnyDB,
   assertSameChangeSource,
@@ -50,7 +55,7 @@ import {
   transactWorkspaceAuthoring,
   transactWorkspaceReconciliation,
 } from '@t3x-dev/storage';
-import { canonicalizeProtocolValue } from '@t3x-dev/transition';
+import { canonicalizeProtocolValue, type Effect } from '@t3x-dev/transition';
 import { fieldOrderAfter } from './edited-field-order';
 import { draftFieldOrder } from './field-order';
 import {
@@ -656,6 +661,22 @@ function compileAuthoringEffect(ledger: DraftActionLedger) {
   return { ...built, bindings: compiled.bindings };
 }
 
+/**
+ * Whether these saved edits make this Effect. An Effect from before the five words holds other
+ * operations for the same edits, so there the States before and after decide.
+ */
+export function ledgerMakesEffect(ledger: DraftActionLedger, effect: Effect) {
+  const built = buildAuthoringEffect(ledger).effect;
+  if (describeTransitionObject(built).digest === describeTransitionObject(effect).digest)
+    return true;
+  return (
+    effect.driver.protocol === YOPS_MUTATION_DRIVER_REF.protocol &&
+    effect.driver.protocolVersion === YOPS_MUTATION_DRIVER_REF.protocolVersion &&
+    built.base.digest === effect.base.digest &&
+    built.result.digest === effect.result.digest
+  );
+}
+
 /** Explicit human button, never an assistant tool. Authorization changes no content or history. */
 export async function confirmWorkspaceDeletion(
   db: AnyDB,
@@ -1104,14 +1125,13 @@ export function assertWorkspaceAuthoringReview(
 ) {
   if (!workspace.authoringLedger) return;
   const frozen = buildAuthoringPreparation(workspace);
-  const built = buildAuthoringEffect(frozen.ledger);
   const preparation = graph.preparation ? JSON.parse(graph.preparation.canonicalJson) : null;
   const { schemaReview: _schemaReview, ...manifest } = preparation ?? {};
   if (
     !preparation ||
     canonicalizeProtocolValue(manifest) !==
       canonicalizeProtocolValue(JSON.parse(JSON.stringify(frozen))) ||
-    describeTransitionObject(graph.effect).digest !== describeTransitionObject(built.effect).digest
+    !ledgerMakesEffect(frozen.ledger, graph.effect)
   )
     throw new DraftAuthoringConflictError(
       'Review must bind the complete current Draft and its authoring manifest'

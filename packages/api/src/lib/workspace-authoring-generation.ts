@@ -22,6 +22,7 @@ import { canonicalizeProtocolValue, type ProtocolValue } from '@t3x-dev/transiti
 import { generatedSemanticEnvelopeIssue } from './semantic-schema-layout';
 import {
   buildAuthoringEffect,
+  ledgerMakesEffect,
   type WorkspaceAuthoringBasis,
   workspaceAuthoringState,
 } from './workspace-authoring';
@@ -261,10 +262,7 @@ export async function authoringGenerationChecks(context: VerificationContext) {
     authoringLedger: value.ledger,
     authoringBasis: value.basis,
   });
-  if (
-    describeTransitionObject(buildAuthoringEffect(ledger).effect).digest !==
-    describeTransitionObject(context.effect).digest
-  )
+  if (!ledgerMakesEffect(ledger, context.effect))
     throw new TypeError('Authoring manifest does not describe the full Effect');
   // A snapshot cannot self-assert authorization. Require the same server-written receipt.
   const frozenReceipts = Array.isArray(value.deletionAuthorizations)
