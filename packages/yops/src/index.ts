@@ -123,6 +123,24 @@ export type {
   YOpsWarning,
   YValue,
 } from './types';
+export {
+  applySteps,
+  type ItemKeys,
+  isStep,
+  type Place,
+  pathOfPlace,
+  pathsOfStep,
+  STEP_ERRORS,
+  STEP_WORDS,
+  type Step,
+  type StepError,
+  type StepErrorCode,
+  type StepsFromOperations,
+  type StepsResult,
+  stepProblem,
+  stepsBetween,
+  stepsFromOperations,
+} from './v2';
 export type { YOpsDiagnostic, YOpsDiagnosticCode } from './validator';
 export { validateYOpsOps, validateYOpsYaml, YOPS_DIAGNOSTIC_CODES } from './validator';
 

@@ -24,8 +24,11 @@ import {
   UnsupportedSemanticsError,
 } from '@t3x-dev/transition';
 import {
+  applySteps,
   applyYOps,
-  compileYOpsOperationsToPrimitiveProfile,
+  isStep,
+  STEP_WORDS,
+  type Step,
   spec,
   YOPS_ERRORS,
   type YOp,
@@ -34,27 +37,44 @@ import {
   type YValue,
 } from '@t3x-dev/yops';
 import { createYOpsState, yopsStateCodec } from './stateCodec';
+import { yopsStepsBetween, yopsStepsFromOperations } from './yopsSteps';
 
 export const YOPS_DRIVER_PROTOCOL = 't3x.dev/yops' as const;
 export const YOPS_DRIVER_PROTOCOL_VERSION = '1' as const;
 const YOPS_SPEC_DIGEST_DOMAIN = 't3x-yops-driver-spec-v1' as const;
 
-function computeYOpsSpecDigest(): Digest {
-  const canonicalSpec = canonicalizeProtocolValue(yopsStateCodec.normalize(spec) as ProtocolValue);
+const YOPS_STEPS_SPEC_DIGEST_DOMAIN = 't3x-yops-driver-spec-v2' as const;
+
+function specDigest(domain: string, value: unknown): Digest {
+  const canonicalSpec = canonicalizeProtocolValue(yopsStateCodec.normalize(value) as ProtocolValue);
   const hex = createHash('sha256')
-    .update(`${YOPS_SPEC_DIGEST_DOMAIN}\0`, 'utf8')
+    .update(`${domain}\0`, 'utf8')
     .update(canonicalSpec, 'utf8')
     .digest('hex');
   return `sha256:${hex}`;
 }
 
 /** Pins the exact native YOps spec understood by adapter protocol version 1. */
-export const YOPS_SPEC_DIGEST = computeYOpsSpecDigest();
+export const YOPS_SPEC_DIGEST = specDigest(YOPS_SPEC_DIGEST_DOMAIN, spec);
 
+/** Version 1, the 18 operations. It only reads Effects that were written before the five words. */
 export const YOPS_MUTATION_DRIVER_REF: Readonly<MutationDriverRef> = Object.freeze({
   protocol: YOPS_DRIVER_PROTOCOL,
   protocolVersion: YOPS_DRIVER_PROTOCOL_VERSION,
   specDigest: YOPS_SPEC_DIGEST,
+});
+
+/**
+ * Pins the five words and their fields. The prose of the contract is left out, so that a clearer
+ * sentence never makes a saved Effect unreadable. A change of behavior needs a new version.
+ */
+export const YOPS_STEPS_SPEC_DIGEST = specDigest(YOPS_STEPS_SPEC_DIGEST_DOMAIN, STEP_WORDS);
+
+/** Version 2, the five words. Every new Effect is written with it. */
+export const YOPS_STEPS_MUTATION_DRIVER_REF: Readonly<MutationDriverRef> = Object.freeze({
+  protocol: YOPS_DRIVER_PROTOCOL,
+  protocolVersion: '2',
+  specDigest: YOPS_STEPS_SPEC_DIGEST,
 });
 
 export class YOpsExecutionError extends Error {
@@ -102,43 +122,42 @@ function assertYOpsState(state: State): void {
   }
 }
 
-function parseOperations(operations: ProtocolValue[]): YOp[] {
-  return operations.map((operation, index) => {
-    if (
-      typeof operation === 'object' &&
-      operation !== null &&
-      !Array.isArray(operation) &&
-      Reflect.ownKeys(operation).includes('source')
-    ) {
-      throw new SchemaInvalidError(
-        'YOps Effect operations cannot carry source metadata; provenance belongs to Statements',
-        `$.operations[${index}].source`
-      );
-    }
+function assertNoInputs(definition: EffectDefinition, inputs: ResolvedInputs): void {
+  if (definition.inputs.length !== 0 || inputs.size !== 0) {
+    throw new UnsupportedSemanticsError('YOps does not define named input semantics');
+  }
+}
 
-    const parsed = YOpSchema.safeParse(operation);
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      throw new SchemaInvalidError(
-        `Invalid YOps operation: ${issue?.message ?? 'unknown validation error'}`,
-        `$.operations[${index}]`
-      );
-    }
-    return parsed.data as YOp;
-  });
+function parseOperation(operation: ProtocolValue, index: number): YOp {
+  if (
+    typeof operation === 'object' &&
+    operation !== null &&
+    !Array.isArray(operation) &&
+    Reflect.ownKeys(operation).includes('source')
+  ) {
+    throw new SchemaInvalidError(
+      'YOps Effect operations cannot carry source metadata; provenance belongs to Statements',
+      `$.operations[${index}].source`
+    );
+  }
+
+  const parsed = YOpSchema.safeParse(operation);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new SchemaInvalidError(
+      `Invalid YOps operation: ${issue?.message ?? 'unknown validation error'}`,
+      `$.operations[${index}]`
+    );
+  }
+  return parsed.data as YOp;
 }
 
 export const yopsMutationDriver: MutationDriver = Object.freeze({
   ...YOPS_MUTATION_DRIVER_REF,
   execute(base: State, definition: EffectDefinition, inputs: ResolvedInputs): State {
     assertYOpsState(base);
-    if (definition.inputs.length !== 0 || inputs.size !== 0) {
-      throw new UnsupportedSemanticsError(
-        'YOps adapter protocol version 1 does not define named input semantics'
-      );
-    }
-
-    const operations = parseOperations(definition.operations);
+    assertNoInputs(definition, inputs);
+    const operations = definition.operations.map(parseOperation);
     const result = applyYOps(yopsStateCodec.decode(base.value) as YValue, operations);
     if (!result.ok) {
       if (result.error === undefined) {
@@ -153,8 +172,23 @@ export const yopsMutationDriver: MutationDriver = Object.freeze({
   },
 });
 
+export const yopsStepsMutationDriver: MutationDriver = Object.freeze({
+  ...YOPS_STEPS_MUTATION_DRIVER_REF,
+  execute(base: State, definition: EffectDefinition, inputs: ResolvedInputs): State {
+    assertYOpsState(base);
+    assertNoInputs(definition, inputs);
+    const done = applySteps(yopsStateCodec.decode(base.value), definition.operations);
+    if (done.ok) return createYOpsState(done.document);
+    const { code, message, step } = done.error;
+    const error = { code, message, op_index: step ?? 0 };
+    if (code === 'WAS_DIFFERENT') throw new YOpsReplayPreconditionFailedError(error);
+    throw new YOpsExecutionError(error);
+  },
+});
+
 export const yopsMutationDrivers: MutationDriverRegistry = new Map([
   [mutationDriverKey(YOPS_MUTATION_DRIVER_REF), yopsMutationDriver],
+  [mutationDriverKey(YOPS_STEPS_MUTATION_DRIVER_REF), yopsStepsMutationDriver],
 ]);
 
 export interface CreateYOpsEffectInput {
@@ -181,7 +215,8 @@ function descriptorsEqual(left: StateDescriptor, right: StateDescriptor): boolea
 }
 
 /**
- * Build one claimed Effect from deterministic replay. Repository-head policy
+ * Build one claimed Effect from deterministic replay. It holds only the five words, whichever
+ * operations the caller used. Repository-head policy
  * remains outside this adapter; expectedBase is a local compare-and-swap guard.
  */
 export function createYOpsEffect(input: CreateYOpsEffectInput): CreatedYOpsEffect {
@@ -196,28 +231,29 @@ export function createYOpsEffect(input: CreateYOpsEffectInput): CreatedYOpsEffec
   const callerOperations = JSON.parse(
     canonicalizeProtocolValue(input.operations as ProtocolValue)
   ) as ProtocolValue[];
-  const parsedOperations = parseOperations(callerOperations);
-  const downshifted = compileYOpsOperationsToPrimitiveProfile({
-    base: yopsStateCodec.decode(input.base.value) as YValue,
-    operations: parsedOperations,
-  });
-  const operations = JSON.parse(
-    canonicalizeProtocolValue(downshifted.operations as unknown as ProtocolValue)
-  ) as ProtocolValue[];
+  const written = yopsStepsFromOperations(
+    yopsStateCodec.decode(input.base.value) as YValue,
+    callerOperations.map((operation, index) =>
+      isStep(operation) ? operation : parseOperation(operation, index)
+    )
+  );
+  if (!written.ok) {
+    const error = { code: written.code, message: written.message, op_index: written.index };
+    if (written.code === YOPS_ERRORS.ASSERTION_FAILED || written.code === 'WAS_DIFFERENT') {
+      throw new YOpsPreconditionFailedError(new YOpsReplayPreconditionFailedError(error));
+    }
+    throw new YOpsExecutionError(error);
+  }
+  return effectOfSteps(input.base, baseDescriptor, written.steps);
+}
+
+function effectOfSteps(base: State, baseDescriptor: StateDescriptor, steps: Step[]) {
   const definition: EffectDefinition = {
-    driver: { ...YOPS_MUTATION_DRIVER_REF },
-    operations,
+    driver: { ...YOPS_STEPS_MUTATION_DRIVER_REF },
+    operations: JSON.parse(canonicalizeProtocolValue(steps as unknown as ProtocolValue)),
     inputs: [],
   };
-  let result: State;
-  try {
-    result = replay(input.base, definition, new Map(), yopsMutationDrivers);
-  } catch (error) {
-    if (error instanceof YOpsReplayPreconditionFailedError) {
-      throw new YOpsPreconditionFailedError(error);
-    }
-    throw error;
-  }
+  const result = replay(base, definition, new Map(), yopsMutationDrivers);
   const effect = parseEffect({
     schema: EFFECT_SCHEMA,
     ...definition,
@@ -227,59 +263,17 @@ export function createYOpsEffect(input: CreateYOpsEffectInput): CreatedYOpsEffec
   return { effect, result };
 }
 
-function isMapping(value: ProtocolValue): value is Record<string, ProtocolValue> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function sameProtocolValue(left: ProtocolValue, right: ProtocolValue): boolean {
-  return canonicalizeProtocolValue(left) === canonicalizeProtocolValue(right);
-}
-
-/**
- * Build a deterministic, base-sensitive top-level replacement Effect.
- *
- * This is the application adapter for callers that hold an exact target YOps
- * State rather than a user-authored operation list. Assertions bind every
- * changed root to the observed Base, so replay cannot silently apply the
- * replacement to a different State.
- */
+/** The Effect between two exact States, for callers that hold the target and no list of edits. */
 export function createYOpsReplacementEffect(
   input: CreateYOpsReplacementEffectInput
 ): CreatedYOpsEffect {
-  assertYOpsState(input.base);
   assertYOpsState(input.target);
-  if (!isMapping(input.base.value) || !isMapping(input.target.value)) {
-    throw new UnsupportedSemanticsError('YOps replacement requires top-level mapping States');
-  }
-
-  const operations: ProtocolValue[] = [];
-  const baseKeys = new Set(Object.keys(input.base.value));
-  const targetKeys = new Set(Object.keys(input.target.value));
-  const keys = [...new Set([...baseKeys, ...targetKeys])].sort();
-  for (const key of keys) {
-    if (key.length === 0 || key.includes('/')) {
-      throw new UnsupportedSemanticsError(
-        `YOps replacement cannot address root key ${JSON.stringify(key)}`
-      );
-    }
-    const inBase = baseKeys.has(key);
-    const inTarget = targetKeys.has(key);
-    const before = input.base.value[key];
-    const after = input.target.value[key];
-    if (inBase && inTarget && sameProtocolValue(before!, after!)) continue;
-    operations.push(
-      inBase
-        ? { assert: { path: key, equals: before as ProtocolValue } }
-        : { assert: { path: key, exists: false } }
-    );
-    operations.push(
-      inTarget ? { set: { path: key, value: after as ProtocolValue } } : { unset: { path: key } }
-    );
-  }
-
   const created = createYOpsEffect({
     base: input.base,
-    operations,
+    operations: yopsStepsBetween(
+      yopsStateCodec.decode(input.base.value) as YValue,
+      yopsStateCodec.decode(input.target.value) as YValue
+    ) as unknown as ProtocolValue[],
     ...(input.expectedBase === undefined ? {} : { expectedBase: input.expectedBase }),
   });
   if (

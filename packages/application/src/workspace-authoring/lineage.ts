@@ -1,5 +1,10 @@
-import type { NativeYOp as YOp } from '@t3x-dev/core';
-import { parseNativeYOpsPath as parsePath } from '@t3x-dev/core';
+import {
+  isYOpsStep,
+  parseNativeYOpsPath as parsePath,
+  type NativeYOp as YOp,
+  type YOpsStep,
+  yopsStepPaths,
+} from '@t3x-dev/core';
 import { applyDraftYOps, isMapping } from './document';
 import { documentPaths, lineageIndexAt, mappingGet, nodeIdForPath, yValuesEqual } from './replay';
 import type { DraftActionLedger, DraftDocument, DraftNodeCard, DraftNodeLineage } from './types';
@@ -138,8 +143,10 @@ export function nextLineage(
   return lineage;
 }
 
-export function operationPaths(operations: readonly YOp[]): readonly string[] {
+/** The places that operations of a Draft or the steps of a commit touch. */
+export function operationPaths(operations: readonly (YOp | YOpsStep)[]): readonly string[] {
   return operations.flatMap((op) => {
+    if (isYOpsStep(op)) return yopsStepPaths(op);
     const fields = Object.values(op)[0] as { path?: string; from?: string; to?: string };
     if ('move' in op) return [op.move.from, op.move.to];
     return typeof fields.path === 'string' ? [fields.path] : [];

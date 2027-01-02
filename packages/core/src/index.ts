@@ -341,12 +341,16 @@ export * from './transition-adapters/schemaAuthoring';
 export {
   applyNativeYOps,
   canonicalNativeYValue,
-  compileNativeYOpsToPrimitives,
+  isYOpsStep,
   type NativeYOp,
   NativeYOpSchema,
   type NativeYValue,
   parseNativeYOpsPath,
   resolveNativeYOpsPath,
+  type YOpsStep,
+  yopsStepPaths,
+  yopsStepsBetween,
+  yopsStepsFromOperations,
 } from './transition-adapters/yopsAuthoring';
 export * from './transition-commits';
 export * from './transition-decisions';

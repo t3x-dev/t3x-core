@@ -65,10 +65,13 @@ export {
   YOPS_DRIVER_PROTOCOL_VERSION,
   YOPS_MUTATION_DRIVER_REF,
   YOPS_SPEC_DIGEST,
+  YOPS_STEPS_MUTATION_DRIVER_REF,
+  YOPS_STEPS_SPEC_DIGEST,
   YOpsExecutionError,
   YOpsPreconditionFailedError,
   yopsMutationDriver,
   yopsMutationDrivers,
+  yopsStepsMutationDriver,
 } from './yopsDriver';
 export {
   createYSchemaContextDescriptor,

@@ -78,12 +78,17 @@ export function evidenceQuotes(
 
 function operationName(operation: ProtocolValue): string | null {
   if (!isRecord(operation)) return null;
-  return Object.keys(operation)[0] ?? null;
+  const word = ['set', 'add', 'remove', 'rename', 'move'].find((name) =>
+    Object.hasOwn(operation, name)
+  );
+  return word ?? Object.keys(operation)[0] ?? null;
 }
 
+/** The words of today, and the operations of Transitions that were saved before them. */
 const DETERMINISTIC_STRUCTURAL_OPERATIONS = new Set(['move', 'nest', 'sort', 'unique']);
 const NON_REPLACEMENT_OPERATIONS = new Set([
   ...DETERMINISTIC_STRUCTURAL_OPERATIONS,
+  'add',
   'append',
   'define',
 ]);
@@ -126,21 +131,28 @@ export function hasDeterministicSourceSupport(
   // The fixed semantic envelope is transport structure, not a source claim. Only
   // recognize the complete canonical bootstrap against an actually empty Base;
   // arbitrary metadata, existing documents and every business value still need support.
-  const bootstrap = [
-    { set: { path: 'domain', value: 't3x.dev/semantic-content' } },
-    { set: { path: 'version', value: 1 } },
-    { set: { path: 'content', value: { trees: [], relations: [] } } },
-  ].map((operation) => canonicalizeProtocolValue(operation));
+  const bootstrap = Object.entries({
+    domain: 't3x.dev/semantic-content',
+    version: 1,
+    content: { trees: [], relations: [] },
+  }).map(([name, value]) => [
+    canonicalizeProtocolValue({ add: value, in: '', name }),
+    canonicalizeProtocolValue({ set: { path: name, value } }),
+  ]);
   const isEmptyDocument = isRecord(base) && Object.keys(base).length === 0;
   const hasCanonicalBootstrap =
     isEmptyDocument &&
     bootstrap.every((expected) =>
-      operations.some((operation) => canonicalizeProtocolValue(operation) === expected)
+      operations.some((operation) => expected.includes(canonicalizeProtocolValue(operation)))
     );
   const values = operations.flatMap((operation) => {
-    if (hasCanonicalBootstrap && bootstrap.includes(canonicalizeProtocolValue(operation)))
+    if (hasCanonicalBootstrap && bootstrap.flat().includes(canonicalizeProtocolValue(operation)))
       return [];
     let supportOperation = operation;
+    if (isRecord(operation) && operationName(operation) === 'add' && isRecord(operation.add)) {
+      const { key: _generatedIdentity, ...sourceBackedValue } = operation.add;
+      supportOperation = { ...operation, add: sourceBackedValue } as ProtocolValue;
+    }
     if (operationName(operation) === 'append' && isRecord(operation)) {
       const payload = operation.append;
       if (isRecord(payload) && isRecord(payload.value)) {
@@ -380,7 +392,7 @@ async function assessGeneration(
   const riskFindings = preparation.bindings.flatMap((binding) => {
     const operations = binding.operationIndexes.map((index) => context.operations[index]!);
     const destructive = operations.some((operation) =>
-      ['drop', 'unset', 'omit'].includes(operationName(operation) ?? '')
+      ['remove', 'drop', 'unset', 'omit'].includes(operationName(operation) ?? '')
     );
     return [
       ...(binding.paths.includes('$')

@@ -16,6 +16,8 @@ import {
   createYOpsReplacementEffect,
   YOPS_MUTATION_DRIVER_REF,
   YOPS_SPEC_DIGEST,
+  YOPS_STEPS_MUTATION_DRIVER_REF,
+  YOPS_STEPS_SPEC_DIGEST,
   YOpsExecutionError,
   YOpsPreconditionFailedError,
   yopsMutationDriver,
@@ -76,6 +78,15 @@ describe('YOps MutationDriver adapter', () => {
       specDigest: YOPS_SPEC_DIGEST,
     });
     expect(Object.isFrozen(YOPS_MUTATION_DRIVER_REF)).toBe(true);
+    // Saved commits name this digest. A change of the words needs a new version, not a new digest.
+    expect(YOPS_STEPS_SPEC_DIGEST).toBe(
+      'sha256:4b2abe18612610795c72641bdc8d97d612c0acd27208d58c73f111243ccc3e1d'
+    );
+    expect(YOPS_STEPS_MUTATION_DRIVER_REF).toEqual({
+      protocol: 't3x.dev/yops',
+      protocolVersion: '2',
+      specDigest: YOPS_STEPS_SPEC_DIGEST,
+    });
   });
 
   it('produces the same Effect identity from the same Base and ordered operations', () => {
@@ -109,7 +120,7 @@ describe('YOps MutationDriver adapter', () => {
     );
   });
 
-  it('downshifts advanced YOps when creating new Effects while replay keeps v1 support', () => {
+  it('writes new Effects in the five words while replay keeps version 1', () => {
     const base = createYOpsState({ service: { ports: [2, 1, 1], meta: { owner: 'ops' } } });
     const created = createYOpsEffect({
       base,
@@ -123,21 +134,13 @@ describe('YOps MutationDriver adapter', () => {
     expect(created.result.value).toEqual({
       service: { ports: [1, 2], meta: { owner: 'ops', tier: 'prod' } },
     });
-    expect(created.effect.operations.map((op) => Object.keys(op as object)[0])).toEqual([
-      'assert',
-      'set',
-      'assert',
-      'set',
-      'assert',
-      'set',
+    expect(created.effect.driver).toEqual(YOPS_STEPS_MUTATION_DRIVER_REF);
+    expect(created.effect.operations).toEqual([
+      { set: '/service/ports/0', to: 1, was: 2 },
+      { set: '/service/ports/2', to: 2, was: 1 },
+      { remove: '/service/ports/1' },
+      { add: 'prod', in: '/service/meta', name: 'tier' },
     ]);
-    expect(created.effect.operations).not.toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ sort: expect.anything() }),
-        expect.objectContaining({ unique: expect.anything() }),
-        expect.objectContaining({ populate: expect.anything() }),
-      ])
-    );
     expect(
       replay(
         base,
@@ -164,22 +167,64 @@ describe('YOps MutationDriver adapter', () => {
 
     expect(created.result).toEqual(target);
     expect(created.effect.operations).toEqual([
-      { assert: { path: 'add', exists: false } },
-      { set: { path: 'add', value: 2 } },
-      { assert: { path: 'remove', equals: 1 } },
-      { unset: { path: 'remove' } },
-      { assert: { path: 'update', equals: 'before' } },
-      { set: { path: 'update', value: 'after' } },
+      { remove: '/remove' },
+      { set: '/update', to: 'after', was: 'before' },
+      { add: 2, in: '', name: 'add' },
     ]);
   });
 
-  it('rejects replacement targets that the versioned YOps path syntax cannot address', () => {
-    expect(() =>
-      createYOpsReplacementEffect({
-        base: createYOpsState({}),
-        target: createYOpsState({ 'invalid/root': true }),
+  it('can replace a name that the paths of version 1 could not write', () => {
+    const target = createYOpsState({ 'a/root': true });
+    const created = createYOpsReplacementEffect({ base: createYOpsState({}), target });
+    expect(created.result).toEqual(target);
+    expect(created.effect.operations).toEqual([{ add: true, in: '', name: 'a/root' }]);
+  });
+
+  it('names the entries of stored trees by their key', () => {
+    const tree = (title: string) => ({
+      content: { trees: [{ key: 'prd', slots: { title }, children: [] }], relations: [] },
+    });
+    const created = createYOpsReplacementEffect({
+      base: createYOpsState(tree('Draft')),
+      target: createYOpsState(tree('Final')),
+    });
+    expect(created.effect.operations).toEqual([
+      { set: '/content/trees/[key=prd]/slots/title', to: 'Final', was: 'Draft' },
+    ]);
+  });
+
+  it('keeps a "was" that no longer fits as a precondition', () => {
+    const base = createYOpsState({ count: 1 });
+    const operations = [{ set: '/count', to: 3, was: 2 }];
+    expect(() => createYOpsEffect({ base, operations })).toThrowError(
+      expect.objectContaining({
+        code: 'STALE_BASE',
+        yopsError: expect.objectContaining({ code: 'WAS_DIFFERENT', op_index: 0 }),
       })
-    ).toThrowError(expect.objectContaining({ code: 'UNSUPPORTED_SEMANTICS' }));
+    );
+    expect(() =>
+      replay(
+        base,
+        { driver: { ...YOPS_STEPS_MUTATION_DRIVER_REF }, operations, inputs: [] },
+        new Map(),
+        yopsMutationDrivers
+      )
+    ).toThrowError(ReplayPreconditionFailedError);
+  });
+
+  it('never reads an old operation as one of the five words, or the other way round', () => {
+    const base = createYOpsState({ count: 0 });
+    const run = (driver: typeof YOPS_MUTATION_DRIVER_REF, operation: object) => () =>
+      replay(
+        base,
+        { driver: { ...driver }, operations: [operation as never], inputs: [] },
+        new Map(),
+        yopsMutationDrivers
+      );
+    expect(run(YOPS_STEPS_MUTATION_DRIVER_REF, setCountToOne)).toThrowError(YOpsExecutionError);
+    expect(run(YOPS_MUTATION_DRIVER_REF, { set: '/count', to: 1 })).toThrowError(
+      expect.objectContaining({ code: 'SCHEMA_INVALID' })
+    );
   });
 
   it('maps explicit YOps assertions and expected Base checks to STALE_BASE', () => {
@@ -320,7 +365,7 @@ describe('YOps MutationDriver adapter', () => {
 
     const unmetPrecondition: Effect = {
       ...effect,
-      operations: [{ assert: { path: 'count', equals: 999 } }],
+      operations: [{ set: '/count', to: 1, was: 999 }],
       result: describeProtocolObject(base),
     };
     await expect(
@@ -329,7 +374,7 @@ describe('YOps MutationDriver adapter', () => {
       code: 'EFFECT_CLAIM_FALSE',
       cause: {
         code: 'REPLAY_PRECONDITION_FAILED',
-        cause: { code: 'ASSERTION_FAILED', op_index: 0 },
+        cause: { code: 'WAS_DIFFERENT', op_index: 0 },
       },
     });
     await expect(verifyEffect(effect, { resolver, drivers: new Map() })).rejects.toMatchObject({

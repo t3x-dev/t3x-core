@@ -45,6 +45,27 @@ The engine returns a structured `DEPRECATED_FIELD` warning when an operation use
 a deprecated field. Warnings never change the deterministic document mutation
 result; they are metadata for callers and migration tooling.
 
+## The five words
+
+Version 2 says every change with five words. Each one changes one fact about a
+thing, and the thing stays the same thing. The contract is `yops-v2.yaml`.
+
+```yaml
+- { set: /trip/budget, to: 4500, was: 4000 }
+- { add: { price: 90 }, in: /trip, name: hotel }
+- { remove: /trip/notes }
+- { rename: /trip/hotel, to: stay }
+- { move: '/trip/days/[date=2027-04-11]', before: '/trip/days/[date=2027-04-10]' }
+```
+
+- `applySteps(document, steps)` does all steps, or none of them.
+- `stepsBetween(before, after)` writes the difference between two documents.
+- `stepsFromOperations(document, operations)` writes operations of version 1 as
+  steps with the same result.
+
+The rest of this page describes version 1, the 18 operations. T3X reads commits
+written with them and no longer writes new ones.
+
 ## Architecture
 
 YOps has three layers, like OpenAPI / Zod / Hono:
