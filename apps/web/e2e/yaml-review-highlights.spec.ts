@@ -21,8 +21,8 @@ test('YAML review preserves multiline text and aligns split rows through the rea
       expectedHead: base,
     });
     await page.goto(`/project/${projectId}/diff?base=${base}&target=${target}`);
-    await page.getByRole('button', { name: 'YAML', exact: true }).click();
-    await page.getByRole('button', { name: 'Split', exact: true }).click();
+    await page.getByRole('tab', { name: 'YAML', exact: true }).click();
+    await page.getByRole('tab', { name: 'Split', exact: true }).click();
     const values = page.locator('[data-review-value]');
     await expect(values).toHaveCount(2);
     expect(await values.allTextContents()).toEqual([before, after]);
@@ -33,7 +33,7 @@ test('YAML review preserves multiline text and aligns split rows through the rea
     expect(left).not.toBeNull();
     expect(right).not.toBeNull();
     expect(Math.abs(left!.y - right!.y)).toBeLessThan(1);
-    await page.getByRole('button', { name: 'Unified', exact: true }).click();
+    await page.getByRole('tab', { name: 'Unified', exact: true }).click();
     await expect(values).toHaveCount(2);
     expect(await values.allTextContents()).toEqual([before, after]);
     await expect(values.locator('[class*="dy-removed-word"]')).toHaveText('old');

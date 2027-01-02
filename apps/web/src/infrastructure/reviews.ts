@@ -1,22 +1,18 @@
 import type {
   OpenReviews,
-  ProjectReviewNeed,
+  ProjectReviewFilter,
   ProjectReviewPage,
-  ProjectReviewState,
   WaitingReviews,
 } from '@/domain/project/reviews';
 import { API_V1, fetchWithTimeout, handleResponse } from './core';
 
 export async function getProjectReviews(
   projectId: string,
-  state: ProjectReviewState,
-  cursor?: string,
-  signal?: AbortSignal,
-  need?: ProjectReviewNeed
+  filter: ProjectReviewFilter,
+  signal?: AbortSignal
 ) {
-  const params = new URLSearchParams({ state });
-  if (need) params.set('need', need);
-  if (cursor) params.set('cursor', cursor);
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(filter)) if (value) params.set(name, value);
   return handleResponse<ProjectReviewPage>(
     await fetchWithTimeout(
       `${API_V1}/projects/${encodeURIComponent(projectId)}/reviews?${params}`,

@@ -112,54 +112,8 @@
   width: 14px;
   height: 14px;
 }
-.viewTabs {
-  height: auto;
-  padding: 0;
-  background: transparent;
-  display: inline-flex;
-  align-items: center;
-  gap: 16px;
-  border-bottom: 1px solid var(--stroke-divider);
-}
-.viewTabs button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 8px 4px;
-  font-size: 13px;
-  font-weight: 500;
-  flex: none;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  color: var(--text-secondary);
-  transition:
-    background-color var(--duration-fast),
-    color var(--duration-fast);
-}
-.viewTabs button:hover {
-  background: var(--state-control-hover, var(--hover-bg));
-  color: var(--text-primary);
-}
-.viewTabs button[aria-selected="true"] {
-  background: transparent;
-  border-bottom-color: var(--state-tab-accent, var(--accent-commit));
-  color: var(--text-primary);
-  font-weight: 600;
-}
-.viewTabs button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -3px;
-  box-shadow: none;
-}
-.viewTabs svg {
-  width: 14px;
-  height: 14px;
-}
 @media (prefers-reduced-motion: reduce) {
-  .actions > :is(a, button),
-  .viewTabs button {
+  .actions > :is(a, button) {
     transition: none;
   }
 }
@@ -872,9 +826,6 @@
 @container (max-width: 660px) {
   .version dl {
     column-gap: 8px;
-  }
-  .version .commitMessage {
-    flex-basis: 100%;
   }
 }
 @container state-page (max-width: 540px) {

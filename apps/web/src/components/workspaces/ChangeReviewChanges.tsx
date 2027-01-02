@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { composeValueLabel } from '@/domain/composePresentation';
 import {
   type FieldChangeGroup,
@@ -52,26 +53,18 @@ export function ChangeReviewChanges({
     >
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--stroke-divider)] px-4 py-2">
         <h2 className="text-sm font-semibold text-[var(--text-primary)]">Changes</h2>
-        <div
-          aria-label="Change view"
-          className="inline-flex rounded-md bg-[var(--surface-panel)] p-0.5 text-xs"
-          role="tablist"
-        >
-          {groups ? (
-            <TabButton
-              active={activeTab === 'fields'}
-              count={fieldChangeCount(groups)}
-              label="Fields"
-              onClick={() => setTab('fields')}
-            />
-          ) : null}
-          <TabButton
-            active={activeTab === 'operations'}
-            count={operations.length}
-            label="Operations"
-            onClick={() => setTab('operations')}
-          />
-        </div>
+        <SegmentedControl
+          ariaLabel="Change view"
+          itemClassName="min-w-0 px-3"
+          items={[
+            ...(groups
+              ? [{ value: 'fields' as const, label: 'Fields', count: fieldChangeCount(groups) }]
+              : []),
+            { value: 'operations' as const, label: 'Operations', count: operations.length },
+          ]}
+          onValueChange={setTab}
+          value={activeTab}
+        />
       </header>
       {activeTab === 'fields' && groups ? (
         <FieldGroups groups={groups} />
@@ -79,34 +72,6 @@ export function ChangeReviewChanges({
         <OperationList operations={operations} />
       )}
     </section>
-  );
-}
-
-function TabButton({
-  active,
-  count,
-  label,
-  onClick,
-}: {
-  active: boolean;
-  count: number;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      aria-selected={active}
-      className={`rounded px-2 py-1 font-medium transition-colors ${
-        active
-          ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-[0_1px_2px_oklch(0_0_0/8%)]'
-          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-      }`}
-      onClick={onClick}
-      role="tab"
-      type="button"
-    >
-      {label} <span className="text-[var(--text-tertiary)]">{count}</span>
-    </button>
   );
 }
 

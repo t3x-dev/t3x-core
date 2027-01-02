@@ -180,7 +180,7 @@ export function StatePageToolbar({
           </div>
         ) : null}
         <div className={inspectionStyles.viewNavigation}>
-          <TabsList aria-label="State views" className={overviewStyles.viewTabs}>
+          <TabsList aria-label="State views">
             {(
               [
                 { id: 'overview', label: 'Overview', icon: Eye },

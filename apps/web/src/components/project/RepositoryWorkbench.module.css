@@ -40,12 +40,6 @@
 }
 
 /* Only the working pane gets a frame; navigation and context sit on the page. */
-.primary {
-  min-width: 0;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--repo-frame-radius);
-  background: var(--surface-card);
-}
 
 @media (max-width: 840px) {
   .shell {

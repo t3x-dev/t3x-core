@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { readFailure } from '@/components/layout/ApiStatus';
+import { ListStates } from '@/components/page/ListStates';
 import { ItemList, ItemRow } from '@/components/page/PageLayout';
-import views from '@/components/reviews/ProjectReviewsPage.module.css';
 import { Button } from '@/components/ui/button';
 import { aboutText, type IssueState, issueHref, issueStatus } from '@/domain/project/issues';
 import { useIssueNames, useProjectIssues } from '@/hooks/projects/useProjectIssues';
@@ -41,13 +41,15 @@ export function IssueList({
   return (
     <section aria-label="Issues" className={styles.list}>
       {(error || !none) && (
-        <nav aria-label="Issue states" className={views.states}>
-          {STATES.map(({ id, label: name }) => (
-            <Link key={id} href={href(id)} aria-current={state === id ? 'page' : undefined}>
-              {name} {data && !error ? <span>{data.counts[id]}</span> : null}
-            </Link>
-          ))}
-        </nav>
+        <ListStates
+          label="Issue states"
+          items={STATES.map((item) => ({
+            ...item,
+            count: error ? undefined : data?.counts[item.id],
+          }))}
+          current={state}
+          href={href}
+        />
       )}
       {error ? (
         <div role="alert" className={`${styles.card} ${styles.empty}`}>

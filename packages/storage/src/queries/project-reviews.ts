@@ -61,8 +61,11 @@ export type ProjectReviewNeed = 'needs_decision' | 'blocked' | 'ready';
 export interface ProjectReviewQuery {
   projectId: string;
   state: 'open' | 'done';
-  /** Only open reviews in this state. The counts always cover every review. */
+  /** Only open reviews in this state. The counts stay those of every state. */
   need?: ProjectReviewNeed;
+  kind?: ProjectReviewRecord['kind'];
+  /** A number such as #4, or words of a title, a branch, or a changed place or value. */
+  q?: string;
   before?: { updatedAt: string; id: string };
   limit: number;
 }
@@ -190,6 +193,34 @@ const reviewRows = sql`rows AS (
       ) last_action ON TRUE
     )`;
 
+/** What `q` looks for. A Draft has no title, so its recorded changes are searched instead. */
+function matches(q: string) {
+  const number = /^#?(\d{1,9})$/.exec(q)?.[1];
+  const byNumber = number
+    ? sql`(
+        EXISTS (SELECT 1 FROM pull_requests p
+          WHERE p.pull_request_id = sorted.object_id AND p.number = ${number}::integer)
+        OR EXISTS (SELECT 1 FROM repository_object_addresses a
+          WHERE a.project_id = sorted.project_id AND a.kind = 'review'
+            AND a.object_id = sorted.object_id AND a.number = ${number}::bigint)
+      )`
+    : sql`FALSE`;
+  if (q.startsWith('#') && number) return byNumber;
+  // A place is stored as day_2 and shown as Day 2.
+  const words = `%${q.replaceAll('_', ' ').replace(/[\\%]/g, '\\$&')}%`;
+  return sql`(${byNumber}
+    OR replace(concat_ws(' ', sorted.branch, sorted.source_branch), '_', ' ') ILIKE ${words}
+    OR EXISTS (SELECT 1 FROM pull_requests p
+      WHERE sorted.kind = 'pull-request' AND p.pull_request_id = sorted.object_id
+        AND replace(concat_ws(' ', p.title, p.description, p.author_id), '_', ' ') ILIKE ${words})
+    OR EXISTS (SELECT 1 FROM transition_review_snapshots s,
+        jsonb_path_query(s.snapshot #> '{transition,change,operations}',
+          'strict $.** ? (@.type() == "string" || @.type() == "number")') AS part
+      WHERE sorted.kind = 'draft' AND s.snapshot_id = sorted.object_id
+        AND replace(regexp_replace(part #>> '{}',
+          '(content/trees/\\[key=candidate\\]/|(children/)?\\[key=|\\])', '', 'g'), '_', ' ') ILIKE ${words}))`;
+}
+
 /**
  * Everything that waits for, or received, a decision: the newest saved Review of
  * each Draft change, and each pull request. Status is derived when reading.
@@ -203,11 +234,16 @@ export async function listProjectReviews(
   /** When each finished review of the last eight days was last updated. */
   finished: string[];
 }> {
+  const q = input.q?.trim();
   const result = await db.execute<
     ProjectReviewCounts & { reviews: ProjectReviewRecord[]; finished: string[] }
   >(sql`
-    WITH ${reviewStates(sql`${input.projectId}`)}, page AS (
-      SELECT * FROM sorted
+    WITH ${reviewStates(sql`${input.projectId}`)}, listed AS (
+      SELECT * FROM sorted WHERE TRUE
+        ${input.kind ? sql`AND kind = ${input.kind}` : sql``}
+        ${q ? sql`AND ${matches(q)}` : sql``}
+    ), page AS (
+      SELECT * FROM listed
       WHERE is_open = ${input.state === 'open'}
         ${input.need ? sql`AND ${NEEDS[input.need]}` : sql``}
         ${input.before ? sql`AND (updated_at, id) < (${input.before.updatedAt}::timestamptz, ${input.before.id})` : sql``}
@@ -217,15 +253,15 @@ export async function listProjectReviews(
     SELECT
       (SELECT COALESCE(jsonb_agg(to_jsonb(rows) - 'sort_at' - 'project_id' ORDER BY sort_at DESC, id DESC), '[]'::jsonb)
         FROM rows) AS reviews,
-      (SELECT count(*)::int FROM sorted WHERE is_open) AS open,
-      (SELECT count(*)::int FROM sorted WHERE NOT is_open) AS done,
-      (SELECT count(*)::int FROM sorted WHERE ${NEEDS.needs_decision}) AS needs_decision,
-      (SELECT count(*)::int FROM sorted WHERE ${NEEDS.blocked}) AS blocked,
-      (SELECT count(*)::int FROM sorted WHERE ${NEEDS.ready}) AS ready,
+      (SELECT count(*)::int FROM listed WHERE is_open) AS open,
+      (SELECT count(*)::int FROM listed WHERE NOT is_open) AS done,
+      (SELECT count(*)::int FROM listed WHERE ${NEEDS.needs_decision}) AS needs_decision,
+      (SELECT count(*)::int FROM listed WHERE ${NEEDS.blocked}) AS blocked,
+      (SELECT count(*)::int FROM listed WHERE ${NEEDS.ready}) AS ready,
       (SELECT COALESCE(jsonb_agg(
           to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') ORDER BY updated_at
         ), '[]'::jsonb)
-        FROM sorted WHERE NOT is_open AND updated_at > NOW() - INTERVAL '8 days') AS finished
+        FROM listed WHERE NOT is_open AND updated_at > NOW() - INTERVAL '8 days') AS finished
   `);
   const [row] = Array.isArray(result)
     ? result

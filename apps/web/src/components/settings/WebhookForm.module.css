@@ -15,62 +15,17 @@
   overflow-y: auto;
 }
 
-.field,
-.enabledRow {
+.field {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.field label,
-.enabledRow > label {
+.field label {
   color: var(--text-primary);
   font-size: 13px;
   font-weight: 600;
   line-height: 18px;
-}
-
-.drawerForm .choiceTrigger {
-  width: 100%;
-  height: 52px;
-  padding: 8px 12px;
-  background: var(--management-control-bg);
-  border-color: var(--stroke-strong);
-}
-
-.choiceTrigger > svg:first-child {
-  width: 20px;
-  height: 20px;
-  color: var(--text-secondary);
-}
-
-.choiceCopy {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  align-items: flex-start;
-  min-width: 0;
-}
-
-.choiceCopy strong {
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 17px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.choiceCopy small {
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--text-tertiary);
-  font-size: 13px;
-  line-height: 15px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .projectSelect {
@@ -81,85 +36,6 @@
   background: var(--management-control-bg);
   border: 1px solid var(--stroke-strong);
   border-radius: var(--radius-control);
-}
-
-.fieldHint {
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 16px;
-  overflow-wrap: anywhere;
-}
-
-.enabledRow > div {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.enabledRow span {
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 16px;
-}
-
-.preview {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 16px;
-  border-top: 1px solid var(--stroke-divider);
-}
-
-.previewTitle {
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 16px;
-}
-
-.previewFlow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  padding: 8px;
-  background: var(--surface-card);
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-control);
-}
-
-.previewFlow > div {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  min-height: 46px;
-  padding: 8px;
-  background: var(--hover-bg);
-  border: 1px solid var(--stroke-divider);
-  border-radius: var(--radius-control);
-}
-
-.previewFlow > div svg {
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  color: var(--text-secondary);
-}
-
-.previewFlow > div span {
-  overflow: hidden;
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 14px;
-  text-overflow: ellipsis;
-}
-
-.previewArrow {
-  width: 16px;
-  height: 16px;
-  color: var(--text-tertiary);
 }
 
 .drawerActions {

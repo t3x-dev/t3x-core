@@ -108,8 +108,7 @@
   overflow-wrap: anywhere;
 }
 
-.sub,
-.footerNote {
+.sub {
   margin: 3px 0 0;
   color: var(--text-secondary);
   font-size: 13px;
@@ -117,8 +116,6 @@
   overflow-wrap: anywhere;
 }
 
-.headerActions,
-.settingsBar,
 .promptRow {
   display: flex;
   flex-wrap: wrap;

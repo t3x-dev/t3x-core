@@ -28,7 +28,8 @@ export type PublicRepositoryView = 'state' | 'schemas' | 'history' | 'reviews' |
 /** What these pages keep in their address. */
 const SEARCH: Record<string, readonly string[]> = {
   community: ['new', 'about', 'state', 'before'],
-  reviews: ['state', 'before'],
+  // Visitors only see pull requests, so a link to only those opens the same list.
+  reviews: ['state', 'before', 'kind'],
   'pull-requests': ['pr', 'prTab'],
 };
 

@@ -266,6 +266,7 @@ export function SchemaStudioExperience({
   const importSource = params?.get('importSource');
   const openModules = params?.get('schemaTools') === 'modules' && !importSource;
   const requested = importSource ? null : params?.get('candidate');
+  const readOnly = canEdit === false || initialSchema?.project.can_edit === false;
 
   const userId = useSessionUserId();
   const draftWorkspaces = useMemo(
@@ -399,14 +400,15 @@ export function SchemaStudioExperience({
   startOnce.current = setupWorkspace;
   useEffect(() => {
     // The person pressed Edit schema, so a missing draft is made without asking again.
-    if (targetsReady && target && takeDraftStart(projectId)) void startOnce.current();
-  }, [projectId, targetsReady, target]);
+    // The right to edit can arrive after the branches, so it waits for that too.
+    if (targetsReady && !readOnly && target && takeDraftStart(projectId)) void startOnce.current();
+  }, [projectId, targetsReady, readOnly, target]);
   const addsToNamedDraft =
     !!requested && workspaces.workspaces.some((item) => item.id === target?.id);
   useEffect(() => {
     // The person pressed Add to schema, so a draft that was only named gets its schema now.
-    if (targetsReady && addsToNamedDraft) void startOnce.current();
-  }, [targetsReady, addsToNamedDraft]);
+    if (targetsReady && !readOnly && addsToNamedDraft) void startOnce.current();
+  }, [targetsReady, readOnly, addsToNamedDraft]);
   const replaceRoute = router.replace;
   useEffect(() => {
     const next = new URLSearchParams(query);
@@ -471,7 +473,6 @@ export function SchemaStudioExperience({
       ? persistedTarget.schemaActivity
       : undefined;
   const initialWorkspace = initialSchema?.workspace;
-  const readOnly = canEdit === false || initialSchema?.project.can_edit === false;
   const initialMatches = Boolean(
     persistedTarget &&
       initialWorkspace?.id === persistedTarget.id &&

@@ -67,7 +67,10 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     };
     const incomplete = await browserReview();
     await page.screenshot({ path: testInfo.outputPath('delivery-blocked.png'), animations: 'disabled' });
-    await expect(page.getByRole('button', { name: 'Commit with override', exact: true })).toBeVisible();
+    // A broken rule has no exception: the values or the rule have to change first.
+    await expect(page.getByText('Commit blocked', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Commit', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Commit with override', exact: true })).toHaveCount(0);
     await change([{ set: { path: 'candidate/items/water/task', value: 'Refresh the water bowl' } }]);
     await page.reload({ waitUntil: 'networkidle' });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -106,30 +109,30 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     expect((await repeatedExport.json()).data.content).toBe(bytes);
     expect(bytes).toContain('Refresh the water bowl');
     await page.screenshot({ path: testInfo.outputPath('delivery-export.png'), animations: 'disabled' });
-    // Later invalid content needs an explicit override that preserves failed checks
-    // and cannot alter the earlier Commit export.
-    const beforeOverride = (await (await request.get(`${endpoint}/authoring`)).json()).data;
+    // Later content that breaks a rule cannot be committed, also not with a reason,
+    // and it cannot alter the earlier Commit export.
+    const beforeEdit = (await (await request.get(`${endpoint}/authoring`)).json()).data;
     const editedResponse = await request.post(`${endpoint}/authoring/actions`, { data: {
-      request_id: randomUUID(), expected_workspace_revision: beforeOverride.workspaceRevision,
-      expected_revision: beforeOverride.compositionRevision, expected_ref_head: beforeOverride.basis.refHead,
+      request_id: randomUUID(), expected_workspace_revision: beforeEdit.workspaceRevision,
+      expected_revision: beforeEdit.compositionRevision, expected_ref_head: beforeEdit.basis.refHead,
       operations: [{ unset: { path: 'candidate/items/water/task' } }],
     } });
     expect(editedResponse.ok(), await editedResponse.text()).toBe(true);
     const edited = (await editedResponse.json()).data;
     const failedReviewResponse = await request.post(`${endpoint}/authoring/reviews`, { data: {
       request_id: randomUUID(), expected_workspace_revision: edited.workspaceRevision,
-      expected_revision: edited.compositionRevision, expected_ref_head: beforeOverride.basis.refHead,
+      expected_revision: edited.compositionRevision, expected_ref_head: beforeEdit.basis.refHead,
     } });
     expect(failedReviewResponse.ok(), await failedReviewResponse.text()).toBe(true);
     const failedReview = (await failedReviewResponse.json()).data.view;
-    const overridePrecondition = { ...failedReview.precondition };
-    delete overridePrecondition.ref_name;
-    delete overridePrecondition.review_digest;
-    const overriddenResponse = await request.post(`${endpoint}/transition/decide`, { data: { transition_id: failedReview.transition_id, precondition: overridePrecondition, outcome: 'overridden', decision_reason: 'Qualification: preserve a failed native check under an explicit override.' } });
-    expect(overriddenResponse.ok(), await overriddenResponse.text()).toBe(true);
-    const overridden = (await overriddenResponse.json()).data;
-    expect(overridden.workspace.schemaReview.verdict).toBe('needs_review');
-    expect(overridden.workspace.schemaReview.gaps.join(' ')).toContain('task');
+    const failedPrecondition = { ...failedReview.precondition };
+    delete failedPrecondition.ref_name;
+    delete failedPrecondition.review_digest;
+    const refused = await request.post(`${endpoint}/transition/decide`, { data: { transition_id: failedReview.transition_id, precondition: failedPrecondition, outcome: 'overridden', decision_reason: 'Qualification: a reason does not get past a broken rule.' } });
+    expect(refused.status(), await refused.text()).toBe(409);
+    expect(await refused.text()).toContain('VALIDATION_FAILED');
+    const unchanged = (await (await request.get(`${endpoint}/authoring`)).json()).data;
+    expect(unchanged.basis.refHead).toBe(commitHash);
     const originalExport = await request.get(`${API_BASE}/commits/${encodeURIComponent(commitHash)}/export?project_id=${projectId}&format=json`);
     expect((await originalExport.json()).data.content).toBe(bytes);
     expect(errors).toEqual([]);

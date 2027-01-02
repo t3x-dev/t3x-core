@@ -39,7 +39,7 @@ const checks = [
     package: 't3x-webui',
     files: [
       'src/__tests__/components/project/ProjectBranchRulesSettings.test.tsx',
-      'src/__tests__/components/project/ProjectReviewsTab.test.tsx',
+      'src/__tests__/components/project/PullRequestPage.test.tsx',
     ],
   },
   {

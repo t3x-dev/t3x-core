@@ -33,8 +33,7 @@
   font-size: 13px;
 }
 
-.backButton:hover,
-.diffFormats button:hover {
+.backButton:hover {
   background: var(--hover-bg);
 }
 
@@ -249,27 +248,6 @@
   flex-wrap: wrap;
   gap: 4px 8px;
   margin-top: 12px;
-}
-
-.diffFormats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  border-bottom: 1px solid var(--stroke-divider);
-}
-
-.diffFormats button {
-  min-height: 32px;
-  padding: 4px 8px;
-  border-bottom: 2px solid transparent;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.diffFormats button[aria-pressed="true"] {
-  border-color: var(--accent-commit);
-  color: var(--text-primary);
-  font-weight: 600;
 }
 
 @media (max-width: 760px) {

@@ -44,10 +44,6 @@ export function isMapping(
   return isDocumentMapping(value);
 }
 
-export function mappingKeys(value: DraftDocument | undefined): readonly string[] {
-  return isMapping(value) ? Object.keys(value) : [];
-}
-
 export function mappingGet(
   value: DraftDocument | undefined,
   path: string

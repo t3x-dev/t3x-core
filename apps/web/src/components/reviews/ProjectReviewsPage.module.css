@@ -1,39 +1,8 @@
-.states {
-  display: flex;
-  gap: 22px;
-  margin-bottom: 16px;
-  border-bottom: 1px solid var(--stroke-default);
-}
-.states a {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  margin-bottom: -1px;
-  border-bottom: 2px solid transparent;
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 500;
-}
-.states a:hover {
-  text-decoration: none;
-}
-.states a[aria-current="page"] {
-  border-bottom-color: var(--accent-commit);
-  color: var(--text-primary);
-}
-.states span {
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-.states .only {
-  margin-left: auto;
-}
 .details {
   display: grid;
   gap: 12px;
 }
-.page .details p {
+.details p {
   margin: 0;
   font-size: 14px;
 }
