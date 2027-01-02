@@ -2294,6 +2294,48 @@ describe('Pull request routes', () => {
     expect((await call(`/${fits.number}/update-branch`)).status).toBe(409);
   });
 
+  it('merges edits of different paragraphs of one text without a question', async () => {
+    const { projectId } = await insertProject(mockDB, testData.project());
+    await insertBranch(mockDB, { projectId, name: 'main' });
+    const commit = (branch: string, ...paragraphs: string[]) =>
+      createRepositoryCommit({
+        projectId,
+        branch,
+        content: {
+          trees: [{ key: 'page', slots: { body: paragraphs.join('\n\n') }, children: [] }],
+          relations: [],
+        },
+        message: branch,
+      });
+    const { hash } = await commit('main', 'One.', 'Two.', 'Three.');
+    await insertBranch(mockDB, {
+      projectId,
+      name: 'feature/pr-flow',
+      parentBranch: 'main',
+      headCommitHash: hash,
+    });
+    await commit('feature/pr-flow', 'One.', 'Two.', 'THREE.');
+    await commit('main', 'ONE.', 'Two.', 'Three.');
+    const { data } = (await openPullRequest(projectId)).data;
+    expect(data.status).toBe('ready');
+    const response = await app.request(
+      `/v1/projects/${projectId}/pull-requests/${data.number}/merge`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          expected_source_commit_id: data.source_commit_id,
+          expected_target_commit_id: data.target_base_commit_id,
+          strategy: 'deterministic_merge',
+        }),
+      }
+    );
+    expect(response.status).toBe(200);
+    const merged = ((await response.json()) as ApiResponse).data;
+    const result = await getRepositorySemanticCommit(mockDB, merged.merge_commit_id, projectId);
+    expect(result?.semanticContent.trees[0].slots.body).toBe('ONE.\n\nTwo.\n\nTHREE.');
+  });
+
   it('closes the issue that a merged pull request fixes, and leaves the others open', async () => {
     const fixture = await createBranchFixture();
     const { projectId } = fixture;

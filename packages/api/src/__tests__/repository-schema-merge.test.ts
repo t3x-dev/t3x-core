@@ -120,6 +120,22 @@ describe('deterministic Schema three-way merge', () => {
     });
   });
 
+  it('joins the choices that both sides added to one field', () => {
+    const choices = (...list: string[]) => withSlots({ title: { type: 'string', enum: list } });
+    const before = choices('must', 'could');
+    const merged = (source: string[], target: string[]) =>
+      mergeSchemaDefinitions(before, choices(...source), choices(...target));
+    const joined = merged(['must', 'should', 'could'], ['must', 'could', 'later']);
+    expect(joined).toMatchObject({ conflicts: [], unresolved: [] });
+    expect(joined.definition?.nodes.requirements.slots?.title).toMatchObject({
+      enum: ['must', 'should', 'could', 'later'],
+    });
+    // One side may also sort them.
+    expect(merged(['could', 'must'], ['must', 'could', 'later']).conflicts).toEqual([]);
+    // A removed choice still needs a person.
+    expect(merged(['must', 'should'], ['must', 'could', 'later']).conflicts).toHaveLength(1);
+  });
+
   it('resolves only exact conflicting paths, including custom scalars, deletion and invalid definitions', () => {
     const source = withSlots({ title: { type: 'string', maxLength: 30 } });
     const target = withSlots({ title: { type: 'string', maxLength: 40 } });
