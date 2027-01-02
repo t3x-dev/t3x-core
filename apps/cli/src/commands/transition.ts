@@ -176,7 +176,10 @@ export function registerTransitionCommands(program: Command): void {
       'Proposal kind: structured_yops, exact_source_import, exact_source_edit, or exact_source_revert',
       'structured_yops'
     )
-    .option('--operations-json <json>', 'Non-empty JSON array of YOps operations')
+    .option(
+      '--operations-json <json>',
+      'Non-empty JSON array of steps: set, add, remove, rename or move'
+    )
     .option('--extraction-candidate-id <id>', 'Server-owned extraction candidate')
     .option('--artifact-json <json>', 'Exact-source artifact selector JSON')
     .option('--root-json <json>', 'Exact-source root material selector JSON')

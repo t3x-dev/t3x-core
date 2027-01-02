@@ -63,7 +63,7 @@ const draft = {
   changes: [
     {
       id: 'weather',
-      operations: [{ set: { path: 'weather', value: { title: '天气为晴天' } } }],
+      operations: [{ add: { title: '天气为晴天' }, in: '', name: 'weather' }],
       claimedOrigin: 'inferred',
       evidencePointers: [],
       basisPointers: [],
@@ -160,10 +160,8 @@ describe('managed Workspace Proposal binding', () => {
       claimedOrigin: 'source_backed',
       operations: [
         {
-          append: {
-            path: 'content/trees/[key=prd]/children/[key=milestones]/children',
-            value: { key: 'interview', slots: { title, sequence: 1 }, children: [] },
-          },
+          add: { key: 'interview', slots: { title, sequence: 1 }, children: [] },
+          in: '/content/trees/[key=prd]/children/[key=milestones]/children',
         },
       ],
       evidencePointers: [
@@ -219,9 +217,7 @@ describe('managed Workspace Proposal binding', () => {
     'invalid JSON',
   ])('repairs %s in its own metered attempt', async (caseName) => {
     const invalid = structuredClone(draft);
-    invalid.changes[0].operations = [
-      { append: { path: 'missing/children', value: 'invalid' } },
-    ] as never;
+    invalid.changes[0].operations = [{ add: 'invalid', in: '/missing/children' }] as never;
     const generate = vi
       .fn<GenerationModel['generate']>()
       .mockResolvedValueOnce({
@@ -284,7 +280,7 @@ describe('managed Workspace Proposal binding', () => {
             changes: [
               {
                 ...draft.changes[0],
-                operations: [{ set: { path: 'content/trees', value: trees } }],
+                operations: [{ set: '/content/trees', to: trees }],
               },
             ],
           },
@@ -353,7 +349,7 @@ describe('Proposal generation targeted repair', () => {
   it('reasks when new-card operations address a missing parent in an empty Draft', async () => {
     const invalid = structuredClone(draft);
     invalid.changes[0].operations = [
-      { append: { path: 'requirements/children', value: { title: '天气为晴天' } } },
+      { add: { title: '天气为晴天' }, in: '/requirements/children' },
     ] as never;
     generateStructured
       .mockResolvedValueOnce({ data: invalid })
@@ -413,7 +409,7 @@ describe('Proposal generation targeted repair', () => {
     expect(generateStructured).toHaveBeenCalledTimes(1);
   });
 
-  it('decodes structured OpenAI values before replaying native operations', async () => {
+  it('decodes structured OpenAI values before replaying the steps', async () => {
     resolveProviderAndModel.mockResolvedValueOnce({
       ok: true,
       providerId: 'openai',
@@ -425,7 +421,7 @@ describe('Proposal generation targeted repair', () => {
       slots: { title: '天气为晴天', acceptance: '展示当前天气', priority: 'should' },
       children: [],
     };
-    const path = 'content/trees/[key=prd]/children/[key=requirements]/children';
+    const place = '/content/trees/[key=prd]/children/[key=requirements]/children';
     const requested = {
       ...input,
       authoring: {
@@ -452,7 +448,15 @@ describe('Proposal generation targeted repair', () => {
         changes: [
           {
             ...draft.changes[0],
-            operations: [{ append: { path, value: { valueJson: JSON.stringify(card) } } }],
+            operations: [
+              {
+                add: { valueJson: JSON.stringify(card) },
+                in: place,
+                name: null,
+                before: null,
+                after: null,
+              },
+            ],
           },
         ],
       }),
@@ -460,7 +464,7 @@ describe('Proposal generation targeted repair', () => {
 
     const generated = await (await model()).generate(requested);
     expect(generated.draft).toMatchObject({
-      changes: [{ operations: [{ append: { path, value: card } }] }],
+      changes: [{ operations: [{ add: card, in: place }] }],
     });
     expect(generateStructured).toHaveBeenCalledOnce();
   });
@@ -472,29 +476,28 @@ describe('Proposal generation targeted repair', () => {
         {
           ...draft.changes[0],
           operations: [
-            { set: { path: 'domain', value: 't3x.dev/semantic-content' } },
-            { set: { path: 'version', value: 1 } },
+            { add: 't3x.dev/semantic-content', in: '', name: 'domain' },
+            { add: 1, in: '', name: 'version' },
             {
-              set: {
-                path: 'content',
-                value: {
-                  trees: [
-                    {
-                      key: 'prd',
-                      slots: {},
-                      children: [
-                        {
-                          key: 'requirements',
-                          slots: {},
-                          children: [
-                            { key: 'weather', slots: { title: '天气为晴天' }, children: [] },
-                          ],
-                        },
-                      ],
-                    },
-                  ],
-                  relations: [],
-                },
+              in: '',
+              name: 'content',
+              add: {
+                trees: [
+                  {
+                    key: 'prd',
+                    slots: {},
+                    children: [
+                      {
+                        key: 'requirements',
+                        slots: {},
+                        children: [
+                          { key: 'weather', slots: { title: '天气为晴天' }, children: [] },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+                relations: [],
               },
             },
           ],
@@ -527,7 +530,7 @@ describe('Proposal generation targeted repair', () => {
         },
       },
     };
-    const path = 'content/trees/[key=prd]/children/[key=requirements]/children';
+    const place = '/content/trees/[key=prd]/children/[key=requirements]/children';
     const titleOnly = {
       ...draft,
       changes: [
@@ -535,10 +538,8 @@ describe('Proposal generation targeted repair', () => {
           ...draft.changes[0],
           operations: [
             {
-              append: {
-                path,
-                value: { key: 'temperature', slots: { title: '气温' }, children: [] },
-              },
+              add: { key: 'temperature', slots: { title: '气温' }, children: [] },
+              in: place,
             },
           ],
         },
@@ -551,14 +552,12 @@ describe('Proposal generation targeted repair', () => {
           ...draft.changes[0],
           operations: [
             {
-              append: {
-                path,
-                value: {
-                  key: 'temperature',
-                  slots: { title: '气温', acceptance: '低于30度' },
-                  children: [],
-                },
+              add: {
+                key: 'temperature',
+                slots: { title: '气温', acceptance: '低于30度' },
+                children: [],
               },
+              in: place,
             },
           ],
         },
@@ -584,7 +583,7 @@ describe('Proposal generation targeted repair', () => {
       changes: [
         {
           ...draft.changes[0],
-          operations: [{ set: { path: 'weather/title', value: '天气为晴天' } }],
+          operations: [{ set: '/weather/title', to: '天气为晴天' }],
         },
       ],
     };
@@ -602,7 +601,7 @@ describe('Proposal generation targeted repair', () => {
   });
 
   describe('a guided edit inside an existing list', () => {
-    const containers = 'workload/containers';
+    const containers = '/workload/containers';
     const current = {
       workload: { containers: [{ name: 'web', image: 'nginx:1.27', ports: [80] }] },
     };
@@ -618,12 +617,13 @@ describe('Proposal generation targeted repair', () => {
       changes: [{ ...draft.changes[0], operations: [operation], ...extra }],
     });
     const wholeList = change({
-      set: { path: containers, value: [{ name: 'web', image: 'nginx:1.28', ports: [80] }] },
+      set: containers,
+      to: [{ name: 'web', image: 'nginx:1.28', ports: [80] }],
     });
 
     it('asks once for the exact field when the whole list was replaced', async () => {
       const exact = change(
-        { set: { path: `${containers}/[name=web]/image`, value: 'nginx:1.28' } },
+        { set: `${containers}/[name=web]/image`, to: 'nginx:1.28' },
         {
           claimedOrigin: 'source_backed',
           evidencePointers: [
@@ -654,7 +654,8 @@ describe('Proposal generation targeted repair', () => {
 
     it('does not ask again for an exact inferred edit', async () => {
       const exact = change({
-        set: { path: `${containers}/[name=web]/image`, value: 'nginx:stable' },
+        set: `${containers}/[name=web]/image`,
+        to: 'nginx:stable',
       });
       generateStructured.mockResolvedValue({ data: exact });
       await (await model()).generate(existing);
@@ -676,7 +677,7 @@ describe('Proposal generation targeted repair', () => {
         },
       },
     };
-    const path = 'content/trees/[key=board]/children/[key=tasks]/children';
+    const place = '/content/trees/[key=board]/children/[key=tasks]/children';
     const requested = {
       ...input,
       instruction: '新建1个卡片标题为气温 内容为低于30度',
@@ -699,18 +700,18 @@ describe('Proposal generation targeted repair', () => {
         },
       },
     };
-    const append = (slots: Record<string, unknown>) => ({
+    const adding = (slots: Record<string, unknown>) => ({
       ...draft,
       changes: [
         {
           ...draft.changes[0],
-          operations: [{ append: { path, value: { key: 'temperature', slots, children: [] } } }],
+          operations: [{ add: { key: 'temperature', slots, children: [] }, in: place }],
         },
       ],
     });
-    generateStructured.mockResolvedValueOnce({ data: append({ name: '气温', status: 'open' }) });
+    generateStructured.mockResolvedValueOnce({ data: adding({ name: '气温', status: 'open' }) });
     expect((await (await model()).generate(requested)).draft).toEqual(
-      append({ name: '气温', status: 'open', notes: ['低于30度'] })
+      adding({ name: '气温', status: 'open', notes: ['低于30度'] })
     );
     expect(generateStructured).toHaveBeenCalledTimes(1);
   });
@@ -732,31 +733,27 @@ describe('Proposal generation targeted repair', () => {
     });
     const correct = withOps([
       {
-        append: {
-          path: 'content/trees/[key=prd]/children/[key=requirements]/children',
-          value: item,
-        },
+        add: item,
+        in: '/content/trees/[key=prd]/children/[key=requirements]/children',
       },
     ]);
 
-    it('keeps sibling cards from a single batch when one append has an invalid destination', async () => {
-      const rootPath = 'content/trees/[key=prd]';
+    it('keeps sibling cards from a single batch when one addition has an invalid destination', async () => {
+      const rootPath = '/content/trees/[key=prd]';
       const collection = `${rootPath}/children/[key=requirements]/children`;
-      const append = (path: string, key: string) => ({
-        append: { path, value: { ...item, key } },
-      });
+      const adding = (place: string, key: string) => ({ add: { ...item, key }, in: place });
       const setup = [
-        { set: { path: 'content', value: root([requirements]).content } },
-        { set: { path: 'domain', value: 't3x.dev/semantic-content' } },
-        { set: { path: 'version', value: 1 } },
+        { add: root([requirements]).content, in: '', name: 'content' },
+        { add: 't3x.dev/semantic-content', in: '', name: 'domain' },
+        { add: 1, in: '', name: 'version' },
       ];
-      const first = append(collection, 'first');
-      const last = append(collection, 'last');
+      const first = adding(collection, 'first');
+      const last = adding(collection, 'last');
       generateStructured.mockResolvedValue({
         data: withOps([
           ...setup,
           first,
-          append(`${rootPath}/children/[key=missing]/children`, 'bad'),
+          adding(`${rootPath}/children/[key=missing]/children`, 'bad'),
           last,
         ]),
       });
@@ -771,10 +768,10 @@ describe('Proposal generation targeted repair', () => {
     });
 
     it('drops a creation and its failed follow-up while keeping an independent card', async () => {
-      const path = 'content/trees/[key=prd]/children/[key=requirements]/children';
-      const create = { append: { path, value: item } };
-      const setInvalidSlot = { set: { path: `${path}/[key=export]/slots/acceptance`, value: 42 } };
-      const independent = { append: { path, value: { ...item, key: 'independent' } } };
+      const place = '/content/trees/[key=prd]/children/[key=requirements]/children';
+      const create = { add: item, in: place };
+      const setInvalidSlot = { set: `${place}/[key=export]/slots/acceptance`, to: 42 };
+      const independent = { add: { ...item, key: 'independent' }, in: place };
       generateStructured.mockResolvedValue({
         data: {
           ...draft,
@@ -804,10 +801,10 @@ describe('Proposal generation targeted repair', () => {
     });
 
     it.each([
-      ['a top-level tree beside the root', 'content/trees', 'UNEXPECTED_ROOT_TREE'],
-      ['an item beside its collection', 'content/trees/[key=prd]/children', 'UNEXPECTED_NODE'],
+      ['a top-level tree beside the root', '/content/trees', 'UNEXPECTED_ROOT_TREE'],
+      ['an item beside its collection', '/content/trees/[key=prd]/children', 'UNEXPECTED_NODE'],
     ])('reasks when the model places %s', async (_label, parent, code) => {
-      const misplaced = withOps([{ append: { path: parent, value: item } }]);
+      const misplaced = withOps([{ add: item, in: parent }]);
       generateStructured
         .mockResolvedValueOnce({ data: misplaced })
         .mockResolvedValueOnce({ data: correct });
@@ -823,10 +820,8 @@ describe('Proposal generation targeted repair', () => {
     it('reasks on a slot value that violates the schema type', async () => {
       const wrongType = withOps([
         {
-          append: {
-            path: 'content/trees/[key=prd]/children/[key=requirements]/children',
-            value: { ...item, slots: { title: 'Export', acceptance: ['Works'] } },
-          },
+          add: { ...item, slots: { title: 'Export', acceptance: ['Works'] } },
+          in: '/content/trees/[key=prd]/children/[key=requirements]/children',
         },
       ]);
       generateStructured
@@ -852,10 +847,8 @@ describe('Proposal generation targeted repair', () => {
     it('accepts a partial Draft with readiness gaps', async () => {
       const partial = withOps([
         {
-          append: {
-            path: 'content/trees/[key=prd]/children/[key=requirements]/children',
-            value: { key: 'export', slots: { title: 'Export' }, children: [] },
-          },
+          add: { key: 'export', slots: { title: 'Export' }, children: [] },
+          in: '/content/trees/[key=prd]/children/[key=requirements]/children',
         },
       ]);
       generateStructured.mockResolvedValue({ data: partial });
