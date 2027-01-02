@@ -11,6 +11,7 @@ import {
   listCommits,
   readCommit,
   readContent,
+  readSchema,
   searchContent,
 } from '../lib/repository-reading';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
@@ -34,7 +35,7 @@ const readingRoute = createRoute({
   request: {
     params: z.object({
       projectId: z.string(),
-      view: z.enum(['content', 'search', 'commits', 'commit', 'compare', 'files']),
+      view: z.enum(['content', 'schema', 'search', 'commits', 'commit', 'compare', 'files']),
     }),
     query: z.object({
       at: at.default('main'),
@@ -81,6 +82,8 @@ readingRoutes.openapi(readingRoute, async (c) => {
     switch (view) {
       case 'content':
         return readContent(db, projectId, input);
+      case 'schema':
+        return readSchema(db, projectId, input);
       case 'search':
         return input.query
           ? searchContent(db, projectId, { ...input, query: input.query })

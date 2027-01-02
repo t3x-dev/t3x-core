@@ -1,11 +1,6 @@
 import { expect, it } from 'vitest';
-import {
-  fieldSummary,
-  ruleWords,
-  schemaFieldChanges,
-  schemaRowChanges,
-  typeWords,
-} from '@/domain/schemas/fieldWords';
+import { fieldSummary, ruleWords, schemaRowChanges, typeWords } from '@/domain/schemas/fieldWords';
+import { schemaFieldChanges } from '@/domain/schemas/schemaChanges';
 import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 
 it.each([
@@ -126,4 +121,39 @@ it('lists only what a person wrote when a project gets its first Schema', () => 
   expect(
     schemaFieldChanges(first, { ...first, name: 'acme/trip', strict: true }).map(({ path }) => path)
   ).toEqual(['name', 'strict']);
+});
+
+it('says a changed rule as one sentence, never as its parts', () => {
+  const rule = { id: 'rest', kind: 'condition', at: 'trip', check: 'named', fields: ['start'] };
+  const named = {
+    says: 'A long trip needs a rest day',
+    takes: ['from'],
+    check: { '!!': { var: 'from' } },
+    examples: { fits: [['a']], breaks: [['']] },
+  };
+  const base = { nodes: {}, rules: [rule], functions: { named } };
+  const one = (before: object, after: object) => schemaFieldChanges(before, after);
+  expect(one({ nodes: {} }, base)).toEqual([
+    {
+      path: 'rest',
+      kind: 'added',
+      before: undefined,
+      after: 'A long trip needs a rest day · In trip',
+    },
+  ]);
+  expect(one(base, { nodes: {} })).toMatchObject([{ path: 'rest', kind: 'removed' }]);
+  expect(one(base, { ...base, rules: [{ ...rule, level: 'warn' }] })).toMatchObject([
+    { kind: 'edited', after: 'A long trip needs a rest day (only warns) · In trip' },
+  ]);
+  expect(one(base, { ...base, rules: [{ ...rule, fields: ['end'] }] })).toMatchObject([
+    { after: 'A long trip needs a rest day · In trip · Now reads trip/end' },
+  ]);
+  const check = { '!': { var: 'from' } };
+  expect(one(base, { ...base, functions: { named: { ...named, check } } })).toMatchObject([
+    { path: 'named', after: 'A long trip needs a rest day · It checks in another way now' },
+  ]);
+  const examples = { fits: [['b']], breaks: [['']] };
+  expect(one(base, { ...base, functions: { named: { ...named, examples } } })).toMatchObject([
+    { path: 'named', after: 'A long trip needs a rest day · Its examples changed' },
+  ]);
 });

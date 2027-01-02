@@ -7,14 +7,18 @@ import {
   getVerifiedTransitionCommitGraph,
   listRepositoryObjectAddresses,
 } from '@t3x-dev/storage';
+import { normalizeYSchemaObject } from '@t3x-dev/yschema';
 import { commitDistances } from './commit-distances';
 import { commitReadFields, listCommitHistoryForRef } from './commit-reading';
+import { semanticSchemaLayout } from './semantic-schema-layout';
 import {
   documentChanges,
   RESULT_CHARS,
   readPart,
   searchDocument,
 } from './workspace-assistant/document-parts';
+import { readCommittedSchemaBinding } from './workspace-schema-review';
+import { schemaRootKeyFromBinding } from './yschema-registry';
 
 /** What the Workspace assistant and connected apps read: small parts, never a whole repository. */
 
@@ -74,6 +78,33 @@ export async function readContent(
   if (!found.digest) return { error: `${at} has no commit yet.` };
   const content = await stateOf(db, projectId, found.digest);
   return content === undefined ? unknown(at) : { at, ...readPart(content, path, from) };
+}
+
+/** What the Schema of a branch or commit asks: every field with its path, limits and meaning. */
+export async function readSchema(
+  db: AnyDB,
+  projectId: string,
+  { at, path, from }: { at: string; path: string; from: number }
+) {
+  const found = await findCommit(db, projectId, at);
+  if (!found) return unknown(at);
+  if (!found.digest) return { error: `${at} has no commit yet.` };
+  const bound = await readCommittedSchemaBinding(db, projectId, found.digest);
+  if (bound?.status !== 'bound' || !bound.definition)
+    return {
+      at,
+      schema: null,
+      note:
+        bound?.status === 'unbound'
+          ? 'This version has no Schema. Any structure can be committed.'
+          : 'T3X cannot tell which Schema this version used.',
+    };
+  const layout = semanticSchemaLayout(
+    normalizeYSchemaObject(bound.definition),
+    schemaRootKeyFromBinding(bound.bindings[0])
+  );
+  // A part is found by its path, and a path needs plain JSON.
+  return { at, ...readPart(JSON.parse(JSON.stringify(layout)) as DraftDocument, path, from) };
 }
 
 export async function searchContent(

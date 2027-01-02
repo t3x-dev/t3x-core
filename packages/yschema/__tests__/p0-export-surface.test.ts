@@ -10,6 +10,7 @@ describe('YSchema public export surface', () => {
       'RuleSchemaError',
       'SCHEMA_FORMATS',
       'SCHEMA_KEY_PATTERN',
+      'SCHEMA_RULE_GUIDE',
       'builtInEsphomeDeviceCoreArtifact',
       'builtInEsphomeDeviceModules',
       'builtInPrdCoreArtifact',

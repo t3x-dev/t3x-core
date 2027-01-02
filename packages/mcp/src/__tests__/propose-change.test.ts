@@ -164,6 +164,33 @@ describe('t3x_propose_change', () => {
     expect(result).not.toHaveProperty('commit');
   });
 
+  it('tells about rules that only warn, and commits', async () => {
+    api.getCredentialContext.mockResolvedValue({ commits_on_branches: true });
+    api.listBranches.mockResolvedValue({ name: 'hotels', head_commit_hash: head });
+    api.decideTransition.mockResolvedValue({ decision_digest: 'decision' });
+    api.commitTransition.mockResolvedValue({ commit_digest: 'commit' });
+    api.listPullRequests.mockResolvedValue({ pull_requests: [] });
+    const warning = { path: 'trip/goal', message: 'goal must have at most 4 words.' };
+    const extra = { code: 'UNDECLARED_FIELD', path: 'trip/note', message: 'note is not named.' };
+    const predicate = {
+      outcome: 'passed',
+      errors: [],
+      gaps: [],
+      warnings: [{ code: 'INVALID_LENGTH', ...warning }, extra],
+    };
+    api.prepareReview.mockResolvedValue({
+      view: {
+        transition_id: 't-1',
+        precondition: { policy_digest: 'policy', review_digest: 'review', ref_name: 'hotels' },
+        transition: { checks: { validation: { runs: [{ predicate }] } } },
+      },
+    });
+    await expect(run({ ref: 'hotels' })).resolves.toMatchObject({
+      status: 'committed',
+      warnings: [warning],
+    });
+  });
+
   it('names the comment that the change answers', async () => {
     const comment = { id: 'pract_1', pull_request_number: 3 };
     await run({ comment });

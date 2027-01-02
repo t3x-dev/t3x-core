@@ -43,7 +43,10 @@ export function conditionSentence(
     }`;
   }
   const check = text(rule.check);
-  const own = Object.hasOwn(functions, check) ? functions[check] : undefined;
+  // A proposed rule brings its own function along.
+  const own =
+    (rule.function as RuleFunction | undefined) ??
+    (Object.hasOwn(functions, check) ? functions[check] : undefined);
   if (own) return own.says;
   const [first, second] = list(rule.fields);
   return conditionWords[check]

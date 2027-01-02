@@ -321,6 +321,14 @@ export function SchemaChangeSettingsEditor({
             rule={{ ...value.definition, id: value.name }}
             rules={[{ id: value.name }]}
             lockName
+            functions={
+              value.definition.function
+                ? ({ [String(value.definition.check)]: value.definition.function } as Record<
+                    string,
+                    RuleFunction
+                  >)
+                : undefined
+            }
             relations={referenceRelations}
             onChange={(definition) =>
               changeDefinition(value.name, { ...definition, id: value.name })
