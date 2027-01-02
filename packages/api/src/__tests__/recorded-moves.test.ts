@@ -14,6 +14,7 @@ import {
   commitMoves,
   entryAtWrittenPath,
   followMoves,
+  lineUpMoves,
   locateEntry,
   movedApart,
   operationMoves,
@@ -22,6 +23,7 @@ import {
 } from '../lib/recorded-moves';
 import {
   commitRepositoryYOpsMerge,
+  decideRepositoryYOpsMerge,
   RepositoryMergeInvalidError,
   reviewRepositoryYOpsMerge,
 } from '../lib/repository-state-transition';
@@ -208,6 +210,20 @@ describe('move paths', () => {
     expect(result.occupied).toHaveLength(1);
   });
 
+  it('writes a move as the five words, with the folders it needs', () => {
+    const result = applyMoves({ a: { x: 1, 'b.yaml': 2 } }, [
+      { from: ['a', 'x'], to: ['a', 'y'] },
+      { from: ['a', 'b.yaml'], to: ['c', 'd/e', 'b.yaml'] },
+    ]);
+    expect(result.steps).toEqual([
+      { rename: '/a/x', to: 'y' },
+      { add: {}, in: '', name: 'c' },
+      { add: {}, in: '/c', name: 'd/e' },
+      { move: '/a/b.yaml', in: '/c/d~1e', name: 'b.yaml' },
+    ]);
+    expect(result.document).toEqual({ a: { y: 1 }, c: { 'd/e': { 'b.yaml': 2 } } });
+  });
+
   it('finds an entry moved to two places', () => {
     const left = [{ from: ['a'], to: ['b'] }];
     expect(movedApart(left, [{ from: ['a'], to: ['c'] }])).toEqual({
@@ -220,6 +236,80 @@ describe('move paths', () => {
   });
 });
 
+describe('lining up two branches', () => {
+  const move = (from: string, to: string) => ({ from: from.split('/'), to: to.split('/') });
+  const base = { a: { x: { n: 1 }, y: 1 }, z: 1 };
+
+  it('moves a folder and what left it, and leaves the side that moved them alone', () => {
+    const source = { b: { y: 1 }, c: { n: 1 }, z: 1 };
+    const target = { a: { x: { n: 2 }, y: 2 }, z: 1 };
+    const lined = lineUpMoves(
+      { base, source, target },
+      { source: [move('a', 'b'), move('b/x', 'c')], target: [] }
+    );
+    expect(lined).toEqual({
+      stuck: null,
+      versions: {
+        base: { b: { y: 1 }, c: { n: 1 }, z: 1 },
+        source,
+        target: { b: { y: 2 }, c: { n: 2 }, z: 1 },
+      },
+    });
+    expect(lined.versions.source).toBe(source);
+  });
+
+  it('leaves everything as it is when nobody edited what moved', () => {
+    const versions = { base, source: { b: base.a, z: 1 }, target: { ...base, z: 2 } };
+    expect(lineUpMoves(versions, { source: [move('a', 'b')], target: [] }).versions).toEqual(
+      versions
+    );
+  });
+
+  it('stops when the new place is taken or also moved', () => {
+    const source = { b: base.a, z: 1 };
+    const edited = { x: { n: 2 }, y: 1 };
+    expect(
+      lineUpMoves(
+        { base, source, target: { a: edited, b: 'other', z: 1 } },
+        { source: [move('a', 'b')], target: [] }
+      ).stuck
+    ).toEqual({ from: 'a', to: 'b', side: 'source' });
+    expect(
+      lineUpMoves(
+        {
+          base: { ...base, d: {} },
+          source: { d: { a: base.a }, z: 1 },
+          target: { a: edited, e: {}, z: 1 },
+        },
+        { source: [move('a', 'd/a')], target: [move('d', 'e')] }
+      ).stuck
+    ).toEqual({ from: 'a', to: 'd/a', side: 'source' });
+  });
+
+  it('takes the relations of a moved section along', () => {
+    const trees = (key: string, n: number, relations: object[]) =>
+      createRepositorySemanticState({
+        trees: [{ key, slots: { n }, children: [] }],
+        relations: relations as never,
+      }).value;
+    const ends = (key: string) => [
+      { from: key, to: key, type: 'follows' },
+      { from: 'a', from_project: 'other', to: key, type: 'follows' },
+    ];
+    const { versions, stuck } = lineUpMoves(
+      {
+        base: trees('a', 1, ends('a')),
+        source: trees('b', 1, ends('b')),
+        target: trees('a', 2, ends('a')),
+      },
+      { source: [move('a', 'b')], target: [] }
+    );
+    expect(stuck).toBeNull();
+    expect(versions.base).toEqual(versions.source);
+    expect(versions.target).toEqual(trees('b', 2, ends('b')));
+  });
+});
+
 describe.each<Stored>(['files', 'trees'])('recorded moves in a project kept as %s', (stored) => {
   it('keeps a move beside its Commit', async () => {
     const { change, moves } = await project(stored);
@@ -227,46 +317,84 @@ describe.each<Stored>(['files', 'trees'])('recorded moves in a project kept as %
     expect(await moves(digest)).toEqual([{ from: OLD.split('/'), to: NEW.split('/') }]);
   });
 
+  const LIMITS = [{ set: { path: `${OLD}/limits`, value: { cpu: 1 } } }];
   it.each([
-    ['main moved the file and the branch edited it', MOVE, EDIT, 'on the target branch'],
-    ['the branch moved the file and main edited it', EDIT, MOVE, 'on the source branch'],
-    [
-      'the branch added a section that main never had',
-      MOVE,
-      [{ set: { path: `${OLD}/limits`, value: { cpu: 1 } } }],
-      'on the target branch',
-    ],
-  ])('stops before leaving a partial file when %s', async (_name, onMain, onBranch, moved) => {
-    const { projectId, change } = await project(stored);
+    ['main moved the file and the branch edited it', MOVE, EDIT, { replicas: 9 }],
+    ['the branch moved the file and main edited it', EDIT, MOVE, { replicas: 9 }],
+    ['the branch added a section', MOVE, LIMITS, { limits: { cpu: 1 } }],
+    ['both moved it and one edited it', MOVE, [...EDIT, ...MOVE], { replicas: 9 }],
+  ])('merges by itself when %s', async (_name, onMain, onBranch, edited) => {
+    const { projectId, change, graph, moves } = await project(stored);
     const targetDigest = await change('main', onMain);
     const sourceDigest = await change('edit', onBranch);
-    await expect(
-      reviewRepositoryYOpsMerge({ db: setup.db, projectId, sourceDigest, targetDigest })
-    ).rejects.toThrow(`"${OLD}" was moved to "${NEW}" ${moved}`);
-  });
-
-  it('merges and keeps the move once both branches use the new path', async () => {
-    const { projectId, change, graph, moves } = await project(stored);
-    const targetDigest = await change('main', MOVE);
-    await change('edit', EDIT);
-    const sourceDigest = await change('edit', MOVE);
     const input = { db: setup.db, projectId, sourceDigest, targetDigest };
     const review = await reviewRepositoryYOpsMerge(input);
-    const [conflict] = review.prepared.conflicts;
-    expect(conflict!.slotConflicts.map((slot) => slot.key)).toEqual(['replicas']);
+    expect(review.changes.filter((one) => one.conflict)).toEqual([]);
     const merged = await commitRepositoryYOpsMerge({
       ...input,
       refName: 'main',
-      decisions: { ...keepAll(review), conflictResolutions: { [conflict!.path]: 'source' } },
+      decisions: await decideRepositoryYOpsMerge({ ...input, choices: {} }),
+      actor,
+      message: 'Merge edit',
+    });
+    const commit = await graph(merged.commitDigest);
+    expect(contentOf(commit)).toEqual({
+      files: {
+        cluster: { 'search.yaml': START.search },
+        apps: { 'checkout.yaml': { ...START.checkout, ...edited } },
+      },
+    });
+    // The commit still starts from what main really holds, and names both real versions.
+    expect(commit.effect.base.digest).toBe((await graph(targetDigest)).effect.result.digest);
+    expect(commit.effect.inputs[1]!.object.digest).toBe(
+      (await graph(sourceDigest)).effect.result.digest
+    );
+    expect(await moves(merged.commitDigest)).toEqual(
+      onBranch.some((operation) => 'move' in operation)
+        ? [{ from: OLD.split('/'), to: NEW.split('/') }]
+        : []
+    );
+  });
+
+  it('asks only about the field that both changed in a moved file', async () => {
+    const { projectId, change, graph } = await project(stored);
+    const targetDigest = await change('main', [
+      ...MOVE,
+      { set: { path: `${NEW}/replicas`, value: 4 } },
+    ]);
+    const sourceDigest = await change('edit', EDIT);
+    const input = { db: setup.db, projectId, sourceDigest, targetDigest };
+    const { changes } = await reviewRepositoryYOpsMerge(input);
+    expect(changes).toMatchObject([
+      { node: NEW, path: '/replicas', conflict: true, source: 9, target: 4 },
+    ]);
+    const merged = await commitRepositoryYOpsMerge({
+      ...input,
+      refName: 'main',
+      decisions: await decideRepositoryYOpsMerge({
+        ...input,
+        choices: { [changes[0]!.id]: 'source' },
+      }),
       actor,
       message: 'Merge edit',
     });
     expect(contentOf(await graph(merged.commitDigest))).toMatchObject({
       files: { apps: { 'checkout.yaml': { ...START.checkout, replicas: 9 } } },
     });
-    expect(await moves(merged.commitDigest)).toEqual([
-      { from: OLD.split('/'), to: NEW.split('/') },
-    ]);
+  });
+
+  it('keeps links to an older place working after both branches moved a file', async () => {
+    const { projectId, change, graph } = await project(stored);
+    const targetDigest = await change('main', MOVE);
+    const sourceDigest = await change('edit', [...EDIT, ...MOVE]);
+    const input = { db: setup.db, projectId, sourceDigest, targetDigest };
+    const merged = await commitRepositoryYOpsMerge({
+      ...input,
+      refName: 'main',
+      decisions: await decideRepositoryYOpsMerge({ ...input, choices: {} }),
+      actor,
+      message: 'Merge edit',
+    });
     for (const [commit, path] of [
       [(await graph(targetDigest)).commit.parents[0]!.digest, OLD],
       [sourceDigest, NEW],
