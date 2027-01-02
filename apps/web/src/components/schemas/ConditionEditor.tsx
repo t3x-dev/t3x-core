@@ -1,17 +1,16 @@
 'use client';
 
-import type { YValue } from '@t3x-dev/yops';
 import type { RuleFunction } from '@t3x-dev/yschema';
-import { useEffect, useState } from 'react';
-import { Input } from '@/components/ui/input';
 import {
   conditionFields,
   conditionSections,
-  conditionSentence,
-  conditionWords,
   type FieldChoice,
   pointsTo,
-} from '@/domain/schemas/conditionRules';
+  type RuleAction,
+} from '@t3x-dev/yschema/edit';
+import { useEffect, useState } from 'react';
+import { Input } from '@/components/ui/input';
+import { conditionSentence, conditionWords } from '@/domain/schemas/conditionRules';
 import { typedValue } from '@/domain/schemas/ruleLines';
 import type { SchemaDefinition, SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import styles from './SchemaDefinitionStructure.module.css';
@@ -65,11 +64,13 @@ function FieldSelect({
 function NeededValues({
   row,
   values,
-  onChange,
+  onValue,
+  onValues,
 }: {
   row?: SchemaFieldRow;
   values: unknown[];
-  onChange: (values: YValue[]) => void;
+  onValue: (value: unknown, held: boolean) => void;
+  onValues: (values: unknown[]) => void;
 }) {
   const written = values.map((value) =>
     typeof value === 'string' ? value : JSON.stringify(value)
@@ -88,13 +89,7 @@ function NeededValues({
             <input
               type="checkbox"
               checked={values.includes(choice)}
-              onChange={(event) =>
-                onChange(
-                  choices.filter((item) =>
-                    item === choice ? event.target.checked : values.includes(item)
-                  )
-                )
-              }
+              onChange={(event) => onValue(choice, event.target.checked)}
             />
             {String(choice)}
           </label>
@@ -109,7 +104,7 @@ function NeededValues({
       value={draft}
       onChange={(event) => {
         setDraft(event.target.value);
-        onChange(
+        onValues(
           event.target.value
             .split(',')
             .map((item) => item.trim())
@@ -127,18 +122,15 @@ export function ConditionEditor({
   rows,
   functions = {},
   here = false,
-  onChange: save,
+  onAction,
 }: {
   rule: SchemaDefinition;
   rows?: SchemaFieldRow[];
   functions?: Record<string, RuleFunction>;
   /** It stands beside a field, so its section is known, and the card has its level. */
   here?: boolean;
-  onChange: (rule: SchemaDefinition) => void;
+  onAction: (action: RuleAction) => void;
 }) {
-  /** A part without a value is left out of what is saved. */
-  const onChange = (next: SchemaDefinition) =>
-    save(Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined)));
   const id = text(rule.id);
   const needed = rule.kind === 'needed_when';
   const check = needed ? 'needed_when' : text(rule.check);
@@ -153,59 +145,14 @@ export function ConditionEditor({
   const lists = fields && { inside: fields.lists, elsewhere: [] };
   const sections = rows && conditionSections(rows);
 
-  function write(check: string, [first = '', second = '', ...more]: string[], at = rule.at) {
-    const base = {
-      id: rule.id,
-      ...(at ? { at } : {}),
-      ...(rule.level === 'warn' ? { level: 'warn' } : {}),
-      ...(rule.description === undefined ? {} : { description: rule.description }),
-    };
-    if (check === 'needed_when')
-      return onChange({ ...base, kind: check, field: first, when: second });
-    onChange({ ...base, kind: 'condition', check, fields: [first, second, ...more] });
-  }
-  /** Another question keeps the fields that still make sense in it. */
-  function ask(next: string) {
-    const taken = Object.hasOwn(functions, next) ? functions[next].takes.length : 2;
-    const free = (fields?.inside ?? []).map(({ value }) => value);
-    const kept = names.filter((name) => !needed || name);
-    if (next === 'points_to') return write(next, pointsTo(kept[0] ?? '', fields?.lists[0]));
-    const filled = [...kept.slice(0, taken), ...free.filter((name) => !kept.includes(name))];
-    const local = next === 'needed_when' ? filled.filter((name) => !name.startsWith('/')) : filled;
-    if (!Object.hasOwn(functions, next)) return write(next, local.slice(0, 2));
-    onChange({
-      ...rule,
-      kind: 'condition',
-      check: next,
-      fields: Array.from({ length: taken }, (_, index) => filled[index] ?? ''),
-      field: undefined,
-      when: undefined,
-      is: undefined,
-    });
-  }
-  const setName = (index: number, name: string) => {
-    if (needed)
-      return onChange({
-        ...rule,
-        [index ? 'when' : 'field']: name,
-        ...(index && { is: undefined }),
-      });
-    if (check === 'points_to' && index === 1)
-      return write(
-        check,
-        pointsTo(
-          names[0] ?? '',
-          fields?.lists.find(({ value }) => value === name)
-        )
-      );
-    onChange({ ...rule, fields: names.map((item, i) => (i === index ? name : item)) });
-  };
+  const setName = (position: number, field: string) =>
+    onAction({ action: 'set_field', position, field });
   const when = fields?.inside.find(({ value }) => value === names[1])?.row;
   const question = (
     <select
       aria-label={`Question for rule ${id}`}
       value={check}
-      onChange={(event) => ask(event.target.value)}
+      onChange={(event) => onAction({ action: 'set_check', check: event.target.value })}
     >
       {!conditionWords[check] && !own && <option value={check}>{check || 'Choose…'}</option>}
       {Object.entries(conditionWords).map(([name, words]) => (
@@ -236,18 +183,7 @@ export function ConditionEditor({
           <select
             aria-label={`Section for rule ${id}`}
             value={text(rule.at)}
-            onChange={(event) => {
-              const at = event.target.value;
-              const local = conditionFields(rows, at).inside.map(({ value }) => value);
-              // Fields of the old section mean nothing in the new one.
-              const next = names.map((name, i) =>
-                name.startsWith('/') || i > 1
-                  ? name
-                  : (local[check === 'on_or_after' ? 1 - i : i] ?? '')
-              );
-              if (needed || !own) write(check, next, at);
-              else onChange({ ...rule, at, fields: next });
-            }}
+            onChange={(event) => onAction({ action: 'set_section', section: event.target.value })}
           >
             {!sections.some(({ value }) => value === text(rule.at)) && (
               <option value={text(rule.at)}>{text(rule.at) || 'Whole schema'}</option>
@@ -298,7 +234,10 @@ export function ConditionEditor({
               key={names[1]}
               row={when}
               values={Array.isArray(rule.is) ? rule.is : []}
-              onChange={(is) => onChange({ ...rule, is: is.length ? is : undefined })}
+              onValue={(value, held) =>
+                onAction({ action: held ? 'add_value' : 'remove_value', value })
+              }
+              onValues={(values) => onAction({ action: 'set_values', values })}
             />
           )}
         </div>
@@ -307,7 +246,7 @@ export function ConditionEditor({
         <LevelSwitch
           of={conditionSentence(rule, functions)}
           level={rule.level === 'warn' ? 'warn' : 'error'}
-          onChange={(level) => onChange({ ...rule, level: level === 'warn' ? level : undefined })}
+          onChange={(level) => onAction({ action: 'set_level', level })}
         />
       )}
     </div>

@@ -1,7 +1,7 @@
+import type { RuleLevel } from '@t3x-dev/yschema/edit';
 import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { PlaceRule } from '@/domain/schemas/placeRules';
-import type { RuleLevel } from '@/domain/schemas/schemaRestrictions';
 import s from './SchemaLevel.module.css';
 
 /** One thing that a schema says. An error is a closed dark line, a warning is a

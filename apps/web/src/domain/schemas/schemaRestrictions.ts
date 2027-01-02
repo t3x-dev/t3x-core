@@ -1,10 +1,8 @@
 import type { SchemaMode } from '@t3x-dev/yschema';
+import type { RuleLevel } from '@t3x-dev/yschema/edit';
 import { limitWords, named, settingNames, typeName } from './ruleNames';
 
 type Definition = Record<string, unknown>;
-
-/** What happens when a value breaks a rule: an error stops a commit, a warning does not. */
-export type RuleLevel = 'error' | 'warn';
 
 /** The one choice that a section has: whether it takes fields that the schema does not name.
  * Schemas made before the rules had a level can also say that every rule here only warns. */
@@ -31,12 +29,6 @@ export function schemaMode(definition: Definition): SchemaMode {
 /** The node's own mode, or undefined when it follows its parent. */
 export function nodeMode(node: Definition): SchemaMode | undefined {
   return isMode(node.mode) ? node.mode : undefined;
-}
-
-/** The same schema with another choice for the fields that it does not name. */
-export function withSchemaMode(definition: Definition, mode?: SchemaMode): Definition {
-  const { mode: _mode, strict: _strict, ...rest } = definition;
-  return mode ? { ...rest, mode } : rest;
 }
 
 /** The choice that holds each section and field: its own, or the one of the place around it. */

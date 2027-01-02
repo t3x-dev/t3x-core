@@ -1,13 +1,14 @@
 'use client';
 
 import { runRuleExamples } from '@t3x-dev/yschema';
+import { newFunction, ownFunctions, type SchemaAction } from '@t3x-dev/yschema/edit';
 import { isSchemaKey } from '@t3x-dev/yschema/names';
 import { Check, FunctionSquare, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NodeRow, NodeRows } from '@/components/changes/NodeRow';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { exampleWords, newFunction, ownFunctions } from '@/domain/schemas/conditionRules';
+import { exampleWords } from '@/domain/schemas/conditionRules';
 import { functionProblem } from '@/domain/schemas/fieldValidation';
 import type { SchemaDefinition } from '@/domain/schemas/schemaFieldEditing';
 import { EditButton } from './EditButton';
@@ -64,30 +65,24 @@ export function OwnFunctions({
   definition,
   rules,
   disabled,
-  onChange,
+  onAction,
 }: {
   definition: SchemaDefinition;
   rules: SchemaDefinition[];
   disabled?: boolean;
-  onChange?: (definition: SchemaDefinition) => void;
+  onAction?: (action: SchemaAction) => void;
 }) {
   const functions = ownFunctions(definition);
   const names = Object.keys(functions);
   const [opened, setOpened] = useState<string>();
   const [editing, setEditing] = useState(false);
-  if (!names.length && !onChange) return null;
-  function write(name: string, value?: unknown) {
-    const { [name]: _old, ...rest } = functions as Record<string, unknown>;
-    const next = value === undefined ? rest : { ...functions, [name]: value };
-    const { functions: _functions, ...schema } = definition;
-    onChange?.(Object.keys(next).length ? { ...schema, functions: next } : schema);
-  }
+  if (!names.length && !onAction) return null;
   return (
     <section aria-label="Own functions">
       <div className={s.sectionTitle}>
         <h3>Own functions</h3>
         <span>{names.length}</span>
-        {onChange && (
+        {onAction && (
           <button
             type="button"
             className={s.add}
@@ -96,7 +91,7 @@ export function OwnFunctions({
               let name = 'new_function';
               for (let n = 2; Object.hasOwn(functions, name) || !isSchemaKey(name); n++)
                 name = `new_function_${n}`;
-              write(name, newFunction);
+              onAction({ action: 'set_function', name, value: newFunction });
               setOpened(name);
               setEditing(true);
             }}
@@ -118,7 +113,7 @@ export function OwnFunctions({
               const rule = functions[name]!;
               const users = rules.filter(({ check }) => check === name).length;
               const open = opened === name;
-              const editable = open && editing && !!onChange;
+              const editable = open && editing && !!onAction;
               const problem = open ? functionProblem(name, rule) : undefined;
               return (
                 <NodeRow
@@ -159,7 +154,7 @@ export function OwnFunctions({
                         <pre className={s.code}>{JSON.stringify(rule.check, null, 2)}</pre>
                       </>
                     )}
-                    {onChange && (
+                    {onAction && (
                       <EditButton
                         what={`function ${name}`}
                         editing={editable}
@@ -172,7 +167,7 @@ export function OwnFunctions({
                         <FunctionText
                           name={name}
                           value={rule}
-                          onChange={(next) => write(name, next)}
+                          onChange={(value) => onAction({ action: 'set_function', name, value })}
                         />
                         <Button
                           size="sm"
@@ -182,7 +177,7 @@ export function OwnFunctions({
                           title={users ? 'A rule uses this function.' : undefined}
                           onClick={() => {
                             setOpened(undefined);
-                            write(name);
+                            onAction({ action: 'remove_function', name });
                           }}
                         >
                           <Trash2 size={14} aria-hidden="true" />

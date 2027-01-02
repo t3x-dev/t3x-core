@@ -7,6 +7,7 @@ import {
   SchemaFieldProperties,
   SchemaFieldValidation,
 } from '@/components/schemas/SchemaDefinitionStructure';
+import { editedField } from './edited';
 
 function setup(initial: Record<string, unknown>, studio = false) {
   const save = vi.fn();
@@ -20,7 +21,7 @@ function setup(initial: Record<string, unknown>, studio = false) {
             kind="slot"
             path="task/title"
             value={value}
-            onChange={setValue}
+            onAction={(action) => setValue((now) => editedField(now, action))}
             studio={studio}
           />
         </SchemaFieldValidation>

@@ -7,6 +7,7 @@ import { FieldRuleEditor } from '@/components/schemas/FieldRuleEditor';
 import { RuleGroups } from '@/components/schemas/RuleCard';
 import { placeRules } from '@/domain/schemas/placeRules';
 import { type SchemaDefinition, schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
+import { edited } from './edited';
 
 afterEach(cleanup);
 
@@ -47,8 +48,8 @@ it('adds, changes and removes a rule between two fields beside the field', () =>
         row={rowOf(definition, 'trip/reference')}
         rows={schemaFieldRows(definition)}
         definition={definition}
-        onChange={vi.fn()}
-        onDefinitionChange={(next) => {
+        onAction={(action) => {
+          const next = edited(definition, action);
           changed(next.rules);
           setDefinition(next);
         }}

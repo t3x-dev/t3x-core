@@ -1,6 +1,7 @@
 'use client';
 
 import type { PublicRepository } from '@t3x-dev/api-client';
+import { sharedRules } from '@t3x-dev/yschema/edit';
 import { UsersRound } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -31,7 +32,6 @@ import {
 } from '@/domain/project/publicRepository';
 import { pullRequestsHref, repositoryBranchHref } from '@/domain/project/repoPath';
 import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
-import { sharedRules } from '@/domain/schemas/schemaRules';
 import { usePublicRepository } from '@/hooks/explore/useExploreData';
 import { useExploreSession } from '@/hooks/explore/useExploreSession';
 import { IssueViewerContext } from '@/hooks/projects/useIssueViewer';

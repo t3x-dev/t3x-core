@@ -1,4 +1,6 @@
 import type { AssistantSchemaSettingsInput } from '@t3x-dev/api-client';
+import { editPart, type PartAction } from '@t3x-dev/yschema/edit';
+import { useState } from 'react';
 import { FieldTypeSelect } from '@/components/schemas/FieldTypeSelect';
 import { editedSettings } from '@/domain/schemas/schemaProposals';
 import {
@@ -26,6 +28,7 @@ export function SchemaProposalEditor({
   onCancel: () => void;
 }) {
   const { action, name, definition } = value;
+  const [refusal, setRefusal] = useState<string>();
   if (action.endsWith('_relation') || action.endsWith('_rule'))
     return (
       <SchemaChangeSettingsEditor
@@ -37,7 +40,11 @@ export function SchemaProposalEditor({
       />
     );
   const field = action.endsWith('_slot');
-  const update = (next: Record<string, unknown>) => onChange(editedSettings(value, name, next));
+  const act = (action: PartAction) => {
+    const next = editPart(field ? 'slot' : 'node', definition, action);
+    setRefusal(next.ok ? undefined : next.reason);
+    if (next.ok) onChange(editedSettings(value, name, next.definition));
+  };
   return (
     <SchemaFieldValidation onValidationChange={onValidationChange}>
       <div className={s.inputs}>
@@ -49,7 +56,13 @@ export function SchemaProposalEditor({
             onChange={(next) => onChange(editedSettings(value, next, definition))}
           />
         )}
-        {field && <FieldTypeSelect path={path} definition={definition} onChange={update} />}
+        {field && (
+          <FieldTypeSelect
+            path={path}
+            definition={definition}
+            onChange={(type) => act({ action: 'set_type', type })}
+          />
+        )}
         <label>
           <input
             type="checkbox"
@@ -57,7 +70,7 @@ export function SchemaProposalEditor({
             onChange={({ target }) =>
               field
                 ? onChange({ ...value, required: target.checked })
-                : update({ ...definition, required: target.checked })
+                : act({ action: 'set_rule', rule: 'required', value: target.checked })
             }
           />
           Required
@@ -68,8 +81,9 @@ export function SchemaProposalEditor({
         kind={field ? 'slot' : 'node'}
         path={path}
         value={definition}
-        onChange={update}
+        onAction={act}
       />
+      {refusal && <p role="alert">{refusal}</p>}
     </SchemaFieldValidation>
   );
 }

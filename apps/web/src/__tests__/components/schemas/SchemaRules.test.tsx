@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { SchemaRules } from '@/components/schemas/SchemaRules';
 import type { SchemaDefinition } from '@/domain/schemas/schemaFieldEditing';
+import { edited } from './edited';
 
 const definition = {
   nodes: {
@@ -55,7 +56,8 @@ it('inserts an explicit path as text and can add or remove a checked connection 
     return (
       <SchemaRules
         definition={schema}
-        onChange={(next) => {
+        onAction={(action) => {
+          const next = edited(schema, action);
           setSchema(next);
           changed(next);
         }}
@@ -80,7 +82,7 @@ it('inserts an explicit path as text and can add or remove a checked connection 
   expect(changed).toHaveBeenLastCalledWith(definition);
 });
 it('opens a rule to read it, and shows its inputs only after Edit', () => {
-  render(<SchemaRules definition={definition} onChange={vi.fn()} />);
+  render(<SchemaRules definition={definition} onAction={vi.fn()} />);
   const shared = within(screen.getByRole('region', { name: 'Shared rules' }));
   fireEvent.click(shared.getByText('guidance'));
   expect(shared.queryByRole('textbox')).not.toBeInTheDocument();
@@ -114,7 +116,8 @@ it('fills in a condition as a sentence, and makes it a warning', () => {
     return (
       <SchemaRules
         definition={schema}
-        onChange={(next) => {
+        onAction={(action) => {
+          const next = edited(schema, action);
           setSchema(next);
           changed(next);
         }}
@@ -166,7 +169,7 @@ it('shows an own function with its examples, and keeps a broken one from being s
       },
     },
   };
-  render(<SchemaRules definition={schema} onChange={changed} />);
+  render(<SchemaRules definition={schema} onAction={changed} />);
   const own = within(screen.getByRole('region', { name: 'Own functions' }));
   fireEvent.click(own.getByText('filled'));
   expect(own.getByText('See Kyoto')).toBeVisible();
