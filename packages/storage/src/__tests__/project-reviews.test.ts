@@ -26,6 +26,7 @@ async function review(input: {
   revision?: number;
   outcome?: string;
   commit?: string;
+  operations?: object[];
   ledger?: object;
   basis?: object;
   schemaReview?: object;
@@ -51,7 +52,10 @@ async function review(input: {
           },
         },
         objects: { commit: input.commit ? { digest: input.commit } : undefined },
-        transition: { decision: { outcome: input.outcome } },
+        transition: {
+          decision: { outcome: input.outcome },
+          change: { operations: input.operations },
+        },
       }),
       JSON.stringify({
         schema: 't3x.application/change-projection/v1',
@@ -263,6 +267,47 @@ it('returns the items that kept their identity at another place', async () => {
     draft: {},
     relocated: [{ from: 'now/list', to: 'later/list' }],
   });
+});
+
+it('finds reviews by kind, number and the words that a person sees', async () => {
+  const at = 'content/trees/[key=candidate]/children/[key=trip]/children/[key=day_2]/slots/hotel';
+  await review({
+    id: 'hotel',
+    workspace: 'hotel',
+    at: '2026-02-04T00:00:00Z',
+    operations: [{ set: { path: at, value: { name: 'Park Inn', price: 240 } } }],
+  });
+  await sql.unsafe(
+    `INSERT INTO repository_object_addresses (project_id, kind, object_id, number)
+     VALUES ('${PROJECT}', 'review', 'rvs_hotel', 77)`
+  );
+  const find = async (input: { q?: string; kind?: 'draft' | 'pull-request' }) =>
+    listProjectReviews(db, { projectId: PROJECT, state: 'open', limit: 50, ...input });
+  const names = async (input: Parameters<typeof find>[0]) =>
+    (await find(input)).reviews.map((item) => item.title ?? item.id);
+  const hotel = ['draft:trn_hotel'];
+  for (const q of ['day 2', 'day_2', 'HOTEL', 'park inn', '240', '77', '#77'])
+    expect(await names({ q }), q).toEqual(hotel);
+  // How the edit is stored is not something a person looks for.
+  for (const q of ['candidate', 'children', '100%', '#240'])
+    expect(await names({ q }), q).toEqual([]);
+  expect(await names({ q: 'read' })).toEqual(['Ready']);
+  expect(await names({ q: 'work', kind: 'draft' })).toEqual([]);
+
+  const all = await find({});
+  const pulls = await find({ kind: 'pull-request' });
+  const drafts = await find({ kind: 'draft' });
+  expect(pulls.reviews.every((item) => item.kind === 'pull-request')).toBe(true);
+  expect(pulls.counts.open).toBe(pulls.reviews.length);
+  expect(pulls.counts.open + drafts.counts.open).toBe(all.counts.open);
+  expect(pulls.counts.done + drafts.counts.done).toBe(all.counts.done);
+  const closed = await listProjectReviews(db, {
+    projectId: PROJECT,
+    state: 'done',
+    kind: 'pull-request',
+    limit: 50,
+  });
+  expect(closed.reviews.map((item) => item.title)).toEqual(['Closed']);
 });
 
 it('counts the open reviews of each listed project like its own review page does', async () => {

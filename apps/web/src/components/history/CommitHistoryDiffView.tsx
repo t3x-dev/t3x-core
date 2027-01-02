@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import { CommittedChanges } from '@/components/diff/CommittedChanges';
 import { Person } from '@/components/shared/Person';
 import { When } from '@/components/shared/When';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { committedStateDiff } from '@/domain/diff/committedStateDiff';
 import { commitByline, shortHash } from '@/domain/format/formatters';
 import { containsCommit, mergeRange } from '@/domain/history/commitRange';
@@ -273,29 +274,18 @@ export function CommitHistoryDiffCard({
       ) : (
         <>
           {(!preview || mode !== 'structure') && (
-            <fieldset className={styles.diffFormats} aria-label="Diff format">
-              <button
-                type="button"
-                aria-pressed={mode === 'structure'}
-                onClick={() => onModeChange('structure')}
-              >
-                Structure diff
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === 'tree'}
-                onClick={() => onModeChange('tree')}
-              >
-                Structure tree
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === 'yaml'}
-                onClick={() => onModeChange('yaml')}
-              >
-                Structure YAML
-              </button>
-            </fieldset>
+            <SegmentedControl
+              ariaLabel="Diff format"
+              className="self-start"
+              itemClassName="min-w-0 px-3"
+              items={[
+                { value: 'structure', label: 'Structure diff' },
+                { value: 'tree', label: 'Structure tree' },
+                { value: 'yaml', label: 'Structure YAML' },
+              ]}
+              onValueChange={onModeChange}
+              value={mode}
+            />
           )}
           <div className={styles.reader} data-tracing={!!trace || undefined}>
             <div>

@@ -1,0 +1,71 @@
+/* The form for the first pull request, and the short notes while one opens. */
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  max-width: var(--project-page-max-width, 1264px);
+  margin: 0 auto 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-surface);
+  background: var(--surface-card);
+  font-size: 13px;
+}
+.page {
+  width: 100%;
+  max-width: var(--project-page-max-width, 1264px);
+  min-width: 0;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 0 var(--project-page-gutter, 24px) 32px;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.frame {
+  overflow-x: auto;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-workbench-group);
+  background: var(--surface-card);
+}
+.startLoading {
+  display: block;
+  padding: 20px 16px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.firstBranch {
+  display: grid;
+  gap: 8px;
+  padding: 24px;
+}
+.firstBranch h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.firstBranch p {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.firstBranch p[role="alert"] {
+  color: var(--status-error);
+}
+.firstBranch > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.firstBranch input {
+  flex: 0 1 320px;
+  min-width: 0;
+}
+@media (max-width: 800px) {
+  .page {
+    padding: 0 var(--design-panel-inset, 16px) 24px;
+  }
+}
+:global(html[data-design="design2"]) .page {
+  padding-block: var(--repo-page-space);
+}

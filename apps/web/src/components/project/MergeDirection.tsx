@@ -1,5 +1,5 @@
 import { ArrowRight, GitBranch } from 'lucide-react';
-import styles from './ProjectReviewsDetail.module.css';
+import styles from './PullRequestDetail.module.css';
 
 /** The branch that gives its changes, and the branch that takes them. */
 export function MergeDirection({ source, target }: { source: string; target: string }) {

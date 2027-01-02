@@ -46,10 +46,10 @@ describe('Review presentation', () => {
     rendered.rerender(<WorkspaceReviewValidation checks={checks} />);
     expect(screen.getByText('1 of 3 failed')).toBeVisible();
     // A failure opens the list without a press.
-    expect(screen.getByRole('group', { name: 'Filter checks' })).toBeVisible();
+    expect(screen.getByRole('tablist', { name: 'Filter checks' })).toBeVisible();
     expect(screen.getByRole('listitem', { name: 'Schema: Not applicable' })).toBeVisible();
     expect(screen.getByRole('listitem', { name: 'Runner: Not recorded' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Failed (1)' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Failed 1' }));
     expect(screen.getByText(/Result differs/)).toBeVisible();
     expect(screen.queryByText('Recorded integrity.')).toBeNull();
     expect(screen.getByText('1 of 3 failed')).toBeVisible();

@@ -60,29 +60,10 @@
   padding-bottom: 8px;
   margin: 0 24px 16px;
 }
-.subjects {
-  display: flex;
-  gap: 16px;
-}
-.subjects button {
-  padding: 8px 4px;
-  border-bottom: 2px solid transparent;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-.subjects button:disabled {
-  color: var(--text-tertiary);
-  cursor: not-allowed;
-}
 .empty {
   font-size: 13px;
   color: var(--text-secondary);
   padding: 16px;
-}
-.subjects button[aria-pressed="true"] {
-  border-bottom-color: var(--accent-commit);
-  color: var(--accent-commit);
-  font-weight: 600;
 }
 .views {
   padding: 4px;
@@ -147,35 +128,6 @@
   position: sticky;
   top: 12px;
 }
-.selectedDetails {
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--stroke-strong);
-  border-radius: var(--corner-control);
-  background: var(--surface-card);
-}
-.selectedDetails > div {
-  padding-inline: 16px;
-}
-.selectedDetailsHeader {
-  border-bottom: 1px solid var(--stroke-divider);
-  padding: 12px 16px;
-}
-.selectedDetailsHeader h2 {
-  font-size: 14px;
-  font-weight: 600;
-}
-.selectedDetailsReason {
-  padding: 12px 16px;
-  border-top: 1px solid var(--stroke-divider);
-  font-size: 13px;
-}
-.selectedDetailsUnavailable {
-  border-top: 1px solid var(--stroke-divider);
-  padding: 16px;
-  color: var(--text-tertiary);
-  font-size: 13px;
-}
 .details {
   padding: 12px 0;
   border-top: 1px solid var(--stroke-divider);
@@ -193,57 +145,6 @@
 }
 .details a {
   text-decoration: underline;
-}
-.draftChecks {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 8px 20px;
-  padding: 16px;
-  border: 1px solid var(--stroke-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface-card);
-  font-size: 13px;
-}
-.draftChecks > div:first-child {
-  grid-column: 1;
-}
-.draftChecks h2 {
-  font-size: 13px;
-  font-weight: 600;
-}
-.draftChecks p {
-  color: var(--text-secondary);
-  line-height: 1.6;
-}
-.draftChecks > p,
-.draftChecks > div[role="alert"] {
-  grid-column: 1 / -1;
-}
-.draftChecks > .validation {
-  grid-column: 1 / -1;
-}
-.draftActions {
-  grid-column: 2;
-  grid-row: 1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.sidebarContent .draftChecks {
-  grid-template-columns: minmax(0, 1fr);
-}
-.sidebarContent .draftActions {
-  grid-area: auto / 1;
-}
-.selection {
-  border-top: 1px solid var(--stroke-divider);
-  padding: 12px 16px;
-}
-.selection > summary {
-  cursor: pointer;
-  font-size: 13px;
-  color: var(--text-secondary);
 }
 .schemaView {
   display: grid;
@@ -381,14 +282,6 @@
   justify-content: space-between;
   gap: 12px;
 }
-.validationTools button {
-  padding: 4px 8px;
-  border-radius: var(--radius-sm);
-}
-.validationTools button[aria-pressed="true"] {
-  color: var(--accent-commit);
-  background: var(--accent-commit-soft);
-}
 .validationList {
   display: grid;
   gap: 12px;
@@ -432,25 +325,6 @@
   gap: 8px 24px;
   border: 0;
   padding: 0 16px;
-}
-.decisionActions {
-  grid-column: 1;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
-  border-top: 1px solid var(--stroke-divider);
-  padding-top: 12px;
-}
-.decisionActions > p,
-.decisionActions > label {
-  flex-basis: 100%;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.decisionActions > p:last-child {
-  text-align: right;
 }
 .comparison {
   display: grid;
@@ -617,13 +491,6 @@
   .body {
     padding-inline: 12px;
   }
-  .draftChecks {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .draftActions {
-    grid-column: 1;
-    grid-row: auto;
-  }
   .comparisonTable td,
   .comparisonTable th {
     padding: 8px 8px;
@@ -637,36 +504,6 @@
   .toolbar {
     margin-inline: 12px;
   }
-}
-
-.fieldActions {
-  padding: 12px 16px;
-  border-top: 1px solid var(--stroke-divider);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.selectedDetailsReason > summary {
-  cursor: pointer;
-  font-weight: 500;
-}
-
-.emptyReview {
-  display: grid;
-  justify-items: start;
-  gap: 12px;
-  padding: 24px;
-  border: 1px solid var(--stroke-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface-card);
-  font-size: 13px;
-}
-.emptyReview h2 {
-  font-size: 16px;
-  font-weight: 600;
-}
-.emptyReview output {
-  color: var(--text-secondary);
 }
 
 .comparisonFilter {
@@ -892,13 +729,6 @@
   .notice,
   .body {
     padding-inline: 12px;
-  }
-  .draftChecks {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .draftActions {
-    grid-column: 1;
-    grid-row: auto;
   }
   .toolbar {
     flex: none;

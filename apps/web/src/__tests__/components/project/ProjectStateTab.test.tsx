@@ -2009,7 +2009,7 @@ describe('ProjectStateTab', () => {
     fireEvent.scroll(viewport, { target: { scrollTop: 235 } });
     fireEvent.click(screen.getByRole('button', { name: 'Code', exact: true }));
     expect(viewport.scrollTop).toBe(0);
-    fireEvent.click(screen.getByRole('button', { name: 'JSON', exact: true }));
+    fireEvent.click(screen.getByRole('tab', { name: 'JSON', exact: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Wrap lines' }));
     fireEvent.click(screen.getByRole('button', { name: 'Back to field prd/summary/audience' }));
     expect(find()).toHaveValue('audience');
@@ -2021,8 +2021,8 @@ describe('ProjectStateTab', () => {
       'prd/summary/audience'
     );
     fireEvent.click(screen.getByRole('button', { name: 'Code', exact: true }));
-    expect(screen.getByRole('button', { name: 'JSON', exact: true })).toHaveAttribute(
-      'aria-pressed',
+    expect(screen.getByRole('tab', { name: 'JSON', exact: true })).toHaveAttribute(
+      'aria-selected',
       'true'
     );
     expect(screen.getByRole('button', { name: 'Wrap lines' })).toHaveAttribute(

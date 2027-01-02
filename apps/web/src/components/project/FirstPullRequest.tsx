@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { getBranchNameError, normalizeBranchName } from '@/domain/project/branchName';
 import { repositoryBranchHref, workspaceShellLocation } from '@/domain/project/repoPath';
 import { useBranches } from '@/hooks/shared/useBranches';
-import styles from './ProjectReviewsList.module.css';
+import styles from './PullRequestPage.module.css';
 import { StartRow } from './RepositoryStart';
 
 export function FirstPullRequest({

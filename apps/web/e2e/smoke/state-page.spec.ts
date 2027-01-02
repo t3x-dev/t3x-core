@@ -131,16 +131,16 @@ test('State page smoke: repository controls, snapshot views, and History remain 
     await expect(codeView).toContainText('summary:');
     await expect(codeView).not.toContainText('trees:');
     await expect(codeView).not.toContainText('slots:');
-    await codeView.getByRole('button', { name: 'JSON', exact: true }).click();
-    await expect(codeView.getByRole('button', { name: 'JSON', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await codeView.getByRole('tab', { name: 'JSON', exact: true }).click();
+    await expect(codeView.getByRole('tab', { name: 'JSON', exact: true })).toHaveAttribute('aria-selected', 'true');
     await codeView.getByRole('button', { name: 'Find in code', exact: true }).click();
     await codeView.getByRole('textbox', { name: 'Find in code' }).fill('Office workers');
     await expect(codeView).toContainText('2 matching lines');
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('state-code-desktop.png') });
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(codeView.getByRole('button', { name: 'Raw', exact: true })).toBeVisible();
-    await codeView.getByRole('button', { name: 'Raw', exact: true }).click();
-    await expect(codeView.getByRole('button', { name: 'Raw', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(codeView.getByRole('tab', { name: 'Raw', exact: true })).toBeVisible();
+    await codeView.getByRole('tab', { name: 'Raw', exact: true }).click();
+    await expect(codeView.getByRole('tab', { name: 'Raw', exact: true })).toHaveAttribute('aria-selected', 'true');
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('state-code-mobile.png') });
     await page.setViewportSize({ width: 1280, height: 720 });
 

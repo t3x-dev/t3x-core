@@ -2,6 +2,7 @@
 
 import { CheckCircle2, CircleAlert, CircleDashed, Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import type { ChangeCheckRow } from '@/domain/workspaces/changeDecision';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import styles from './WorkspaceReviewWorkbench.module.css';
@@ -77,14 +78,16 @@ export function WorkspaceReviewValidation({
       </summary>
       <div className={styles.validationBody}>
         <div className={styles.validationTools}>
-          <fieldset aria-label="Filter checks">
-            <button type="button" aria-pressed={!failedOnly} onClick={() => setFailedOnly(false)}>
-              All ({checks.length})
-            </button>
-            <button type="button" aria-pressed={failedOnly} onClick={() => setFailedOnly(true)}>
-              Failed ({failed})
-            </button>
-          </fieldset>
+          <SegmentedControl
+            ariaLabel="Filter checks"
+            itemClassName="min-w-0 px-3"
+            items={[
+              { value: 'all', label: 'All', count: checks.length },
+              { value: 'failed', label: 'Failed', count: failed },
+            ]}
+            onValueChange={(value) => setFailedOnly(value === 'failed')}
+            value={failedOnly ? 'failed' : 'all'}
+          />
           {actions}
         </div>
         {!checks.length ? (

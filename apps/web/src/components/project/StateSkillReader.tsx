@@ -16,6 +16,7 @@ import {
 import { type ReactNode, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import type { SkillRenderModel } from '@/domain/project/stateViewModel';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { SkillArtifact } from '@/types/api';
@@ -94,28 +95,13 @@ export function StateSkillReader({
               {copied ? 'Copied' : 'Copy'}
             </Button>
           ) : null}
-          <div
-            aria-label="Skill preview representation"
-            className="inline-flex h-7 items-stretch gap-[3px] rounded-xs bg-[var(--surface-app)] p-[1.5px]"
-            role="tablist"
-          >
-            {skillModes.map((nextMode) => (
-              <button
-                aria-selected={mode === nextMode}
-                className={cn(
-                  'min-w-[72px] rounded-xs border border-transparent px-3 text-xs font-medium capitalize text-[var(--text-secondary)] transition-colors',
-                  mode === nextMode &&
-                    'border-[var(--stroke-divider)] bg-[var(--surface-elevated)] text-[var(--text-primary)]'
-                )}
-                key={nextMode}
-                onClick={() => setMode(nextMode)}
-                role="tab"
-                type="button"
-              >
-                {nextMode}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            ariaLabel="Skill preview representation"
+            itemClassName="min-w-[72px] px-3 capitalize"
+            items={skillModes.map((value) => ({ value, label: value }))}
+            onValueChange={setMode}
+            value={mode}
+          />
         </div>
       </header>
 
