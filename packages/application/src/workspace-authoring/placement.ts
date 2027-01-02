@@ -232,8 +232,21 @@ function storedMove(trees: readonly Node[], step: YOpsStep): PlacedMove[] {
   return to.join('\0') === from.join('\0') ? [] : [{ from, to }];
 }
 
+/** An entry goes into the entries of a section, also when the step names only the section. */
+function intoSection(trees: readonly Node[], step: YOpsStep): YOpsStep {
+  const entry =
+    'move' in step
+      ? entryNames(trees, parsePath(yopsPathOfPlace(step.move)))
+      : 'add' in step && step.name === undefined && isNode(step.add);
+  if (!entry || !('in' in step) || step.in === undefined) return step;
+  return entryNames(trees, parsePath(yopsPathOfPlace(step.in)))
+    ? { ...step, in: `${step.in}/children` }
+    : step;
+}
+
 function placeStep(document: StoredTrees, step: YOpsStep): Placing {
   const { trees } = document.content;
+  step = intoSection(trees, step);
   const targets = actsAt(step);
   if (usesStoredPath(document, 'remove' in step ? 'drop' : 'set', targets))
     return { operations: [step], moves: storedMove(trees, step) };

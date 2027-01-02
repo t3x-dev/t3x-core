@@ -137,6 +137,17 @@ describe('placing edits in a document stored as trees', () => {
     expect(() => place({ add: node('day-1.yaml', {}), in: path })).toThrow(/day-1\.yaml/);
   });
 
+  it('puts an entry into a section that the step names without its list', () => {
+    const into = `${root}/children/[key=days]`;
+    const edits = (place: string) => [
+      { move: `${root}/children/[key=trip.yaml]`, in: place },
+      { add: node('notes.yaml', { text: 'x' }), in: place },
+    ];
+    expect(placeDraftEdits(stored, edits(into) as never)).toEqual(
+      placeDraftEdits(stored, edits(`${into}/children`) as never)
+    );
+  });
+
   it('moves an entry to the list of another one by the names people see', () => {
     const move = { from: 'trip_plan/trip.yaml', to: 'trip_plan/days/children' };
     const step = { move: '/trip_plan/trip.yaml', in: '/trip_plan/days/children' };

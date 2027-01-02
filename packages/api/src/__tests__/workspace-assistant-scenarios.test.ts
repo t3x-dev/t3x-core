@@ -528,6 +528,30 @@ describe('Workspace conversation', () => {
     expect(JSON.stringify(saved)).toContain('This is the first commit');
   });
 
+  it('moves an item of a list that it names by a field', async () => {
+    const ask = await fixture('no-schema');
+    const list = `/${service}/steps`;
+    const change = async (operation: unknown) => {
+      const { candidate, scope } = await ask(
+        'Change the steps.',
+        [write([{ operations: [operation], reason: 'You asked for it.' }])],
+        [],
+        rich
+      );
+      await publishWorkspaceGeneration({
+        ...scope,
+        db: setup.db,
+        actor,
+        requestId: 'compose:' + candidate.transitionId,
+        transitionId: candidate.transitionId,
+      });
+      return readWorkspaceAuthoring(setup.db, scope);
+    };
+    await change({ add: [{ id: 'a' }, { id: 'b' }], in: `/${service}`, name: 'steps' });
+    const { current } = await change({ move: `${list}/[id=b]`, before: `${list}/[id=a]` });
+    expect(generationValueAtPath(current, `${service}/steps`)).toEqual([{ id: 'b' }, { id: 'a' }]);
+  });
+
   it('renames an item that the same edit adds', async () => {
     const ask = await fixture();
     const { candidate, scope } = await ask(

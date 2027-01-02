@@ -12,7 +12,7 @@ import {
   compileProposalDraft,
   createYOpsState,
   describeTransitionObject,
-  generationValueAtPath,
+  generationPathChanged,
   type ProposalDraft,
   type ProposalGenerationPreparationV1,
   parseProposalGenerationPreparation,
@@ -126,15 +126,7 @@ export function buildWorkspaceGeneration(input: {
     if (issue) throw new DraftAuthoringConflictError(issue.message);
   }
   for (const binding of input.generation.bindings) {
-    if (
-      binding.paths.every((path) => {
-        const prior = generationValueAtPath(before, path);
-        const next = generationValueAtPath(after, path);
-        return prior === undefined || next === undefined
-          ? prior === next
-          : canonicalizeProtocolValue(prior) === canonicalizeProtocolValue(next);
-      })
-    )
+    if (!binding.paths.some((path) => generationPathChanged(before, after, path)))
       throw new DraftAuthoringConflictError(
         `Generated change group ${binding.groupId} does not change the current Draft`
       );

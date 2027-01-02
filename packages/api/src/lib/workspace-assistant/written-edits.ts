@@ -25,7 +25,7 @@ export const writtenEdits = z
         .min(1)
         .max(50)
         .describe(
-          'The steps in order. A place is the path that you read with "/" in front, such as /trip/days/[id=3]/city. {"set":place,"to":value} changes what is there. {"add":value,"in":place,"name":field} puts in a field that is not there yet. {"add":value,"in":place} adds to the end of a list, or beside an item with "before" or "after": a place. A new item goes into the children of its collection as {"key","slots","children":[]}. {"remove":place} takes something out. {"rename":place,"to":name} and {"move":place,"in":place} keep the value, and move with only "before" or "after" changes the order. Never remove something and add it again elsewhere. Change only the part that differs, never set a whole list or mapping again.'
+          'The steps in order. A place is the path that you read with "/" in front, such as /trip/days/[id=3]/city. {"set":place,"to":value} changes what is there. {"add":value,"in":place,"name":field} puts in a field that is not there yet. {"add":value,"in":place} adds to the end of a list, or beside an item with "before" or "after": a place. A new item has the form of the items beside it: only in a "children" list is that {"key","slots","children":[]}. {"remove":place} takes something out. {"rename":place,"to":name} and {"move":place,"in":place} keep the value, and move with only "before" or "after" changes the order. Never remove something and add it again elsewhere. Change only the part that differs, never set a whole list or mapping again.'
         ),
       quotes: z
         .array(z.string().trim().min(1).max(4000))
