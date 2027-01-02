@@ -85,7 +85,7 @@ import {
   commitPreparedRepositoryTransition,
   TransitionDecisionDeniedError,
 } from './transition-control-plane/lifecycle';
-import { workspaceProvenance } from './workspace-provenance';
+import { mergeProvenance } from './workspace-provenance';
 
 type ActorRef = ProposalStatement['actor'];
 
@@ -601,6 +601,25 @@ export async function prepareRepositoryYOpsMerge(
   };
 }
 
+function provenanceOfMerge(
+  input: PrepareRepositoryYOpsMergeInput,
+  context: RepositoryMergeContext,
+  schema: RepositoryMergedSchema,
+  tree: ProtocolValue
+) {
+  const commits = (['source', 'target'] as const).flatMap((side) =>
+    isDeepStrictEqual(schema.sides[side], schema.definition)
+      ? [
+          {
+            digest: input[`${side}Digest`],
+            tree: mergedSchemaContent(context[side].state, schema.rootKey).tree as ProtocolValue,
+          },
+        ]
+      : []
+  );
+  return mergeProvenance(input.db, input.projectId, schema.contentSources, tree, commits);
+}
+
 /** Shared readiness/execution validation against the actual content conflict decisions. */
 export async function inspectRepositoryYOpsMergeSchema(
   input: PrepareRepositoryYOpsMergeInput & { decisions?: MergeDecision }
@@ -628,13 +647,7 @@ export async function inspectRepositoryYOpsMergeSchema(
     };
   }
   const { tree } = mergedSchemaContent(result, schema.rootKey);
-  const provenance = await workspaceProvenance(
-    input.db,
-    input.projectId,
-    { sourceBundle: schema.contentSources },
-    tree as ProtocolValue,
-    { workspaceId: undefined }
-  );
+  const provenance = await provenanceOfMerge(input, context, schema, tree as ProtocolValue);
   const problemsWith = (contract: RepositoryMergedSchema) => {
     const validation = validateRepositoryMergedSchema(
       result,
@@ -960,12 +973,11 @@ async function commitRepositoryYOpsMergeInTransaction(
           mergedState,
           context.schema,
           { id: `repository-merge:${input.targetDigest}:${input.sourceDigest}`, recordedAt },
-          await workspaceProvenance(
-            input.db,
-            input.projectId,
-            { sourceBundle: context.schema.contentSources },
-            mergedSchemaContent(mergedState, context.schema.rootKey).tree as ProtocolValue,
-            { workspaceId: undefined }
+          await provenanceOfMerge(
+            input,
+            context,
+            context.schema,
+            mergedSchemaContent(mergedState, context.schema.rootKey).tree as ProtocolValue
           )
         )
       : null;

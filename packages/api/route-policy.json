@@ -1237,6 +1237,14 @@
     {
       "source": "pull-requests.openapi.ts",
       "method": "POST",
+      "path": "/v1/projects/{projectId}/pull-requests/{number}/update-branch",
+      "policy": "project",
+      "rationale": "Project access plus the same propose, decide, Commit and ref-advance authority on the source branch as any other commit to it; a conflict is never decided here.",
+      "action": "project:edit"
+    },
+    {
+      "source": "pull-requests.openapi.ts",
+      "method": "POST",
       "path": "/v1/projects/{projectId}/pull-requests/{number}/merge",
       "policy": "project",
       "rationale": "Project access plus decide, Commit and ref-advance authority for machine principals; server-selected protected-ref policy, exact reviewed heads and independent proposer/decider identities remain authoritative.",

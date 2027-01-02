@@ -234,6 +234,40 @@ export async function workspaceProvenance(
   return provenance;
 }
 
+const valueAt = (tree: ProtocolValue, path: string) => {
+  let value: unknown = tree;
+  for (const key of path.split('/')) {
+    if (!isRecord(value) || !Object.hasOwn(value, key)) return undefined;
+    value = value[key];
+  }
+  return canonicalizeProtocolValue(value as ProtocolValue);
+};
+
+/**
+ * Evidence for the result of a merge: the sources of both commits, and the values that either
+ * commit already decided. As in a Draft, pass a commit only when its Schema is the merged one,
+ * since a new Schema can require evidence nobody has reviewed.
+ */
+export async function mergeProvenance(
+  db: AnyDB,
+  projectId: string,
+  sourceBundle: unknown[],
+  tree: ProtocolValue,
+  commits: { digest: string; tree: ProtocolValue }[]
+): Promise<ProvenanceIndex> {
+  const provenance = { ...(await attachedEvidence(db, projectId, { sourceBundle }, tree)) };
+  for (const path of leafPaths(tree)) {
+    const value = valueAt(tree, path);
+    for (const commit of commits)
+      if (valueAt(commit.tree, path) === value)
+        provenance[path] = [
+          ...(provenance[path] ?? []),
+          { origin: 'user_evidence', sourceId: `commit:${commit.digest}` },
+        ];
+  }
+  return provenance;
+}
+
 async function attachedEvidence(
   db: AnyDB,
   projectId: string,

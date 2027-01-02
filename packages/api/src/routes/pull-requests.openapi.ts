@@ -90,6 +90,7 @@ import { pullRequestPage } from '../lib/review-page';
 import {
   deriveTrustedTransitionPrincipal,
   resolveCompatibilityTransitionAuthority,
+  resolveCompatibilityTransitionWriteAuthority,
   TransitionPolicyBindingRequiredError,
   TransitionProjectScopeDeniedError,
   TransitionScopeDeniedError,
@@ -98,6 +99,7 @@ import {
 } from '../lib/transition-authority';
 import { webhookDispatcher } from '../lib/webhook-dispatcher';
 import { synchronizeCleanBranchWorkspaces } from '../lib/workspace-reconciliation';
+import { pinoLogger } from '../middleware/logger';
 import { buildPipelineContext } from '../ops/context';
 import { MergeError, mapMergeServiceError, mergeExecuteOp, mergePrepareOp } from '../ops/merge';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
@@ -224,6 +226,8 @@ const PullRequestDetailSchema = PullRequestSchema.extend({
   required_action: z.object({ kind: z.literal('schema_migration'), branch: z.string() }).nullable(),
   /** The target branch asks for another reviewer, and the person who reads this is the author. */
   needs_another_reviewer: z.boolean(),
+  /** The target branch has commits that the source branch does not have yet. */
+  can_update_branch: z.boolean(),
 });
 
 const PullRequestListResponseSchema = z.object({
@@ -314,6 +318,8 @@ function toApiActivity(activity: StoredPullRequestActivity): ApiPullRequestActiv
   };
 }
 
+type Db = Awaited<ReturnType<typeof getDB>>;
+
 const readerOf = (c: Context) => deriveTrustedTransitionPrincipal(getRequestPrincipal(c)).actor;
 
 async function toApiDetail(db: AnyDB, pullRequest: StoredPullRequest, reader: ActorRef) {
@@ -331,6 +337,15 @@ async function toApiDetail(db: AnyDB, pullRequest: StoredPullRequest, reader: Ac
   const readinessCurrent =
     source?.headCommitHash === pullRequest.sourceCommitHash &&
     target?.headCommitHash === pullRequest.targetBaseCommitHash;
+  const canUpdateBranch =
+    !FINISHED_STATUSES.includes(pullRequest.status as PullRequestStatus) &&
+    pullRequest.sourceBranch !== 'main' &&
+    // The copy writes this branch. It sends its own commits.
+    !activity.some((item) => item.type === 'copy_sent') &&
+    !!source?.headCommitHash &&
+    !!target?.headCommitHash &&
+    (await commitDistances(db, pullRequest.projectId, source.headCommitHash, target.headCommitHash))
+      .behind > 0;
   return {
     ...toApiPullRequest(pullRequest),
     ...pullRequestPage(addresses.get(pullRequest.projectId)?.canonical_path, pullRequest.number),
@@ -365,6 +380,7 @@ async function toApiDetail(db: AnyDB, pullRequest: StoredPullRequest, reader: Ac
         decider: reader,
         policy: rule.policy,
       })),
+    can_update_branch: canUpdateBranch,
   };
 }
 
@@ -1107,6 +1123,38 @@ async function keptDecision(
     if (error instanceof MergePathError || error instanceof MergeError) return undefined;
     throw error;
   }
+}
+
+/**
+ * Call this after a commit. Each open pull request whose target branch has a newer commit is tried
+ * against it now, and not on the day somebody wants to merge. The branches stay as they are. Nobody
+ * waits for this: a pull request that could not be tried here is tried when its page opens.
+ */
+export function checkOpenPullRequests(c: Context, db: Db, projectId: string) {
+  const actor = readerOf(c);
+  const tryAll = async () => {
+    const pipelineContext = {
+      ...(await buildPipelineContext(c, projectId)),
+      // The request is over before the checks are.
+      abortSignal: undefined,
+    };
+    const open = await listPullRequestsByProject(db, projectId, [
+      'open',
+      'checking',
+      'ready',
+      'blocked',
+    ]);
+    for (const { number, targetBranch, targetBaseCommitHash } of open) {
+      const target = await findBranchByName(db, projectId, targetBranch);
+      if (target?.headCommitHash === targetBaseCommitHash) continue;
+      await runPullRequestReadiness(db, { projectId, number, actor, pipelineContext }).catch(
+        (err) => pinoLogger.warn({ err, projectId, number }, 'pull request not checked')
+      );
+    }
+  };
+  void tryAll().catch((err) =>
+    pinoLogger.warn({ err, projectId }, 'open pull requests not checked')
+  );
 }
 
 /** Prepare the deterministic merge for an active PR and record its readiness checks. */
@@ -2470,6 +2518,64 @@ pullRequestRoutes.openapi(reopenPullRequestRoute, async (c) => {
   }
 });
 
+/** Why a merge did not happen, in the same words for every merge of a pull request. */
+function mergeFailure(c: Context, error: unknown) {
+  if (
+    error instanceof TransitionScopeDeniedError ||
+    error instanceof TransitionProjectScopeDeniedError
+  ) {
+    return c.json(errorBody(error.code, error.message), 403);
+  }
+  if (
+    error instanceof TransitionPolicyBindingRequiredError ||
+    error instanceof TransitionReviewStaleError
+  ) {
+    return c.json(errorBody(error.code, error.message), 409);
+  }
+  // Another merge reached the target branch first. Nothing of this one is saved.
+  if (error instanceof TransitionHeadConflictError) {
+    return c.json(
+      errorBody(
+        'PULL_REQUEST_HEAD_CHANGED',
+        'The target branch moved while this pull request was merging. Nothing was merged. Rerun readiness before merging.'
+      ),
+      409
+    );
+  }
+  if (error instanceof RepositoryStateDecisionDeniedError) {
+    return c.json(
+      errorBody('DECISION_NOT_PERMITTED', error.message, { failures: error.failures }),
+      409
+    );
+  }
+  if (error instanceof MergeError) {
+    if (error.code === 'PULL_REQUEST_NOT_FOUND') {
+      return c.json(errorBody(error.code, error.message), 404);
+    }
+    if (
+      error.code === 'INVALID_MERGE_CHOICE' ||
+      error.code === 'INVALID_MERGE_PATH' ||
+      error.code === 'INVALID_MERGE_RELATION' ||
+      error.code === 'PULL_REQUEST_NOT_READY' ||
+      error.code === 'PULL_REQUEST_EXPECTATION_MISMATCH' ||
+      error.code === 'PULL_REQUEST_HEAD_CHANGED' ||
+      error.code === 'PULL_REQUEST_MERGE_NOT_PREPARED' ||
+      error.code === 'SCHEMA_MIGRATION_REQUIRED' ||
+      error.code === 'SCHEMA_EVIDENCE_INVALID' ||
+      error.code === 'UNRESOLVED_CONFLICTS'
+    ) {
+      return c.json(errorBody(error.code, error.message, error.details), 409);
+    }
+  }
+  return c.json(
+    errorBody(
+      'PULL_REQUEST_MERGE_FAILED',
+      error instanceof Error ? error.message : 'Pull request merge failed.'
+    ),
+    500
+  );
+}
+
 const mergePullRequestRoute = createRoute({
   method: 'post',
   path: '/v1/projects/{projectId}/pull-requests/{number}/merge',
@@ -2812,6 +2918,7 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
         409
       );
     }
+    checkOpenPullRequests(c, db, projectId);
     webhookDispatcher.dispatch(
       'merge.completed',
       {
@@ -2829,59 +2936,109 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
       200
     );
   } catch (error) {
-    if (
-      error instanceof TransitionScopeDeniedError ||
-      error instanceof TransitionProjectScopeDeniedError
-    ) {
-      return c.json(errorBody(error.code, error.message), 403);
-    }
-    if (
-      error instanceof TransitionPolicyBindingRequiredError ||
-      error instanceof TransitionReviewStaleError
-    ) {
-      return c.json(errorBody(error.code, error.message), 409);
-    }
-    // Another merge reached the target branch first. Nothing of this one is saved.
-    if (error instanceof TransitionHeadConflictError) {
-      return c.json(
-        errorBody(
-          'PULL_REQUEST_HEAD_CHANGED',
-          'The target branch moved while this pull request was merging. Nothing was merged. Rerun readiness before merging.'
-        ),
-        409
+    return mergeFailure(c, error);
+  }
+});
+
+const updateBranchRoute = createRoute({
+  method: 'post',
+  path: '/v1/projects/{projectId}/pull-requests/{number}/update-branch',
+  tags: ['Pull requests'],
+  summary: 'Merge the target branch into the branch of a pull request',
+  request: {
+    params: z.object({ projectId: z.string().min(1), number: z.coerce.number().int().positive() }),
+  },
+  responses: {
+    200: {
+      description: 'The branch has every commit of the target branch',
+      content: { 'application/json': { schema: SuccessResponseSchema(PullRequestDetailSchema) } },
+    },
+    403: {
+      description: 'Credential lacks required Transition authority',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: 'Project or pull request not found',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    409: {
+      description: 'The two branches do not fit, or nothing is missing',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    500: {
+      description: 'The branch was not updated',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+pullRequestRoutes.openapi(updateBranchRoute, async (c) => {
+  const { number, projectId } = c.req.valid('param');
+  const { access, db } = await requireProject(c, projectId);
+  if (access instanceof Response) return access;
+  const pipelineContext = await buildPipelineContext(c, projectId);
+  try {
+    const contextAuthor = await getAuthorFromContext(c);
+    const updated = await db.transaction(async (tx) => {
+      await acquirePullRequestLock(tx, projectId, number);
+      const pullRequest = await findPullRequestByNumber(tx, projectId, number);
+      if (!pullRequest) throw new MergeError('PULL_REQUEST_NOT_FOUND', 'Pull request not found.');
+      const { principal, policyBinding } = await resolveCompatibilityTransitionWriteAuthority({
+        db: tx,
+        apiKey: transitionApiKey(c),
+        projectId,
+        refName: pullRequest.sourceBranch,
+      });
+      const detail = await toApiDetail(tx, pullRequest, principal.actor);
+      const { source_commit_id: source, target_commit_id: target } = detail.current_heads;
+      if (!detail.can_update_branch || !source || !target)
+        throw new MergeError('PULL_REQUEST_NOT_READY', 'This branch has nothing to update.');
+      const context = { ...pipelineContext, db: tx as AnyDB };
+      // Here the branch of the pull request is the one that receives the commits.
+      const merge = { project_id: projectId, source_hash: target, target_hash: source };
+      const { prepared } = await collectResult(runOperation(mergePrepareOp, merge, context));
+      const { commit } = await collectResult(
+        runOperation(
+          mergeExecuteOp,
+          {
+            ...merge,
+            prepared,
+            decisions: await decideRepositoryYOpsMerge({
+              db: tx,
+              projectId,
+              sourceDigest: target,
+              targetDigest: source,
+              choices: {},
+            }),
+            message: `Merge ${pullRequest.targetBranch} into ${pullRequest.sourceBranch}`,
+            branch: pullRequest.sourceBranch,
+            author: toTrustedTransitionAuthor(principal, contextAuthor),
+            writeAuthority: {
+              actor: principal.actor,
+              ...(policyBinding && { policyBinding }),
+            },
+          },
+          context
+        )
       );
-    }
-    if (error instanceof RepositoryStateDecisionDeniedError) {
-      return c.json(
-        errorBody('DECISION_NOT_PERMITTED', error.message, { failures: error.failures }),
-        409
-      );
-    }
-    if (error instanceof MergeError) {
-      if (error.code === 'PULL_REQUEST_NOT_FOUND') {
-        return c.json(errorBody(error.code, error.message), 404);
-      }
-      if (
-        error.code === 'INVALID_MERGE_CHOICE' ||
-        error.code === 'INVALID_MERGE_PATH' ||
-        error.code === 'INVALID_MERGE_RELATION' ||
-        error.code === 'PULL_REQUEST_NOT_READY' ||
-        error.code === 'PULL_REQUEST_EXPECTATION_MISMATCH' ||
-        error.code === 'PULL_REQUEST_HEAD_CHANGED' ||
-        error.code === 'PULL_REQUEST_MERGE_NOT_PREPARED' ||
-        error.code === 'SCHEMA_MIGRATION_REQUIRED' ||
-        error.code === 'SCHEMA_EVIDENCE_INVALID' ||
-        error.code === 'UNRESOLVED_CONFLICTS'
-      ) {
-        return c.json(errorBody(error.code, error.message, error.details), 409);
-      }
-    }
+      await synchronizeCleanBranchWorkspaces(tx, {
+        projectId,
+        refName: pullRequest.sourceBranch,
+        refHead: commit.hash,
+        actor: principal.actor,
+      });
+      return runPullRequestReadiness(tx as unknown as Db, {
+        projectId,
+        number,
+        actor: principal.actor,
+        pipelineContext: context as typeof pipelineContext,
+      });
+    });
     return c.json(
-      errorBody(
-        'PULL_REQUEST_MERGE_FAILED',
-        error instanceof Error ? error.message : 'Pull request merge failed.'
-      ),
-      500
+      { success: true as const, data: await toApiDetail(db, updated, readerOf(c)) },
+      200
     );
+  } catch (error) {
+    return mergeFailure(c, error);
   }
 });

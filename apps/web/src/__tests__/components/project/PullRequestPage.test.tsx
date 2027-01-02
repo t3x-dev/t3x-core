@@ -28,6 +28,7 @@ const pullRequestApi = vi.hoisted(() => ({
   reopenPullRequest: vi.fn(),
   rerunReadiness: vi.fn(),
   saveMergeDecision: vi.fn(),
+  updateBranch: vi.fn(),
 }));
 
 vi.mock('@/hooks/projects/useProjectPullRequestsApi', () => ({
@@ -1496,6 +1497,22 @@ describe('PullRequestPage', () => {
       number: 1,
     });
     expect(screen.getByRole('button', { name: 'Rerun readiness' })).toBeEnabled();
+  });
+
+  it('tries each new commit of main once, without being asked', async () => {
+    const moved = (target: string) => ({
+      ...blockedPullRequestDetail,
+      readiness_current: false,
+      current_heads: { source_commit_id: 'sha256:source', target_commit_id: target },
+    });
+    pullRequestApi.fetchPullRequest.mockResolvedValue(moved('sha256:main-2'));
+    pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
+    // While the page checked, main moved once more.
+    pullRequestApi.rerunReadiness.mockResolvedValue(moved('sha256:main-3'));
+    render(<PullRequestPage projectId="proj_real" initialPullRequestNumber={1} />);
+    await waitFor(() => expect(pullRequestApi.rerunReadiness).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(pullRequestApi.rerunReadiness).toHaveBeenCalledTimes(2);
   });
 
   it('leaves old checks alone for someone who can only read', async () => {

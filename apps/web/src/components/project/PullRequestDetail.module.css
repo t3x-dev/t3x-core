@@ -465,7 +465,8 @@
   font-size: 14px;
   line-height: 20px;
 }
-.nextStep .footerSummary > * + span {
+.nextStep .footerSummary > * + span,
+.nextStep .footerSummary > * + button {
   margin-inline-start: 8px;
 }
 .footerSummary small {

@@ -19,6 +19,7 @@ import {
   rerunPullRequestReadiness,
   resolvePullRequestComment,
   savePullRequestMergeDecision,
+  updatePullRequestBranch,
 } from '@/queries/projectPullRequests';
 
 export type {
@@ -131,6 +132,17 @@ export function useProjectPullRequestsApi() {
     return checked;
   }, []);
 
+  const updateBranch = useCallback(async (projectId: string, input: { number: number }) => {
+    const updated = await updatePullRequestBranch(projectId, input.number);
+    dispatchCommitCreated({
+      projectId,
+      hash: updated.source_commit_id,
+      branch: updated.source_branch,
+    });
+    announceReviewsChanged(projectId);
+    return updated;
+  }, []);
+
   const fetchMergeReview = useCallback((projectId: string, number: number) => {
     return fetchProjectPullRequestMergeReview(projectId, number);
   }, []);
@@ -162,5 +174,6 @@ export function useProjectPullRequestsApi() {
     rerunReadiness,
     resolveComment,
     saveMergeDecision,
+    updateBranch,
   };
 }

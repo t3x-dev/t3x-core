@@ -88,6 +88,7 @@ import {
 import { pinoLogger } from '../middleware/logger';
 import { workspaceOwnerFromContext } from '../middleware/workspace-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
+import { checkOpenPullRequests } from './pull-requests.openapi';
 
 const TransitionIdSchema = z.string().regex(/^trn_[0-9a-f]{32}$/);
 const RequestIdSchema = z.string().trim().min(1).max(200);
@@ -1059,6 +1060,7 @@ export function createTransitionControlPlaneRoutes(options?: TransitionControlPl
         synchronizeWorkspaces: true,
         ...(workspaceProjection === undefined ? {} : { workspaceProjection }),
       });
+      checkOpenPullRequests(c, db, projectId);
       // Project-scoped Commit authority does not authorize a private Draft projection.
       const workspaceId = result.workspace?.id;
       const owner = workspaceOwnerFromContext(c);
