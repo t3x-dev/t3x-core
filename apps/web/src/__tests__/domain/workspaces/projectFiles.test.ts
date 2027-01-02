@@ -95,3 +95,17 @@ it('leaves out the name that holds plain files, and only that name', () => {
     rootKey: 'app',
   });
 });
+
+it('puts the first files into an empty project', () => {
+  const shown = readProjectFiles({}, '');
+  const { operations } = planFolder({
+    files: [{ path: 'shop/app/web.yaml', text: 'port: 80' }],
+    document: shown.document,
+    folder: shown.rootKey,
+  });
+  expect(applySteps({}, shown.toDraft(operations))).toMatchObject({
+    ok: true,
+    document: { files: { app: { 'web.yaml': { port: 80 } } } },
+  });
+  expect(shown.toDraft([])).toEqual([]);
+});
