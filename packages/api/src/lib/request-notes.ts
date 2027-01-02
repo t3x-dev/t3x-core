@@ -1,19 +1,24 @@
 import { randomBytes } from 'node:crypto';
+import type { KeptWords } from '@t3x-dev/api-client';
 import type { DraftActionLedger, DraftActionRecord } from '@t3x-dev/application';
 import {
   type RequestNote,
   type RequestNoteReference,
   type RequestSource,
+  readRequestNote,
+  requestNoteReferences,
   serializeRequestNote,
 } from '@t3x-dev/core';
 import {
   type AnyDB,
   type ChangeSource,
   findMaterialFileDigests,
+  findRequestNotes,
   keepRequestNotes,
   listChangeSources,
+  withLocalIds,
 } from '@t3x-dev/storage';
-import type { Digest } from '@t3x-dev/transition';
+import type { Digest, ProposalStatement } from '@t3x-dev/transition';
 import { standingActions } from './standing-actions';
 
 /** What an app reported with its edit. T3X looked for the words only when they come from a file. */
@@ -116,4 +121,85 @@ export async function keepDraftRequestNotes(
     const digest = kept.get(actionId);
     return digest ? [{ edit: sequence, digest: digest as Digest }] : [];
   });
+}
+
+/** What a person reads: the words, and where they are. Nothing else can make them look changed. */
+const readable = (sources: readonly RequestSource[]) =>
+  JSON.stringify(
+    sources.flatMap(({ text, before, after, uri, page }) =>
+      text ? [[text, before, after, uri, page]] : []
+    )
+  );
+
+/**
+ * Hold the words that T3X shows for the edits of a commit against the notes that the commit names.
+ * An older commit names none, and an edit by hand has no words, so nothing is said about those.
+ */
+export async function checkRequestNotes(
+  db: AnyDB,
+  projectId: string,
+  proposal: ProposalStatement,
+  actions: DraftActionLedger['actions'],
+  shown: ReadonlyMap<string, ChangeSource>
+): Promise<Map<string, KeptWords>> {
+  const references = requestNoteReferences(proposal);
+  const saved = await findRequestNotes(
+    db,
+    projectId,
+    references.map(({ digest }) => digest)
+  );
+  const notes = new Map(saved.map(({ digest, note }) => [digest, note]));
+  const checked = new Map<string, KeptWords>();
+  for (const { edit, digest } of references) {
+    const action = actions.find(({ sequence }) => sequence === edit);
+    if (!action) continue;
+    const bytes = notes.get(digest);
+    const note = bytes === undefined ? undefined : readRequestNote(bytes, digest);
+    const source = shown.get(action.actionId);
+    const words = source ? reported(source, new Map()) : cited(action);
+    if (note === undefined) checked.set(action.actionId, 'missing');
+    else if (note === null) checked.set(action.actionId, 'changed');
+    // The note only points to a message, which the person who wrote it can open.
+    else if (!note.sources.some(({ text }) => text)) continue;
+    else if (!words.length) checked.set(action.actionId, 'missing');
+    else
+      checked.set(action.actionId, readable(note.sources) === readable(words) ? 'same' : 'changed');
+  }
+  return checked;
+}
+
+const MAX_REQUESTS = 20;
+const MAX_WORDS = 600;
+const short = (words: string) =>
+  words.length > MAX_WORDS ? `${words.slice(0, MAX_WORDS - 1)}…` : words;
+
+/** What was asked for the changes of a commit, read from its notes, for an app or the assistant. */
+export async function readRequests(db: AnyDB, projectId: string, proposal: ProposalStatement) {
+  const references = requestNoteReferences(proposal).sort((left, right) => left.edit - right.edit);
+  const listed = references.slice(0, MAX_REQUESTS);
+  const saved = await findRequestNotes(
+    db,
+    projectId,
+    listed.map(({ digest }) => digest)
+  );
+  const notes = new Map(saved.map(({ digest, note }) => [digest, note]));
+  const asked = listed.map(({ digest }) => {
+    const bytes = notes.get(digest);
+    if (bytes === undefined) return { words: 'missing' as const };
+    const note = readRequestNote(bytes, digest);
+    if (!note) return { words: 'changed' as const };
+    return {
+      words: 'same' as const,
+      sources: note.sources.map(({ text, name, page, uri }) => ({
+        ...(text ? { quote: short(text) } : {}),
+        ...(name ? { file: name } : {}),
+        ...(page ? { page } : {}),
+        ...(uri ? { address: uri } : {}),
+      })),
+    };
+  });
+  return {
+    ...(asked.length ? { asked: await withLocalIds(db, projectId, asked) } : {}),
+    ...(references.length > listed.length ? { moreAsked: references.length - listed.length } : {}),
+  };
 }

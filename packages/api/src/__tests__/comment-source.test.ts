@@ -153,6 +153,7 @@ it('names a comment as the source of a change, and shows the commit beside the c
     quote,
     url: `t3x://projects/${project}/pull-requests/${number}/comments/${comment.id}`,
   });
+  expect(changes.actions[0].action.words).toBe('same');
   const { comments, activity } = await ask('GET', request);
   expect(comments[0]).toMatchObject({ answered: { commit: digest }, resolved: null });
   expect(activity.filter(({ type }: { type: string }) => type === 'comment_answered')).toHaveLength(

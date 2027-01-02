@@ -10,6 +10,7 @@ import {
 import { normalizeYSchemaObject } from '@t3x-dev/yschema';
 import { commitDistances } from './commit-distances';
 import { commitReadFields, listCommitHistoryForRef } from './commit-reading';
+import { readRequests } from './request-notes';
 import { semanticSchemaLayout } from './semantic-schema-layout';
 import {
   documentChanges,
@@ -119,7 +120,7 @@ export async function searchContent(
   return content === undefined ? unknown(at) : { at, ...searchDocument(content, query, from) };
 }
 
-/** What one commit changed. */
+/** What one commit changed, and what was asked for it. */
 export async function readCommit(
   db: AnyDB,
   projectId: string,
@@ -141,6 +142,7 @@ export async function readCommit(
     // A merge has no committer of its own: it is recorded under who decided it.
     by: by(committed_by ?? decided_by),
     at: graph.recordedAt,
+    ...(await readRequests(db, projectId, graph.proposal)),
     ...documentChanges(graph.base.value as DraftDocument, graph.state.value as DraftDocument, from),
   };
 }

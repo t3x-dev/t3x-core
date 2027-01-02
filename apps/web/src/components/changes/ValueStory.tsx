@@ -28,7 +28,7 @@ import { useActorName, useAppNames } from '@/hooks/accounts/useActorLabel';
 import { useApproval } from '@/hooks/projects/useChangeOrigins';
 import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
 import { ReportedSource } from './ReportedSource';
-import { SourceBox } from './SourceBox';
+import { KeptWordsTag, SourceBox } from './SourceBox';
 import styles from './ValueStory.module.css';
 
 export const channels: Partial<Record<string, string>> = {
@@ -166,7 +166,10 @@ export const hasSource = (story?: ValueStoryFacts) =>
 
 /** T3X holds the whole way of this value: the words, its author and the person who approved it. */
 export const isTraced = (story?: ValueStoryFacts) =>
-  hasSource(story) && !story?.note && !!story?.approval?.by;
+  hasSource(story) &&
+  !story?.note &&
+  !!story?.approval?.by &&
+  (story.action?.words ?? 'same') === 'same';
 
 /** Who gave a value, how and when. */
 export function StoryBy({
@@ -211,9 +214,14 @@ export function StoryAuthor({ story }: { story: ValueStoryFacts }) {
           ? commitTitle(commit.message, undefined, commit.changed_paths)
           : `Commit ${commit.address_number ?? shortHash(commit.hash)}`}
       </Link>
-      {action && lacksSource(action, action.reportedSource) && !action.generation && (
-        <p className={styles.quiet}>No source given.</p>
-      )}
+      {action &&
+        lacksSource(action, action.reportedSource) &&
+        !action.generation &&
+        (action.words ? (
+          <KeptWordsTag words={action.words} />
+        ) : (
+          <p className={styles.quiet}>No source given.</p>
+        ))}
       {!action && !aboutRule && !changes.loading && changes.data?.nextBeforeSequence && (
         <button type="button" onClick={changes.loadMore}>
           Look for the source in earlier edits

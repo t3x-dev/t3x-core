@@ -9,7 +9,7 @@ import {
   type Mcp,
   mcpClient,
   mintDirect,
-  registerDirect,
+  registerBrowser,
 } from '../fixtures/mcp-qualification';
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
@@ -69,10 +69,10 @@ const policy = {
   },
 };
 
-test('an app proposes in one call and only a person changes the branch', async ({ request }) => {
+test('an app proposes in one call and only a person changes the branch', async ({ page }) => {
   test.setTimeout(120000);
   const person = account('propose');
-  const owner = await registerDirect(request, person);
+  const owner = await registerBrowser(page, person);
   const { project_id } = await owner.actor<{ project_id: string }>('POST', '/projects', {
     name: 'propose-change',
   });
@@ -183,6 +183,20 @@ test('an app proposes in one call and only a person changes the branch', async (
     await approve(second);
     const approved = await head();
     expect(approved).not.toBe(base);
+
+    // The commit keeps what was asked, for the app and on the page.
+    const read = await invoke<{ asked: unknown[] }>(app, 't3x_read', {
+      action: 'commit',
+      repository,
+      ref: 'main',
+    });
+    expect(read.asked).toEqual([
+      { words: 'same', sources: [{ quote: 'Make it one shared plan.' }] },
+      { words: 'same', sources: [{ quote: 'Yes, do that.' }] },
+    ]);
+    await page.goto(`/${repository}/history?commit=${encodeURIComponent(approved!)}`);
+    await page.getByText('One shared plan').first().click();
+    await expect(page.getByText('Same words as in the commit').first()).toBeVisible();
 
     // A person's unfinished edit is never swept into a Review without asking.
     const { workspace_id } = await invoke<{ workspace_id: string }>(human, 't3x_open_workspace', {
