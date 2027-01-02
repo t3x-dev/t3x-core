@@ -43,7 +43,11 @@ export function readProjectFiles(document: unknown, rootKey: string): ProjectFil
       document: content[FILES_ROOT] ?? {},
       rootKey: '',
       root: FILES_ROOT,
-      toDraft: (operations) => stepsInside([FILES_ROOT], operations),
+      // An empty project has no place for files yet, so the first change makes it.
+      toDraft: (operations) => [
+        ...(roots.length || !operations.length ? [] : [{ add: {}, in: '', name: FILES_ROOT }]),
+        ...stepsInside([FILES_ROOT], operations),
+      ],
       wrap: (next) => ({ [FILES_ROOT]: next }),
     };
   return {

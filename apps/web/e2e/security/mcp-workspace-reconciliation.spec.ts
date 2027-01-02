@@ -232,7 +232,9 @@ test('reconcile concurrent Draft edits against exact advancing branch heads', as
       compositionRevision: initial.compositionRevision + 1,
       current: { prd: { ...basePrd, summary: { ...basePrd.summary, problem } } },
       actions: [
-        expect.objectContaining({ operations: [{ set: { path: conflictPath, value: problem } }] }),
+        expect.objectContaining({
+          operations: [expect.objectContaining({ set: `/${conflictPath}`, to: problem })],
+        }),
       ],
     });
 
