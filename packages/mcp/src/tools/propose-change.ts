@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   type ReportedChangeSourceInput,
   T3xApiError,
@@ -372,12 +373,15 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
       draft = await read();
     }
 
+    // Apps number their requests from one in every chat, and a project knows a Review by this id alone.
+    const facts = [workspaceId, draft.workspaceRevision, draft.basis.refHead, operations, why];
+    const reviewed = createHash('sha256').update(stable(facts)).digest('hex').slice(0, 32);
     const { prepared, review, page } = await prepareDraftReview(
       workspaces,
       projectId,
       workspaceId,
       {
-        request_id: `${actionId}:review:${draft.workspaceRevision}`,
+        request_id: `${actionId}:review:${reviewed}`,
         expected_workspace_revision: draft.workspaceRevision,
         expected_revision: draft.compositionRevision,
         expected_ref_head: draft.basis.refHead,
