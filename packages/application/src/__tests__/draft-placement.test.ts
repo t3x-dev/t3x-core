@@ -55,6 +55,37 @@ describe('placing edits in a document stored as trees', () => {
     expect(place({ append: { path: 'trip.yaml/travellers', value: 'Ana' } })).toEqual(added);
   });
 
+  it('completes an added entry that leaves out its empty parts', () => {
+    const list = `${root}/children/[key=days]/children`;
+    const whole = node('day-2.yaml', { title: 'Rest' });
+    const short = { key: 'day-2.yaml', slots: { title: 'Rest' } };
+    expect(place({ add: short, in: list })).toEqual([{ add: whole, in: list }]);
+    expect(place({ add: short, in: `${root}/children/[key=days]` })).toEqual([
+      { add: whole, in: list },
+    ]);
+    // The same entry, in the section the way pages name it.
+    for (const section of ['/trip_plan/days', '/days'])
+      expect(writtenDocument(run(stored, place({ add: short, in: section })))).toEqual(
+        writtenDocument(run(stored, [{ add: whole, in: list } as DraftYOp]))
+      );
+    // Also for the entries inside it.
+    expect(
+      place({ add: { key: 'week-2', children: [{ key: 'day-8.yaml', slots: {} }] }, in: list })
+    ).toEqual([{ add: node('week-2', {}, [node('day-8.yaml', {})]), in: list }]);
+  });
+
+  it('does not touch a value in a field that looks like an entry', () => {
+    const add = { key: 'Nara', slots: { cost: 8 } };
+    const stops = `${root}/children/[key=days]/children/[key=day-1.yaml]/slots/stops`;
+    expect(place({ add, in: stops })).toEqual([{ add, in: stops }]);
+  });
+
+  it('refuses an entry that no page could read', () => {
+    expect(() =>
+      place({ set: `${root}/children/[key=trip.yaml]`, to: { key: 'trip.yaml' } })
+    ).toThrow('An entry needs "key", "slots" and "children". Nothing was saved.');
+  });
+
   it('changes one value inside a list', () => {
     expect(place({ set: '/trip_plan/days/day-1.yaml/stops/[name=Gion]/cost', to: 12 })).toEqual([
       {
