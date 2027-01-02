@@ -1,21 +1,16 @@
 import { normalizeYSchemaObject } from '@t3x-dev/yschema';
-import { describe, expect, it } from 'vitest';
 import {
   conditionFields,
   conditionPlaces,
   conditionSections,
-  conditionSentence,
   firstCondition,
   newFunction,
   pointsTo,
-} from '@/domain/schemas/conditionRules';
+} from '@t3x-dev/yschema/edit';
+import { describe, expect, it } from 'vitest';
+import { conditionSentence } from '@/domain/schemas/conditionRules';
 import { functionProblem } from '@/domain/schemas/fieldValidation';
-import {
-  changeSchemaField,
-  moveSchemaField,
-  type SchemaDefinition,
-  schemaFieldRows,
-} from '@/domain/schemas/schemaFieldEditing';
+import { type SchemaDefinition, schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 import { rulePaths } from '@/domain/schemas/schemaRules';
 
 const date = { type: 'string', format: 'date' };
@@ -60,9 +55,6 @@ const definition: SchemaDefinition = {
   rules,
 };
 const rows = schemaFieldRows(definition);
-const row = (path: string) => rows.find(({ semanticPath }) => semanticPath === path)!;
-const ruleOf = (schema: SchemaDefinition, id: string) =>
-  (schema.rules as SchemaDefinition[]).find((rule) => rule.id === id);
 
 describe('conditions between fields', () => {
   it('reads as one sentence', () => {
@@ -121,47 +113,6 @@ describe('conditions between fields', () => {
     expect(() =>
       normalizeYSchemaObject({ ...definition, rules: [{ id: 'new', ...first }] })
     ).not.toThrow();
-  });
-});
-
-describe('a field that a condition reads', () => {
-  it('can get a new name, and the condition follows', () => {
-    const next = changeSchemaField(definition, row('trip/end'), 'finish', date);
-    expect(ruleOf(next, 'order')).toMatchObject({ fields: ['finish', 'start'] });
-    expect((next.nodes as Record<string, SchemaDefinition>).trip!.warn).toEqual({
-      requiredSlots: ['finish'],
-    });
-    expect(() => normalizeYSchemaObject(next)).not.toThrow();
-    const section = changeSchemaField(definition, row('hotels'), 'stays', row('hotels').definition);
-    expect(ruleOf(section, 'stay')).toMatchObject({ fields: ['hotel', '/stays'] });
-    expect(() => normalizeYSchemaObject(section)).not.toThrow();
-  });
-
-  it('can move, when the condition can still be asked', () => {
-    const next = moveSchemaField(definition, row('trip/people'), row('hotels'), 'people');
-    expect(ruleOf(next, 'guest')).toBeDefined();
-    expect(() => moveSchemaField(definition, row('trip/code'), row('days'))).toThrow(/rule paid/);
-  });
-
-  it('cannot be deleted before the rule changes', () => {
-    expect(() => changeSchemaField(definition, row('trip/end'), 'end', undefined)).toThrow(
-      'The rule order reads this field. Change or remove that rule first.'
-    );
-    expect(() => changeSchemaField(definition, row('hotels'), 'hotels', undefined)).toThrow(
-      /rule stay/
-    );
-  });
-
-  it('is required, only expected, or neither', () => {
-    const trip = (schema: SchemaDefinition) =>
-      (schema.nodes as Record<string, SchemaDefinition>).trip!;
-    expect(row('trip/end').expected).toBe(true);
-    const required = changeSchemaField(definition, row('trip/end'), 'end', date, true);
-    expect(trip(required).requiredSlots).toEqual(['start', 'end']);
-    expect(trip(required).warn).toBeUndefined();
-    const expected = changeSchemaField(definition, row('trip/start'), 'start', date, false, true);
-    expect(trip(expected).requiredSlots).toBeUndefined();
-    expect(trip(expected).warn).toEqual({ requiredSlots: ['end', 'start'] });
   });
 });
 

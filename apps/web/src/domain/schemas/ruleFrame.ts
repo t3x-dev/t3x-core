@@ -1,5 +1,6 @@
 import { type RuleDoc, ruleDocs } from '@t3x-dev/yschema/docs';
-import { conditionWords, isCondition } from './conditionRules';
+import { isCondition } from '@t3x-dev/yschema/edit';
+import { conditionWords } from './conditionRules';
 import { fieldFormat, fieldTypeLabel } from './fieldTypes';
 import { ruleWords } from './fieldWords';
 import { patternWords } from './patternWords';

@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { SchemaRelations } from '@/components/schemas/SchemaRelations';
 import type { SchemaDefinition } from '@/domain/schemas/schemaFieldEditing';
-import { changeRelation, relationEndpoints } from '@/domain/schemas/schemaRelations';
+import { relationEndpoints } from '@/domain/schemas/schemaRelations';
+import { edited } from './edited';
 
 const tasks = {
   nodes: { tasks: { repeated: true }, project: {} },
@@ -39,7 +40,7 @@ it('explains the direction and affected rules without exposing controls in a rea
   expect(screen.queryByRole('button', { name: /Add|Edit|Remove/ })).not.toBeInTheDocument();
   rerender(<SchemaRelations definition={{}} />);
   expect(screen.getByText('No relations')).toBeVisible();
-  rerender(<SchemaRelations definition={{}} onChange={vi.fn()} />);
+  rerender(<SchemaRelations definition={{}} onAction={vi.fn()} />);
   expect(screen.getByRole('button', { name: 'Add relation' })).toBeDisabled();
 });
 
@@ -51,7 +52,8 @@ it('distinguishes a collection from its members and only changes the selected ty
     return (
       <SchemaRelations
         definition={definition}
-        onChange={(next) => {
+        onAction={(action) => {
+          const next = edited(definition, action);
           setDefinition(next);
           update(next);
         }}
@@ -81,11 +83,12 @@ it('distinguishes a collection from its members and only changes the selected ty
   fireEvent.click(screen.getByRole('button', { name: 'Remove relationship type new_relation' }));
   expect(screen.queryByText('new_relation')).not.toBeInTheDocument();
 });
-it('preserves references for review and refuses to overwrite a different relationship', () => {
-  expect(changeRelation(tasks, 'belongs_to', tasks.relationTypes.belongs_to, 'depends_on')).toBe(
-    tasks
-  );
-  const renamed = changeRelation(tasks, 'belongs_to', tasks.relationTypes.belongs_to, 'owned_by');
+it('refuses to overwrite a different relationship', () => {
+  const rename = (to: string) =>
+    edited(tasks, { action: 'rename_relation', name: 'belongs_to', to });
+  expect(() => rename('depends_on')).toThrow('already in use');
+  const renamed = rename('owned_by');
+  // The page shows these rules before the change, and a person decides about them.
   expect(renamed.rules).toEqual(tasks.rules);
   expect(renamed.relationTypes).toEqual({
     depends_on: tasks.relationTypes.depends_on,

@@ -3,6 +3,7 @@
 import type { StudioCandidate, StudioPreview } from '@t3x-dev/api-client';
 import type { YValue } from '@t3x-dev/yops';
 import { canonicalJson } from '@t3x-dev/yops/canonical';
+import { copyPart, editSchema, type SchemaAction } from '@t3x-dev/yschema/edit';
 import {
   BookOpen,
   Box,
@@ -43,22 +44,12 @@ import { fieldConstraintCount } from '@/domain/schemas/fieldValidation';
 import type { SchemaRowChanges } from '@/domain/schemas/fieldWords';
 import { wholeRules } from '@/domain/schemas/placeRules';
 import {
-  addSchemaField,
-  changeSchemaField,
-  importSchemaField,
-  moveSchemaField,
   type SchemaDefinition,
   type SchemaFieldRow,
-  SchemaNameConflict,
   schemaFieldRows,
 } from '@/domain/schemas/schemaFieldEditing';
 import { type SchemaSourcePin, schemaNodeProvenance } from '@/domain/schemas/schemaProvenance';
-import {
-  levelAround,
-  nodeMode,
-  schemaLevels,
-  withSchemaMode,
-} from '@/domain/schemas/schemaRestrictions';
+import { levelAround, nodeMode, schemaLevels } from '@/domain/schemas/schemaRestrictions';
 import type { SchemaSection } from '@/domain/schemas/schemaSections';
 import {
   pruneSchemaMappings,
@@ -105,6 +96,13 @@ function schemaEditorValueKey(definition: SchemaDefinition, mappings: SchemaSour
   // Mapping order and a local move back to its original path do not change the saved value.
   return canonicalJson({ definition, origins } as YValue);
 }
+
+/** How an action names a section or field. */
+const placeOf = ({ semanticPath, kind }: SchemaFieldRow) => ({ at: semanticPath, kind });
+const samePlace =
+  ({ at, kind }: { at: string; kind?: 'node' | 'slot' }) =>
+  (row: SchemaFieldRow) =>
+    row.semanticPath === at && row.kind === kind;
 
 export function SchemaDataEditor({
   navigationRef,
@@ -417,38 +415,36 @@ export function SchemaDataEditor({
     name = row.name
   ) {
     if (!definition || !row) return;
-    try {
-      const location = target
-        ? [...target.location, row.kind === 'slot' ? 'slots' : 'children', name]
-        : ['nodes', name];
-      const next = item
-        ? importSchemaField(definition, item.preview.schema, row, target, name).definition
-        : moveSchemaField(definition, row, target, name);
-      if (next === definition) return;
-      const mappings = transferSchemaMappings(
-        sourceMappings,
-        item?.preview.schema ?? definition,
-        row,
-        location,
-        item ? { candidateId: item.candidateId, schemaHash: item.preview.schemaHash } : undefined,
-        baseDefinition ?? initialDefinition
-      );
-      change(next, mappings);
-      setSelected(JSON.stringify(location));
-      setConflict(undefined);
-      if (target) setCollapsed((current) => ({ ...current, [target.path]: false }));
-      setNotice(
-        `${item ? 'Imported' : 'Moved'} ${row.semanticPath} to ${target?.semanticPath ?? 'the root'}.`
-      );
-    } catch (cause) {
-      if (cause instanceof SchemaNameConflict) {
+    const to = target?.semanticPath ?? '';
+    const result = item
+      ? copyPart(definition, item.preview.schema, { ...placeOf(row), to, name }, { draft: true })
+      : editSchema(definition, { action: 'move_part', ...placeOf(row), to, name }, { draft: true });
+    if (!result.ok) {
+      if (result.code === 'name_taken') {
         setConflict({ row, target, item });
         if (!conflict) setConflictName(`${row.name}_copy`);
-        setConflictError(cause.message);
-      } else if (conflict)
-        setConflictError(cause instanceof Error ? cause.message : 'Could not move this item.');
-      else setError(cause instanceof Error ? cause.message : 'Could not move this item.');
+        setConflictError(result.reason);
+      } else if (conflict) setConflictError(result.reason);
+      else setError(result.reason);
+      return;
     }
+    const { schema: next, path = row.path } = result;
+    if (next === definition) return;
+    const mappings = transferSchemaMappings(
+      sourceMappings,
+      item?.preview.schema ?? definition,
+      row,
+      JSON.parse(path),
+      item ? { candidateId: item.candidateId, schemaHash: item.preview.schemaHash } : undefined,
+      baseDefinition ?? initialDefinition
+    );
+    change(next, mappings);
+    setSelected(path);
+    setConflict(undefined);
+    if (target) setCollapsed((current) => ({ ...current, [target.path]: false }));
+    setNotice(
+      `${item ? 'Imported' : 'Moved'} ${row.semanticPath} to ${target?.semanticPath ?? 'the root'}.`
+    );
   }
   function move(path: string, target: SchemaFieldRow | null) {
     const row = rows.find((item) => item.path === path);
@@ -516,50 +512,41 @@ export function SchemaDataEditor({
       schemaEditorValueKey(next, mappings) !== savedValue.current?.key
     );
   }
-  function update(
-    row: SchemaFieldRow,
-    name: string,
-    value: SchemaDefinition | undefined,
-    required = row.required,
-    expected = !required && row.expected === true
-  ) {
-    if (!definition) return false;
-    try {
-      const next = changeSchemaField(definition, row, name, value, required, expected);
-      change(
-        next,
-        value !== undefined && name !== row.name
-          ? transferSchemaMappings(
-              sourceMappings,
-              definition,
-              row,
-              [...row.location.slice(0, -1), name],
-              undefined,
-              baseDefinition ?? initialDefinition
-            )
-          : sourceMappings
-      );
-      if (value === undefined) setSelected(undefined);
-      else if (selected === row.path)
-        setSelected(JSON.stringify([...row.location.slice(0, -1), name]));
-      return true;
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not update this field.');
-      return false;
+  /** Every button and input ends here: one action, which the YSchema package does or refuses. */
+  function act(action: SchemaAction) {
+    if (!definition) return undefined;
+    const result = editSchema(definition, action, { draft: true });
+    if (!result.ok) {
+      setError(result.reason);
+      return undefined;
     }
+    const row = 'at' in action ? rows.find(samePlace(action)) : undefined;
+    change(
+      result.schema,
+      row && result.path && action.action === 'rename_part'
+        ? transferSchemaMappings(
+            sourceMappings,
+            definition,
+            row,
+            JSON.parse(result.path),
+            undefined,
+            baseDefinition ?? initialDefinition
+          )
+        : sourceMappings
+    );
+    if (row && selected === row.path) {
+      if (action.action === 'remove_part') setSelected(undefined);
+      else if (result.path) setSelected(result.path);
+    }
+    return result;
   }
   function add(parent: SchemaFieldRow | null, kind: 'node' | 'slot') {
-    if (!definition) return;
-    try {
-      const result = addSchemaField(definition, parent, kind);
-      change(result.definition);
-      setSelected(result.path);
-      setQuery('');
-      setPanel('properties');
-      if (parent) setCollapsed((current) => ({ ...current, [parent.path]: false }));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not add a field.');
-    }
+    const result = act({ action: 'add_part', kind, in: parent?.semanticPath });
+    if (!result) return;
+    setSelected(result.path);
+    setQuery('');
+    setPanel('properties');
+    if (parent) setCollapsed((current) => ({ ...current, [parent.path]: false }));
   }
   async function save() {
     if (
@@ -799,14 +786,14 @@ export function SchemaDataEditor({
             JSON.stringify(item.location.slice(0, -1)) === JSON.stringify(row.location.slice(0, -1))
         )
         .map((item) => item.name)}
-      onChange={(name) => update(row, name, row.definition)}
+      onChange={(name) => !!act({ action: 'rename_part', ...placeOf(row), name })}
     />
   );
   const typeSelect = (row: SchemaFieldRow) => (
     <FieldTypeSelect
       path={row.semanticPath}
       definition={row.definition}
-      onChange={(next) => update(row, row.name, next)}
+      onChange={(type) => act({ action: 'set_type', ...placeOf(row), type })}
     />
   );
   const requiredBox = (row: SchemaFieldRow, name?: string) => (
@@ -815,7 +802,13 @@ export function SchemaDataEditor({
         type="checkbox"
         aria-label={`Required ${row.semanticPath}`}
         checked={row.required || row.expected === true}
-        onChange={(event) => update(row, row.name, row.definition, event.target.checked, false)}
+        onChange={(event) =>
+          act(
+            event.target.checked
+              ? { action: 'set_rule', ...placeOf(row), rule: 'required', value: true }
+              : { action: 'remove_rule', ...placeOf(row), rule: 'required' }
+          )
+        }
       />
       {name}
     </label>
@@ -863,7 +856,7 @@ export function SchemaDataEditor({
           ) : null}
           <DropdownMenuItem
             className="text-[var(--status-error)]"
-            onSelect={() => update(row, row.name, undefined)}
+            onSelect={() => act({ action: 'remove_part', ...placeOf(row) })}
           >
             <Trash2 size={14} /> {row.kind === 'node' ? 'Delete section' : 'Delete field'}
           </DropdownMenuItem>
@@ -885,7 +878,7 @@ export function SchemaDataEditor({
             mode={level}
             around={levelAround(rows, row)}
             own={!!nodeMode(row.definition)}
-            onChange={(mode) => update(row, row.name, withSchemaMode(row.definition, mode))}
+            onChange={(mode) => act({ action: 'set_other_fields', ...placeOf(row), mode })}
           />
         )}
         <FieldRuleEditor
@@ -893,8 +886,7 @@ export function SchemaDataEditor({
           row={row}
           rows={rows}
           definition={definition ?? {}}
-          onDefinitionChange={change}
-          onChange={(value) => update(row, row.name, value)}
+          onAction={act}
           rules={
             <>
               {row.kind === 'slot' && (
@@ -910,8 +902,8 @@ export function SchemaDataEditor({
                     <LevelSwitch
                       of={`Required for ${row.semanticPath}`}
                       level={row.required ? 'error' : 'warn'}
-                      onChange={(next) =>
-                        update(row, row.name, row.definition, next === 'error', next === 'warn')
+                      onChange={(level) =>
+                        act({ action: 'set_level', ...placeOf(row), rule: 'required', level })
                       }
                     />
                   )}
@@ -1277,11 +1269,7 @@ export function SchemaDataEditor({
         >
           {definition ? (
             <SchemaFieldValidation key={resetKey} onValidationChange={setRelationError}>
-              <SchemaRelations
-                definition={definition}
-                onChange={change}
-                invalid={!!relationError}
-              />
+              <SchemaRelations definition={definition} onAction={act} invalid={!!relationError} />
             </SchemaFieldValidation>
           ) : (
             <output>
@@ -1302,7 +1290,7 @@ export function SchemaDataEditor({
             <SchemaFieldValidation key={resetKey} onValidationChange={setRulesError}>
               <SchemaRules
                 definition={definition}
-                onChange={change}
+                onAction={act}
                 onInspectField={inspectField}
                 ruleField={ruleField}
                 onRuleField={onShowRules}
@@ -1511,7 +1499,7 @@ export function SchemaDataEditor({
                       kind={active.kind}
                       path={active.semanticPath}
                       value={active.definition}
-                      onChange={(value) => update(active, active.name, value)}
+                      onAction={(action) => act({ ...action, ...placeOf(active) })}
                     />
                     {active.kind === 'slot' ? (
                       <div className="mt-3">

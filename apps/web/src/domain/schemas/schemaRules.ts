@@ -1,6 +1,7 @@
-import { conditionPlaces, conditionRule, isCondition, ownFunctions } from './conditionRules';
+import { conditionPlaces, isCondition, ownFunctions } from '@t3x-dev/yschema/edit';
+import { conditionRule } from './conditionRules';
 import { ruleWords, warnWords } from './fieldWords';
-import { type SchemaDefinition, type SchemaFieldRow, schemaRecord } from './schemaFieldEditing';
+import type { SchemaDefinition, SchemaFieldRow } from './schemaFieldEditing';
 
 export function fieldChecks(row: SchemaFieldRow, parent?: SchemaFieldRow) {
   const checks: string[] = [];
@@ -17,10 +18,6 @@ export function fieldChecks(row: SchemaFieldRow, parent?: SchemaFieldRow) {
     checks.push(...ruleWords(row), ...warnWords(row).map((words) => `${words} (warning)`));
   }
   return checks;
-}
-
-export function sharedRules(schema: SchemaDefinition) {
-  return Array.isArray(schema.rules) ? schema.rules.map(schemaRecord) : [];
 }
 
 function text(value: unknown) {
@@ -77,22 +74,4 @@ export function ruleSummary(rule: SchemaDefinition, schema: SchemaDefinition = {
       ? 'Across all matching items, require at least one '
       : 'Require at least one ';
   return `${scope}${relation || 'missing type'} connection from ${from || '…'} to ${to || '…'}.`;
-}
-
-export function nextRuleId(rules: SchemaDefinition[]) {
-  const ids = new Set(rules.map((rule) => rule.id));
-  let id = 'new_rule';
-  for (let n = 2; ids.has(id); n++) id = 'new_rule_' + n;
-  return id;
-}
-
-export function replaceSharedRule(
-  schema: SchemaDefinition,
-  index: number,
-  next?: SchemaDefinition
-) {
-  const rules = Array.isArray(schema.rules) ? schema.rules.slice() : [];
-  if (next) rules[index] = next;
-  else rules.splice(index, 1);
-  return { ...schema, rules };
 }

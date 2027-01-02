@@ -1,5 +1,5 @@
 import type { SchemaMode } from '@t3x-dev/yschema';
-import { isCondition } from './conditionRules';
+import { isCondition, type RuleLevel, sharedRules } from '@t3x-dev/yschema/edit';
 import { fieldFormat } from './fieldTypes';
 import { meaningWords, typeWords } from './fieldWords';
 import { patternWords } from './patternWords';
@@ -8,8 +8,8 @@ import { sharedRuleDoc } from './ruleGuide';
 import { ruleLines } from './ruleLines';
 import { meaningNames, named } from './ruleNames';
 import { type SchemaDefinition, type SchemaFieldRow, schemaRecord } from './schemaFieldEditing';
-import { otherFieldWords, type RuleLevel, ruleLevel, schemaMode } from './schemaRestrictions';
-import { rulePaths, ruleSummary, sharedRules } from './schemaRules';
+import { otherFieldWords, ruleLevel, schemaMode } from './schemaRestrictions';
+import { rulePaths, ruleSummary } from './schemaRules';
 
 /** One thing that a schema says about a place. A rule is checked: a broken **error** rule stops a
  * commit, and a broken **warn** rule is only listed. **Meaning** is for people and AI, and nothing

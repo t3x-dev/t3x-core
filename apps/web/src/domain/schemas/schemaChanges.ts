@@ -1,10 +1,11 @@
 import type { YValue } from '@t3x-dev/yops';
 import { canonicalJson } from '@t3x-dev/yops/canonical';
+import { conditionPlaces, isCondition, ownFunctions, sharedRules } from '@t3x-dev/yschema/edit';
 import { reviewChangedFields } from '@/domain/workspaces/reviewComparison';
-import { conditionPlaces, conditionScope, isCondition, ownFunctions } from './conditionRules';
+import { conditionScope } from './conditionRules';
 import { fieldSummary, isEmpty, type SchemaFieldChange, schemaRowChanges } from './fieldWords';
 import { type SchemaDefinition, schemaFieldRows } from './schemaFieldEditing';
-import { ruleSummary, sharedRules } from './schemaRules';
+import { ruleSummary } from './schemaRules';
 
 /** A new Schema also stores its format, a name that T3X made and empty lists. Nobody wrote those. */
 function isWritten({ node, before, after }: ReturnType<typeof reviewChangedFields>[number]) {

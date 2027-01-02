@@ -9,29 +9,27 @@ export function RuleValues({
   id,
   label,
   values,
-  onChange,
+  onAdd,
+  onRemove,
 }: {
   id: string;
   label: string;
-  values: string[];
-  onChange: (values: string[]) => void;
+  values: unknown[];
+  /** False when the text is no value for this rule, so it stays to be corrected. */
+  onAdd: (text: string) => boolean;
+  onRemove: (value: unknown) => void;
 }) {
   const [text, setText] = useState('');
   function add() {
     const next = text.trim();
-    setText('');
-    if (next && !values.includes(next)) onChange([...values, next]);
+    if (!next || onAdd(next)) setText('');
   }
   return (
     <div className={s.values}>
       {values.map((value) => (
-        <span key={value} className={s.value}>
-          {value}
-          <button
-            type="button"
-            aria-label={`Remove ${value}`}
-            onClick={() => onChange(values.filter((item) => item !== value))}
-          >
+        <span key={String(value)} className={s.value}>
+          {String(value)}
+          <button type="button" aria-label={`Remove ${value}`} onClick={() => onRemove(value)}>
             <X size={12} aria-hidden="true" />
           </button>
         </span>

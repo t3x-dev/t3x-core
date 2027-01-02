@@ -18,6 +18,10 @@
       "types": "./dist/docs.d.ts",
       "default": "./dist/docs.js"
     },
+    "./edit": {
+      "types": "./dist/edit.d.ts",
+      "default": "./dist/edit.js"
+    },
     "./names": {
       "types": "./dist/names.d.ts",
       "default": "./dist/names.js"

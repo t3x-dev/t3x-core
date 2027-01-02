@@ -343,7 +343,7 @@ test('enforce review policy, predicate restrictions and human-only override thro
       ...decide,
       request_id: randomUUID(),
       outcome: 'overridden',
-      rationale: 'Fixture operator accepted the recorded invalid priority for qualification.',
+      rationale: 'Fixture operator names a reason for the invalid priority.',
     };
     expectError(
       await agent.call('decide_transition', override),
@@ -351,24 +351,78 @@ test('enforce review policy, predicate restrictions and human-only override thro
       'TRANSITION_AUTOMATED_OVERRIDE_DENIED'
     );
     expectError(await human.call('decide_transition', override), 403, 'TRANSITION_SCOPE_DENIED');
+    // A broken rule has no exception, also not for a person who may override.
+    expectError(
+      await humanOverride.call('decide_transition', override),
+      409,
+      'TRANSITION_DECISION_DENIED'
+    );
+    expect(await head()).toBeNull();
+
+    // A missing source is the one thing a person can commit with a reason. The quote of an AI
+    // tool is not a source until a person has checked it, so the attached document goes first.
+    const draft = `/projects/${project_id}/workspaces/${workspace_id}`;
+    const attached = await actor<{ workspace: Record<string, unknown> }>('GET', draft);
+    const detached = await actor<{ workspace: { revision: number } }>('PATCH', draft, {
+      workspace: { ...attached.workspace, sourceBundle: [] },
+      if_revision: invalid.workspaceRevision,
+    });
+    const unsourced = await write(
+      detached.workspace.revision,
+      invalid.compositionRevision,
+      'must'
+    );
+    const sourceless = await prepare(unsourced);
+    const { validation } = (
+      await invoke<InspectTransitionResult>(human, 'inspect_transition', {
+        project_id,
+        transition_id: sourceless.view.transition_id,
+      })
+    ).view.transition.checks;
+    expect(validation.outcomes).toEqual(['failed']);
+    const codes = validation.runs.flatMap(({ predicate }) =>
+      predicate.outcome === 'failed'
+        ? [...predicate.errors, ...predicate.gaps].map(({ code }) => code)
+        : []
+    );
+    expect([...new Set(codes)]).toEqual(['REQUIRED_EVIDENCE_MISSING']);
+    const exception = {
+      project_id,
+      transition_id: sourceless.view.transition_id,
+      precondition: sourceless.view.precondition,
+      request_id: randomUUID(),
+      outcome: 'overridden',
+      rationale: 'Fixture operator accepted a value without a source for qualification.',
+    };
+    expectError(
+      await agent.call('decide_transition', exception),
+      403,
+      'TRANSITION_AUTOMATED_OVERRIDE_DENIED'
+    );
+    expectError(await human.call('decide_transition', exception), 403, 'TRANSITION_SCOPE_DENIED');
     expect(await head()).toBeNull();
     const authorized = await invoke<DecideTransitionResult>(
       humanOverride,
       'decide_transition',
-      override
+      exception
     );
     expect(authorized.decision).toMatchObject({ predicate: { outcome: 'overridden' } });
     expect(authorized.view.transition.checks.validation.outcomes).toEqual(['failed']);
     expect(await head()).toBeNull();
     const { commit_digest } = await invoke<{ commit_digest: string }>(human, 't3x_commit', {
-      ...transition,
+      project_id,
+      transition_id: sourceless.view.transition_id,
       request_id: randomUUID(),
       expected_head: null,
       decision_digest: authorized.decision_digest,
     });
     expect(await head()).toBe(commit_digest);
     expect(
-      await invoke(human, 't3x_commit_result', { ...transition, commit_digest })
+      await invoke(human, 't3x_commit_result', {
+        project_id,
+        transition_id: sourceless.view.transition_id,
+        commit_digest,
+      })
     ).toMatchObject({
       commit: { digest: commit_digest },
       branch: { head_commit_hash: commit_digest },

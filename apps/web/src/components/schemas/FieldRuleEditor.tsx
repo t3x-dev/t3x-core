@@ -1,17 +1,19 @@
 'use client';
 
 import { ruleDocs } from '@t3x-dev/yschema/docs';
-import { X } from 'lucide-react';
-import { type ComponentProps, useMemo, useState } from 'react';
-import { ownFunctions } from '@/domain/schemas/conditionRules';
 import {
   type BetweenRule,
   betweenRules,
   newBetweenRule,
-  sharedRuleDoc,
-} from '@/domain/schemas/ruleGuide';
+  ownFunctions,
+  type SchemaAction,
+  sharedRules,
+} from '@t3x-dev/yschema/edit';
+import { X } from 'lucide-react';
+import { type ComponentProps, useMemo, useState } from 'react';
+import { sharedRuleDoc } from '@/domain/schemas/ruleGuide';
 import type { SchemaDefinition, SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
-import { replaceSharedRule, rulePaths, sharedRules } from '@/domain/schemas/schemaRules';
+import { rulePaths } from '@/domain/schemas/schemaRules';
 import { ConditionEditor } from './ConditionEditor';
 import s from './RuleBox.module.css';
 import type { RuleChoice } from './RulePicker';
@@ -23,12 +25,12 @@ function useBetweenRules({
   row,
   rows,
   definition,
-  onChange,
+  onAction,
 }: {
   row: SchemaFieldRow;
   rows: SchemaFieldRow[];
   definition: SchemaDefinition;
-  onChange: (definition: SchemaDefinition) => void;
+  onAction: (action: SchemaAction) => void;
 }) {
   const rules = sharedRules(definition);
   const names = (rule: SchemaDefinition) => {
@@ -56,7 +58,7 @@ function useBetweenRules({
     const next = made.get(key as BetweenRule);
     if (!next || typeof next === 'string') return;
     setShown((current) => new Set(current).add(next.id));
-    onChange(replaceSharedRule(definition, rules.length, next));
+    onAction({ action: 'add_between', rule: next });
   }
   const editors = rules.map((rule, index) => {
     const doc = sharedRuleDoc(rule, definition);
@@ -73,18 +75,13 @@ function useBetweenRules({
           <LevelSwitch
             of={`${ruleDocs[doc].name} ${rule.id}`}
             level={rule.level === 'warn' ? 'warn' : 'error'}
-            onChange={(level) => {
-              const { level: _level, ...rest } = rule;
-              onChange(
-                replaceSharedRule(definition, index, level === 'warn' ? { ...rest, level } : rest)
-              );
-            }}
+            onChange={(level) => onAction({ action: 'set_level', id: index, level })}
           />
           <button
             type="button"
             className={s.remove}
             aria-label={`Remove rule ${rule.id}`}
-            onClick={() => onChange(replaceSharedRule(definition, index))}
+            onClick={() => onAction({ action: 'remove_between', id: index })}
           >
             <X size={14} aria-hidden="true" />
           </button>
@@ -94,7 +91,7 @@ function useBetweenRules({
           rows={rows}
           functions={ownFunctions(definition)}
           here
-          onChange={(next) => onChange(replaceSharedRule(definition, index, next))}
+          onAction={(action) => onAction({ ...action, id: index })}
         />
       </article>
     );
@@ -107,15 +104,18 @@ export function FieldRuleEditor({
   row,
   rows,
   definition,
-  onDefinitionChange,
+  onAction,
   ...properties
-}: Omit<ComponentProps<typeof SchemaFieldProperties>, 'between' | 'kind' | 'path' | 'value'> & {
+}: Omit<
+  ComponentProps<typeof SchemaFieldProperties>,
+  'between' | 'kind' | 'path' | 'value' | 'onAction'
+> & {
   row: SchemaFieldRow;
   rows: SchemaFieldRow[];
   definition: SchemaDefinition;
-  onDefinitionChange: (definition: SchemaDefinition) => void;
+  onAction: (action: SchemaAction) => void;
 }) {
-  const between = useBetweenRules({ row, rows, definition, onChange: onDefinitionChange });
+  const between = useBetweenRules({ row, rows, definition, onAction });
   return (
     <SchemaFieldProperties
       {...properties}
@@ -123,6 +123,7 @@ export function FieldRuleEditor({
       kind={row.kind}
       path={row.semanticPath}
       value={row.definition}
+      onAction={(action) => onAction({ ...action, at: row.semanticPath, kind: row.kind })}
       between={row.kind === 'slot' ? between : undefined}
     />
   );

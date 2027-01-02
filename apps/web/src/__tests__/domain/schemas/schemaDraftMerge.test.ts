@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
 import { mergeSchemaDraft } from '@/domain/schemas/schemaDraftMerge';
-import { moveSchemaField, schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 
 it('preserves local additions when sources add nodes and adopts the new root metadata', () => {
   const base = {
@@ -49,26 +48,4 @@ it('retains local root edits and asks for overlapping metadata changes during a 
     ...incoming,
     strict: true,
   });
-});
-it('moves required fields atomically and refuses duplicate destinations and references', () => {
-  const schema = {
-    nodes: {
-      a: { requiredSlots: ['title'], slots: { title: { type: 'string', default: 'keep' } } },
-      b: { slots: {} },
-    },
-  };
-  const rows = schemaFieldRows(schema),
-    field = rows[1]!,
-    target = rows[2]!;
-  const moved = moveSchemaField(schema, field, target);
-  expect(moved).not.toHaveProperty('nodes.a.requiredSlots');
-  expect(moved).toHaveProperty('nodes.b.requiredSlots', ['title']);
-  expect(moved).toHaveProperty('nodes.b.slots.title', { type: 'string', default: 'keep' });
-  expect(schema.nodes.a.slots.title).toBeDefined();
-  expect(() =>
-    moveSchemaField({ ...schema, rules: [{ id: 'ref', from: 'a/title' }] }, field, target)
-  ).toThrow('referenced');
-  expect(() =>
-    moveSchemaField({ nodes: { ...schema.nodes, b: { slots: { title: {} } } } }, field, target)
-  ).toThrow('already');
 });

@@ -1,6 +1,17 @@
 'use client';
 
 import type { RuleFunction } from '@t3x-dev/yschema';
+import {
+  canWarn,
+  editRule,
+  firstCondition,
+  isCondition,
+  itemNames,
+  type PartAction,
+  partRules,
+  type RuleLevel,
+  rulesFor,
+} from '@t3x-dev/yschema/edit';
 import { isSchemaKey } from '@t3x-dev/yschema/names';
 import { ChevronDown, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import {
@@ -15,12 +26,10 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { firstCondition, isCondition, itemNames } from '@/domain/schemas/conditionRules';
 import { fieldFormat } from '@/domain/schemas/fieldTypes';
 import { settingName } from '@/domain/schemas/ruleNames';
 import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import { editedSettings } from '@/domain/schemas/schemaProposals';
-import type { RuleLevel } from '@/domain/schemas/schemaRestrictions';
 import { ConditionEditor } from './ConditionEditor';
 import frame from './RuleBox.module.css';
 import { type RuleChoice, RulePicker } from './RulePicker';
@@ -78,6 +87,11 @@ function withField(value: Definition, key: string, next: unknown): Definition {
   if (next === undefined) delete result[key];
   else result[key] = next;
   return result;
+}
+
+function withHint(hint: unknown, key: string, next: unknown) {
+  const hints = withField(record(hint), key, next);
+  return Object.keys(hints).length ? hints : undefined;
 }
 
 function freshKey(value: Definition, prefix: string) {
@@ -222,8 +236,14 @@ export function SchemaDefinitionStructure({
                           { key: 'acyclic', kind: 'boolean' },
                         ]
                   }
-                  onChange={(next) =>
-                    onChange({ ...value, relationTypes: { ...relations, [name]: next } })
+                  onSet={(key, next) =>
+                    onChange({
+                      ...value,
+                      relationTypes: {
+                        ...relations,
+                        [name]: withField(record(relation), key, next),
+                      },
+                    })
                   }
                 />
               </article>
@@ -317,7 +337,9 @@ export function SchemaChangeSettingsEditor({
               ...descriptions,
               { key: 'acyclic', kind: 'boolean' },
             ]}
-            onChange={(definition) => changeDefinition(value.name, definition)}
+            onSet={(key, next) =>
+              changeDefinition(value.name, withField(value.definition, key, next))
+            }
           />
         ) : (
           <RuleEditor
@@ -552,7 +574,7 @@ function NodeEditor({
             context={`node ${path}`}
             value={node}
             fields={[...descriptions, contentKind]}
-            onChange={(next) => onChange(name, next)}
+            onSet={(key, next) => onChange(name, withField(node, key, next))}
           />
           <fieldset hidden={attributesOnly} disabled={attributesOnly} className="space-y-3">
             <label className="block space-y-1 text-xs">
@@ -723,7 +745,7 @@ function SlotEditor({
           context={`slot ${path}`}
           value={slot}
           fields={slotFields}
-          onChange={(next) => onChange(name, next)}
+          onSet={(key, next) => onChange(name, withField(slot, key, next))}
         />
         <fieldset className="space-y-2">
           <legend className="text-xs font-medium">YOps hint</legend>
@@ -735,11 +757,8 @@ function SlotEditor({
               { key: 'path' },
               { key: 'slot' },
             ]}
-            onChange={(hint) =>
-              onChange(
-                name,
-                withField(slot, 'yopsHint', Object.keys(hint).length ? hint : undefined)
-              )
+            onSet={(key, next) =>
+              onChange(name, withField(slot, 'yopsHint', withHint(slot.yopsHint, key, next)))
             }
           />
         </fieldset>
@@ -837,7 +856,15 @@ export function RuleEditor({
         </select>
       </label>
       {isCondition(rule) && (
-        <ConditionEditor rule={rule} rows={rows} functions={functions} onChange={onChange} />
+        <ConditionEditor
+          rule={rule}
+          rows={rows}
+          functions={functions}
+          onAction={(action) => {
+            const next = editRule(rule, action, { parts: rows, functions });
+            if (next.ok) onChange(next.rule);
+          }}
+        />
       )}
       <Fields
         context={`rule ${id}`}
@@ -856,7 +883,7 @@ export function RuleEditor({
               ]
             : [{ key: 'description', label: friendly ? 'Description' : undefined, kind: 'text' }]
         }
-        onChange={onChange}
+        onSet={(key, next) => onChange(withField(rule, key, next))}
       />
       {endpoints && (
         <Button
@@ -908,7 +935,8 @@ function Fields({
   context,
   value,
   fields,
-  onChange,
+  onSet,
+  onValue,
   onRemove,
   levelOf,
   framed,
@@ -920,7 +948,9 @@ function Fields({
   context: string;
   value: Definition;
   fields: Field[];
-  onChange: (value: Definition) => void;
+  onSet: (key: string, value: unknown) => void;
+  /** Adds or removes one value of a rule that holds several. */
+  onValue?: (key: string, value: unknown, held: boolean) => void;
   onRemove?: (key: string) => void;
 }) {
   return (
@@ -931,7 +961,8 @@ function Fields({
           context={context}
           field={field}
           value={value[field.key]}
-          onChange={(next) => onChange(withField(value, field.key, next))}
+          onChange={(next) => onSet(field.key, next)}
+          onValue={onValue && ((value, held) => onValue(field.key, value, held))}
           onRemove={onRemove && (() => onRemove(field.key))}
           level={levelOf?.(field.key)}
           framed={framed}
@@ -946,6 +977,7 @@ function DefinitionField({
   field,
   value,
   onChange,
+  onValue,
   onRemove,
   level,
   framed,
@@ -956,6 +988,7 @@ function DefinitionField({
   field: Field;
   value: unknown;
   onChange: (value: unknown) => void;
+  onValue?: (value: unknown, held: boolean) => void;
   onRemove?: () => void;
 }) {
   const label = `${field.label ?? field.key} for ${context}`;
@@ -1019,7 +1052,7 @@ function DefinitionField({
       reportError(id, message);
     }
   };
-  const listed = framed && field.kind === 'lines' && field.key === 'enum';
+  const listed = onValue && field.kind === 'lines' && field.key === 'enum';
   const multiline = ['text', 'json', 'array', 'lines'].includes(field.kind ?? '');
   if (field.kind === 'choices') {
     const meanings = record(value);
@@ -1104,8 +1137,15 @@ function DefinitionField({
         <RuleValues
           id={id}
           label={label}
-          values={draft.split('\n').filter(Boolean)}
-          onChange={(values) => edit(values.join('\n'))}
+          values={Array.isArray(value) ? value : []}
+          onAdd={(text) => {
+            const next = field.numbers ? Number(text) : text;
+            const fits = typeof next === 'string' || Number.isFinite(next);
+            setError(fits ? undefined : 'Enter a number.');
+            if (fits) onValue(next, true);
+            return fits;
+          }}
+          onRemove={(item) => onValue(item, false)}
         />
       ) : multiline ? (
         <Textarea
@@ -1283,32 +1323,6 @@ const propertyGroups = [
   { label: 'Advanced', keys: ['format'] },
 ];
 
-/** The rules that can hold a value of this type. */
-function fitsType(key: string, type: unknown): boolean {
-  const types: Record<string, string[]> = {
-    minimum: ['number', 'integer'],
-    maximum: ['number', 'integer'],
-    minLength: ['string', 'array'],
-    maxLength: ['string', 'array'],
-    maxWords: ['string'],
-    pattern: ['string'],
-    enum: ['string', 'number', 'integer'],
-    itemKey: ['array'],
-  };
-  return typeof type !== 'string' || !types[key] || types[key].includes(type);
-}
-
-/** The limits that can also be a warning. */
-const limitKeys = [
-  'enum',
-  'const',
-  'minimum',
-  'maximum',
-  'minLength',
-  'maxLength',
-  'maxWords',
-  'pattern',
-];
 const meaningKeys = [
   'contentGuidance',
   'examples',
@@ -1341,7 +1355,7 @@ export function SchemaFieldProperties({
   kind,
   path,
   value,
-  onChange,
+  onAction,
   children,
   rules: leading,
   trying,
@@ -1351,7 +1365,7 @@ export function SchemaFieldProperties({
   kind: 'node' | 'slot';
   path: string;
   value: Definition;
-  onChange: (next: Definition) => void;
+  onAction: (action: PartAction) => void;
   children?: ReactNode;
   /** The rules that every field has, such as its type. */
   rules?: ReactNode;
@@ -1399,45 +1413,23 @@ export function SchemaFieldProperties({
       !configured.includes(field)
   );
   const context = `${kind} ${path}`;
-  const ruleKeys = [
-    'enum',
-    'const',
-    'minimum',
-    'maximum',
-    'minLength',
-    'maxLength',
-    'maxWords',
-    'pattern',
-    'itemKey',
-    'repeated',
-    'provenanceRequired',
-  ];
+  const ruleKeys = Object.keys(partRules);
+  const possible = rulesFor(kind, value);
   const rules = configured.filter((field) => ruleKeys.includes(field.key));
   const warned = record(value.warn);
   const warnings = fields.filter(
     (field) =>
-      kind === 'slot' &&
-      limitKeys.includes(field.key) &&
-      (warned[field.key] !== undefined || added.includes(`warn:${field.key}`))
+      canWarn(field.key) && (warned[field.key] !== undefined || added.includes(`warn:${field.key}`))
   );
-  const withWarn = (key: string, next: unknown, from = value) => {
-    const warn = withField(record(from.warn), key, next);
-    return withField(from, 'warn', Object.keys(warn).length ? warn : undefined);
-  };
   /** A limit has one place for the value that is an error, and one for the warning. */
   const setLevel = (key: string, level: RuleLevel) => {
     const [from, to] = level === 'warn' ? [key, `warn:${key}`] : [`warn:${key}`, key];
     setAdded((current) => [...current.filter((item) => item !== from && item !== to), to]);
-    const limit = level === 'warn' ? value[key] : warned[key];
-    if (limit === undefined) return;
-    onChange(
-      level === 'warn'
-        ? withWarn(key, limit, withField(value, key, undefined))
-        : withField(withWarn(key, undefined), key, limit)
-    );
+    if ((level === 'warn' ? value : warned)[key] !== undefined)
+      onAction({ action: 'set_level', rule: key, level });
   };
   const levelChoice = (level: RuleLevel) => (key: string) =>
-    kind === 'slot' && limitKeys.includes(key) ? (
+    canWarn(key) ? (
       <LevelSwitch
         of={`${fields.find((field) => field.key === key)?.label} for ${path}`}
         level={level}
@@ -1445,14 +1437,19 @@ export function SchemaFieldProperties({
         onChange={(next) => setLevel(key, next)}
       />
     ) : null;
+  const setDetail = (detail: string, next: unknown) =>
+    onAction({ action: 'set_detail', detail, value: next });
+  const changeValue = (level: RuleLevel) => (rule: string, item: unknown, held: boolean) =>
+    onAction({ action: held ? 'add_value' : 'remove_value', rule, value: item, level });
   const isMeaning = (field: Field) => studio && meaningKeys.includes(field.key);
   const advanced = configured.filter((field) => !ruleKeys.includes(field.key) && !isMeaning(field));
   const advancedCount = advanced.length + (value.yopsHint ? 1 : 0);
   const addKey = (key: string) => {
     // A yes or no rule is meant as soon as it is added.
-    if (['provenanceRequired', 'repeated'].includes(key)) onChange(withField(value, key, true));
+    if (['provenanceRequired', 'repeated'].includes(key))
+      onAction({ action: 'set_rule', rule: key, value: true });
     // Beside the error, a limit can have a second value as a warning.
-    const twice = studio && limitKeys.includes(key) && value[key] !== undefined;
+    const twice = studio && canWarn(key) && value[key] !== undefined;
     setAdded((current) => [...current, twice ? `warn:${key}` : key]);
     if (!ruleKeys.includes(key) && !(studio && meaningKeys.includes(key))) setAdvancedOpen(true);
   };
@@ -1497,7 +1494,7 @@ export function SchemaFieldProperties({
           ...fields.filter((field) => field.key === 'description'),
           ...configured.filter(isMeaning),
         ]}
-        onChange={onChange}
+        onSet={setDetail}
       />
       {studio && addSetting(available.filter(isMeaning), 'Add meaning')}
     </section>
@@ -1515,12 +1512,13 @@ export function SchemaFieldProperties({
             fields={rules}
             levelOf={studio ? levelChoice('error') : undefined}
             framed={studio ? 'error' : undefined}
-            onChange={onChange}
+            onSet={(rule, next) => onAction({ action: 'set_rule', rule, value: next })}
+            onValue={studio ? changeValue('error') : undefined}
             onRemove={
               studio
                 ? (key) => {
                     setAdded((current) => current.filter((item) => item !== key));
-                    onChange(withField(value, key, undefined));
+                    onAction({ action: 'remove_rule', rule: key, level: 'error' });
                   }
                 : undefined
             }
@@ -1535,12 +1533,13 @@ export function SchemaFieldProperties({
             fields={warnings}
             levelOf={studio ? levelChoice('warn') : undefined}
             framed={studio ? 'warn' : undefined}
-            onChange={(next) =>
-              onChange(withField(value, 'warn', Object.keys(next).length ? next : undefined))
+            onSet={(rule, next) =>
+              onAction({ action: 'set_rule', rule, value: next, level: 'warn' })
             }
+            onValue={studio ? changeValue('warn') : undefined}
             onRemove={(key) => {
               setAdded((current) => current.filter((item) => item !== `warn:${key}`));
-              onChange(withWarn(key, undefined));
+              onAction({ action: 'remove_rule', rule: key, level: 'warn' });
             }}
           />
         )}
@@ -1553,11 +1552,9 @@ export function SchemaFieldProperties({
                 choices: fields
                   .filter(
                     (field) =>
-                      ruleKeys.includes(field.key) &&
-                      fitsType(field.key, value.type) &&
+                      possible.includes(field.key) &&
                       (!rules.includes(field) ||
-                        (kind === 'slot' &&
-                          limitKeys.includes(field.key) &&
+                        (canWarn(field.key) &&
                           !warnings.includes(field) &&
                           value[field.key] !== undefined))
                   )
@@ -1586,7 +1583,7 @@ export function SchemaFieldProperties({
         <summary className={disclosureClass}>
           Advanced settings{advancedCount ? ` · ${advancedCount}` : ''}
         </summary>
-        <Fields context={context} value={value} fields={advanced} onChange={onChange} />
+        <Fields context={context} value={value} fields={advanced} onSet={setDetail} />
         {studio
           ? addSetting(
               available.filter((field) => !ruleKeys.includes(field.key) && !isMeaning(field))
@@ -1610,9 +1607,7 @@ export function SchemaFieldProperties({
                 { key: 'path', label: 'Target path' },
                 { key: 'slot', label: 'Target field' },
               ]}
-              onChange={(hint) =>
-                onChange(withField(value, 'yopsHint', Object.keys(hint).length ? hint : undefined))
-              }
+              onSet={(key, next) => setDetail('yopsHint', withHint(value.yopsHint, key, next))}
             />
           </section>
         ) : null}

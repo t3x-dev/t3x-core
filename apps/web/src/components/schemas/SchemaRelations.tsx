@@ -1,15 +1,11 @@
 'use client';
 
+import type { SchemaAction } from '@t3x-dev/yschema/edit';
 import { ArrowRight, Plus, Trash2, Waypoints } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { NodeRow, NodeRows } from '@/components/changes/NodeRow';
 import { type SchemaDefinition, schemaRecord } from '@/domain/schemas/schemaFieldEditing';
-import {
-  changeRelation,
-  relationEndpoints,
-  relationName,
-  relationRules,
-} from '@/domain/schemas/schemaRelations';
+import { relationEndpoints, relationName, relationRules } from '@/domain/schemas/schemaRelations';
 import { EditButton } from './EditButton';
 import { SchemaFieldName } from './SchemaDefinitionStructure';
 import s from './SchemaRelations.module.css';
@@ -51,14 +47,14 @@ function RelationForm({
   value,
   definition,
   options,
-  change,
+  act,
   open,
 }: {
   name: string;
   value: SchemaDefinition;
   definition: SchemaDefinition;
   options: string[];
-  change: (value: SchemaDefinition) => void;
+  act: (action: SchemaAction) => void;
   open: (key: string) => void;
 }) {
   const prefix = useId();
@@ -66,7 +62,7 @@ function RelationForm({
     const updated = { ...value };
     if (next === undefined || next === '') delete updated[key];
     else updated[key] = next;
-    change(changeRelation(definition, name, updated));
+    act({ action: 'set_relation', name, definition: updated });
   }
   return (
     <div className={s.form}>
@@ -79,7 +75,7 @@ function RelationForm({
           names={Object.keys(schemaRecord(definition.relationTypes))}
           onChange={(next) => {
             open(next);
-            change(changeRelation(definition, name, value, next));
+            act({ action: 'rename_relation', name, to: next });
           }}
         />
       </div>
@@ -127,7 +123,7 @@ function RelationForm({
         <button
           type="button"
           aria-label={'Remove relationship type ' + name}
-          onClick={() => change(changeRelation(definition, name))}
+          onClick={() => act({ action: 'remove_relation', name })}
         >
           <Trash2 size={14} aria-hidden="true" />
           Remove type
@@ -139,11 +135,11 @@ function RelationForm({
 
 export function SchemaRelations({
   definition,
-  onChange,
+  onAction,
   invalid,
 }: {
   definition: SchemaDefinition;
-  onChange?: (value: SchemaDefinition) => void;
+  onAction?: (action: SchemaAction) => void;
   /** An input holds a value that cannot be saved, so its row stays open. */
   invalid?: boolean;
 }) {
@@ -155,17 +151,17 @@ export function SchemaRelations({
   function add() {
     const name = relationName(types);
     const first = options[0];
-    if (!first || !onChange) return;
+    if (!first || !onAction) return;
     setOpened(name);
     setEditing(true);
-    onChange(changeRelation(definition, name, { from: first, to: first }));
+    onAction({ action: 'set_relation', name, definition: { from: first, to: first } });
   }
   return (
     <section className={s.relations} aria-label="Relationship types">
       <header>
         <h2>Relations</h2>
         <span>{entries.length}</span>
-        {onChange && (
+        {onAction && (
           <button type="button" disabled={!options.length || invalid} onClick={add}>
             <Plus size={14} aria-hidden="true" />
             Add relation
@@ -174,9 +170,9 @@ export function SchemaRelations({
       </header>
       {!entries.length ? (
         <div className={s.empty}>
-          <h3>{onChange ? 'No relations yet' : 'No relations'}</h3>
+          <h3>{onAction ? 'No relations yet' : 'No relations'}</h3>
           <p>
-            {onChange && !options.length
+            {onAction && !options.length
               ? 'Add a section first.'
               : 'A relation says which sections can point to each other.'}
           </p>
@@ -193,7 +189,7 @@ export function SchemaRelations({
               const to = text(value.to);
               const missing = [from, to].some((path) => !options.includes(path));
               const open = opened === name;
-              const edit = open && editing && !!onChange;
+              const edit = open && editing && !!onAction;
               return (
                 <NodeRow
                   key={name}
@@ -260,7 +256,7 @@ export function SchemaRelations({
                         </div>
                       </dl>
                     )}
-                    {onChange && (
+                    {onAction && (
                       <EditButton
                         what={`relation ${name}`}
                         editing={edit}
@@ -274,7 +270,7 @@ export function SchemaRelations({
                         value={value}
                         definition={definition}
                         options={options}
-                        change={onChange}
+                        act={onAction}
                         open={setOpened}
                       />
                     )}

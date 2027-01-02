@@ -1,9 +1,16 @@
 'use client';
 
+import {
+  isCondition,
+  nextRuleId,
+  ownFunctions,
+  type SchemaAction,
+  sharedRules,
+} from '@t3x-dev/yschema/edit';
 import { ArrowUpRight, GitCompare, Plus, ScrollText, Waypoints } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { NodeRow, NodeRows } from '@/components/changes/NodeRow';
-import { conditionScope, isCondition, ownFunctions } from '@/domain/schemas/conditionRules';
+import { conditionScope } from '@/domain/schemas/conditionRules';
 import { typeWords } from '@/domain/schemas/fieldWords';
 import {
   type SchemaDefinition,
@@ -11,14 +18,7 @@ import {
   schemaRecord,
 } from '@/domain/schemas/schemaFieldEditing';
 import { relationEndpoints } from '@/domain/schemas/schemaRelations';
-import {
-  fieldChecks,
-  nextRuleId,
-  replaceSharedRule,
-  rulePaths,
-  ruleSummary,
-  sharedRules,
-} from '@/domain/schemas/schemaRules';
+import { fieldChecks, rulePaths, ruleSummary } from '@/domain/schemas/schemaRules';
 import { EditButton } from './EditButton';
 import { OwnFunctions } from './OwnFunctions';
 import { RuleEditor } from './SchemaDefinitionStructure';
@@ -35,7 +35,7 @@ export type RuleNavigation = {
 
 export function SchemaRules({
   definition,
-  onChange,
+  onAction,
   ruleField,
   onRuleField,
   onInspectField,
@@ -43,7 +43,7 @@ export function SchemaRules({
 }: RuleNavigation & {
   invalid?: boolean;
   definition: SchemaDefinition;
-  onChange?: (schema: SchemaDefinition) => void;
+  onAction?: (action: SchemaAction) => void;
 }) {
   const rows = useMemo(() => schemaFieldRows(definition), [definition]);
   const endpoints = useMemo(() => relationEndpoints(definition), [definition]);
@@ -105,7 +105,7 @@ export function SchemaRules({
     onRuleField?.();
     edit(rules.length);
     setOpened(`rule ${rules.length}`);
-    onChange?.(replaceSharedRule(definition, rules.length, { id: nextRuleId(rules) }));
+    onAction?.({ action: 'add_between', rule: {} });
     requestAnimationFrame(() => {
       const input = current.current?.querySelector<HTMLInputElement>('input');
       input?.scrollIntoView?.({ block: 'nearest' });
@@ -127,7 +127,7 @@ export function SchemaRules({
             </button>
           </>
         )}
-        {onChange && (
+        {onAction && (
           <button className={s.add} disabled={invalid} type="button" onClick={add}>
             <Plus size={14} aria-hidden="true" />
             Add rule
@@ -143,7 +143,7 @@ export function SchemaRules({
           <p>
             {ruleField
               ? 'No shared rules refer to this path.'
-              : onChange
+              : onAction
                 ? 'No shared rules yet. Add a condition between fields or a written guideline.'
                 : 'This version has no shared rules.'}
           </p>
@@ -157,7 +157,7 @@ export function SchemaRules({
                 const checked = condition || connection;
                 const id = String(rule.id ?? 'Missing ID');
                 const open = opened === `rule ${index}`;
-                const editable = open && editing === index && !!onChange;
+                const editable = open && editing === index && !!onAction;
                 const type = String(rule.relationType ?? '');
                 const missing =
                   connection &&
@@ -165,8 +165,8 @@ export function SchemaRules({
                     !endpoints.includes(String(rule.from)) ||
                     !endpoints.includes(String(rule.to)));
                 const description = typeof rule.description === 'string' ? rule.description : '';
-                const replace = (next?: SchemaDefinition) =>
-                  onChange?.(replaceSharedRule(definition, index, next));
+                const replace = (rule: SchemaDefinition) =>
+                  onAction?.({ action: 'set_between', id: index, rule });
                 const Icon = condition ? GitCompare : checked ? Waypoints : ScrollText;
                 return (
                   <NodeRow
@@ -207,11 +207,11 @@ export function SchemaRules({
                           {paths.length ? (
                             <div className={s.links}>{paths.map(field)}</div>
                           ) : (
-                            !onChange && <p>This rule names no field.</p>
+                            !onAction && <p>This rule names no field.</p>
                           )}
                         </>
                       )}
-                      {onChange && (
+                      {onAction && (
                         <EditButton
                           what={`rule ${id}`}
                           editing={editable}
@@ -233,7 +233,7 @@ export function SchemaRules({
                             onRemove={() => {
                               edit(undefined);
                               setOpened(undefined);
-                              replace();
+                              onAction({ action: 'remove_between', id: index });
                             }}
                           />
                           {!checked && (
@@ -283,7 +283,7 @@ export function SchemaRules({
           definition={definition}
           rules={rules}
           disabled={invalid}
-          onChange={onChange}
+          onAction={onAction}
         />
       )}
       <section aria-label="Field constraints">

@@ -436,7 +436,7 @@ describe('Schema data editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledOnce();
   });
-  it('restores the visible name when a referenced node cannot be renamed', () => {
+  it('takes a relation along to a new name, and says why a section in use cannot be deleted', async () => {
     const handlers = callbacks();
     render(
       <SchemaDataEditor
@@ -450,10 +450,16 @@ describe('Schema data editor', () => {
     );
     fireEvent.change(screen.getByLabelText('Name checklist'), { target: { value: 'tasks' } });
     fireEvent.blur(screen.getByLabelText('Name checklist'));
-    expect(screen.getByLabelText('Name checklist')).toHaveValue('checklist');
+    expect(screen.getByLabelText('Name tasks')).toHaveValue('tasks');
+    expect(handlers.onPreview.mock.lastCall?.[0]).toMatchObject({
+      relationTypes: { includes: { from: 'tasks', to: 'tasks/items' } },
+    });
+    handlers.onPreview.mockClear();
+    fireEvent.pointerDown(screen.getByLabelText('Actions for tasks/items'), { button: 0 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete section' }));
     expect(
       screen.getByRole('complementary', { name: 'That change was not made' })
-    ).toHaveTextContent('referenced');
+    ).toHaveTextContent('The relation includes uses this section.');
     expect(handlers.onPreview).not.toHaveBeenCalled();
   });
   it('edits nested fields and required status, renames, saves and restores the saved definition', async () => {

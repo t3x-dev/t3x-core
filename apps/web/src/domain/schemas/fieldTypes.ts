@@ -31,15 +31,3 @@ export const fieldTypeGroups = [
 
 export const fieldTypeChoice = (definition: SchemaDefinition) =>
   fieldFormat(definition) ? `string:${definition.format}` : String(definition.type ?? '');
-
-/** The definition with another type. A format that is only a written hint stays. */
-export function withFieldType(definition: SchemaDefinition, choice: string): SchemaDefinition {
-  const { type: _type, format, ...rest } = definition;
-  const [type, named] = choice.split(':');
-  const kept = named ?? (schemaFormat(format) ? undefined : format);
-  return {
-    ...rest,
-    ...(type ? { type } : {}),
-    ...(kept === undefined ? {} : { format: kept }),
-  };
-}

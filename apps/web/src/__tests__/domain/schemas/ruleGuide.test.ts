@@ -1,10 +1,8 @@
-import { normalizeYSchemaObject } from '@t3x-dev/yschema';
 import { ruleDocs } from '@t3x-dev/yschema/docs';
+import { betweenRules, editSchema, newBetweenRule } from '@t3x-dev/yschema/edit';
 import { describe, expect, it } from 'vitest';
-import { betweenRules, newBetweenRule } from '@/domain/schemas/ruleGuide';
 import { limitNames } from '@/domain/schemas/ruleNames';
 import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
-import { replaceSharedRule, sharedRules } from '@/domain/schemas/schemaRules';
 
 const date = { type: 'string', format: 'date' };
 const trip = {
@@ -55,8 +53,8 @@ describe('the guide on the Schema page', () => {
       const path = kind === 'compare' ? 'trip/end' : 'trip/hotel';
       const rule = make(kind, path);
       expect(typeof rule).toBe('object');
-      const next = replaceSharedRule(trip, sharedRules(trip).length, rule as object);
-      expect(() => normalizeYSchemaObject(next)).not.toThrow();
+      // Without a draft, only a complete schema comes back.
+      expect(editSchema(trip, { action: 'add_between', rule: rule as object }).ok).toBe(true);
     }
   });
 

@@ -180,6 +180,40 @@ Each rule has one name, and T3X shows that name with the value exactly as the sc
 breaks it, and what is good to know. The Schema page takes the names and examples from it,
 and `scripts/write-rule-docs.mjs` writes the pages of docs.t3x.dev from it. A test runs every example.
 
+## Changing a schema
+
+A schema file is only data. `@t3x-dev/yschema/edit` has every function that changes it, so a page,
+a tool and an AI all follow the same rules:
+
+```ts
+import { editSchema } from '@t3x-dev/yschema/edit';
+
+const result = editSchema(schema, {
+  action: 'add_value',
+  at: 'bookings/status',
+  rule: 'enum',
+  value: 'cancelled',
+});
+if (result.ok) save(result.schema);
+else show(result.reason);
+```
+
+The schema that comes in stays as it is. Several actions in a list happen all together or not at
+all. The result is a complete schema, or the reason why there is none. With `{ draft: true }` a part
+may still be missing, for an editor where somebody is in the middle of writing.
+
+| What changes | Actions |
+| --- | --- |
+| A section (`node`) or field (`slot`) | `add_part`, `rename_part`, `move_part`, `remove_part`, `set_type`, `set_detail`, `set_other_fields` |
+| A rule on one field or section | `set_rule`, `remove_rule`, `set_level`, `add_value`, `remove_value` |
+| A rule between fields, by its `id` | `add_between`, `set_between`, `remove_between`, `set_level`, `set_check`, `set_section`, `set_field`, `set_values`, `add_value`, `remove_value` |
+| Own functions, relations and the whole schema | `set_function`, `remove_function`, `set_relation`, `rename_relation`, `remove_relation`, `set_mode` |
+
+Rules and relations follow a part that gets a new name or a new place. A part that a rule or relation
+still reads cannot be removed. `rulesFor` lists the rules that fit a type, `schemaParts` lists every
+section and field, `copyPart` copies one from another schema, and `editPart` and `editRule` change a
+field or rule that has no schema around it yet.
+
 ## Single values
 
 A node can be one value instead of a group of slots. This checks fields at the

@@ -1,4 +1,4 @@
-import { fieldTypeChoice, fieldTypeGroups, withFieldType } from '@/domain/schemas/fieldTypes';
+import { fieldTypeChoice, fieldTypeGroups } from '@/domain/schemas/fieldTypes';
 import type { SchemaDefinition } from '@/domain/schemas/schemaFieldEditing';
 
 /** What a field holds: a basic type, or a named one such as a date. */
@@ -9,13 +9,13 @@ export function FieldTypeSelect({
 }: {
   path: string;
   definition: SchemaDefinition;
-  onChange: (next: SchemaDefinition) => void;
+  onChange: (type: string) => void;
 }) {
   return (
     <select
       aria-label={`Type ${path}`}
       value={fieldTypeChoice(definition)}
-      onChange={({ target }) => onChange(withFieldType(definition, target.value))}
+      onChange={({ target }) => onChange(target.value)}
     >
       <option value="">Any type</option>
       {fieldTypeGroups.map(({ label, types }) => (
