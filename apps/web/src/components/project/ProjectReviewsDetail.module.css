@@ -118,6 +118,16 @@
   color: var(--text-primary);
   font-weight: 600;
 }
+.tabCount {
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: var(--radius-full);
+  background: var(--surface-panel);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
 .content {
   flex: 1;
   min-width: 0;

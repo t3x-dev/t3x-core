@@ -421,9 +421,10 @@ describe('Proposal generation HTTP lifecycle E2E', () => {
       origin: 'source_backed',
       values: [
         {
-          path: 'prd/audience',
+          // The section is new, so the step adds it with the field inside.
+          path: 'prd',
           before: { availability: 'unavailable' },
-          after: { availability: 'available', value: 'enterprise operators' },
+          after: { availability: 'available', value: { audience: 'enterprise operators' } },
           changed: true,
         },
       ],
@@ -622,8 +623,10 @@ describe('Proposal generation HTTP lifecycle E2E', () => {
     });
     expect(generatedPayload.data.view.generation.groups[0]).toMatchObject({
       origin,
-      paths: [path],
-      values: [{ after: { availability: 'available', value }, changed: true }],
+      paths: ['prd'],
+      values: [
+        { after: { availability: 'available', value: { [stateKey]: value } }, changed: true },
+      ],
     });
 
     const transitionPath = `/v1/projects/${data.projectId}/transitions/${generatedPayload.data.transition_id}`;

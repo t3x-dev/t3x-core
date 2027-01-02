@@ -16,6 +16,7 @@ import {
   insertProject,
   listCommitHistory,
   listProjectIssueEvents,
+  listPullRequestCheckRuns,
   replacePullRequestChecks,
   updateMergeDraft,
   updatePullRequest,
@@ -1209,6 +1210,50 @@ describe('Pull request routes', () => {
     const merged = await merge(latest);
     expect(merged.status).toBe(200);
     expect(((await merged.json()) as ApiResponse).data.status).toBe('merged');
+  });
+
+  it('lists the commits that it adds, oldest first, also after the merge', async () => {
+    const fixture = await createBranchFixture({ conflict: false });
+    const opened = await openPullRequest(fixture.projectId);
+    const url = `/v1/projects/${fixture.projectId}/pull-requests/${opened.data.data.number}`;
+    const read = async () =>
+      ((await (await app.request(url + '/commits')).json()) as ApiResponse).data as {
+        total: number;
+        commits: Array<{ id: string }>;
+      };
+    expect((await read()).commits.map(({ id }) => id)).toEqual([fixture.source.hash]);
+
+    const second = await createRepositoryCommit({
+      projectId: fixture.projectId,
+      branch: opened.data.data.source_branch,
+      content: {
+        ...fixture.source.content,
+        trees: [
+          ...fixture.source.content.trees,
+          { key: 'later', slots: { added: 'yes' }, children: [] },
+        ],
+      },
+      message: 'A later commit',
+    });
+    const grown = await read();
+    expect(grown.total).toBe(2);
+    expect(grown.commits.map(({ id }) => id)).toEqual([fixture.source.hash, second.hash]);
+
+    const checked = (
+      (await (await app.request(url + '/checks/rerun', { method: 'POST' })).json()) as ApiResponse
+    ).data;
+    await app.request(url + '/checks/rerun', { method: 'POST' });
+    const runs = await listPullRequestCheckRuns(mockDB, checked.id);
+    expect(runs.map(({ number }) => number)).toEqual([3, 2, 1]);
+    // Opening the pull request ran them first, before the later commit.
+    expect(runs.map(({ sourceCommitHash }) => sourceCommitHash)).toEqual([
+      second.hash,
+      second.hash,
+      fixture.source.hash,
+    ]);
+    await updatePullRequest(mockDB, checked.id, { status: 'closed', closedAt: new Date() });
+    expect((await read()).commits).toHaveLength(2);
+    expect((await app.request(url.replace(/\d+$/, '999') + '/commits')).status).toBe(404);
   });
 
   it('merges a blocked pull request after every structural conflict is resolved', async () => {

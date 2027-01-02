@@ -34,6 +34,7 @@ import {
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { isAuthenticationDisabled } from '../lib/auth-config';
+import { changedPaths } from '../lib/commit-reading';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { GuestPolicyDeniedError, getGuestPolicy, guestPolicyDenied } from '../lib/guest-policy';
@@ -67,6 +68,7 @@ import {
   commitRepositoryYOpsState,
   createRepositoryYOpsStateFromSemanticContent,
 } from '../lib/repository-state-transition';
+import { getRequestPrincipal } from '../lib/request-principal';
 import { StudioError } from '../lib/studio-error';
 import {
   resolveCompatibilityTransitionWriteAuthority,
@@ -211,6 +213,7 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
     return page.map((p) => {
       const actions = actionsById.get(p.projectId) ?? [];
       const { counts, lastChange, address } = detailsById.get(p.projectId) ?? {};
+      const paths = lastChange?.operations && changedPaths(lastChange.operations);
       return {
         ...(address ?? {
           namespace: null,
@@ -236,7 +239,13 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
           commits_count: counts?.commitsCount ?? 0,
           branches_count: counts?.branchesCount ?? 0,
           outputs_count: counts?.outputsCount ?? 0,
-          last_change: lastChange ?? null,
+          last_change: lastChange
+            ? {
+                message: lastChange.message,
+                at: lastChange.at,
+                ...(paths ? { changed_paths: paths } : {}),
+              }
+            : null,
           ...(fieldsById && { fields_count: fieldsById.get(p.projectId)?.fields ?? null }),
         }),
       };
@@ -276,9 +285,9 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
       tag_query,
       authority,
       namespace_id: namespace?.namespaceId,
-      // A connection to all projects reaches those its owner can connect an app to.
+      // A connection to all projects reaches those its owner can read today.
       ...(connected?.connection.all_projects
-        ? { required_action: 'project:guests:manage' as const }
+        ? { required_action: 'project:read' as const }
         : editable && status === 'active'
           ? { required_action: 'project:edit' as const }
           : {}),
@@ -444,6 +453,12 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
     return errorResponse(c, 'INVALID_REQUEST', 'Choose one thing to start from.');
   const visibility = body.visibility ?? 'private';
   if (visibility === 'public') {
+    if (getRequestPrincipal(c)?.credential.kind === 'mcp')
+      return errorResponse(
+        c,
+        'FORBIDDEN',
+        'An app creates private projects. A person makes a project public in its settings.'
+      );
     if (!body.confirm_publication)
       return errorResponse(
         c,

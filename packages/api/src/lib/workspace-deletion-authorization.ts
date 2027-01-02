@@ -6,7 +6,12 @@ import {
   type DraftActionRecord,
   draftLedgerAtRevision,
 } from '@t3x-dev/application';
-import { createYOpsState, describeTransitionObject } from '@t3x-dev/core';
+import {
+  createYOpsState,
+  describeTransitionObject,
+  isYOpsStep,
+  yopsStepPaths,
+} from '@t3x-dev/core';
 import { canonicalizeProtocolValue } from '@t3x-dev/transition';
 
 export const DELETION_AUTHORIZATIONS = 'authoringDeletionAuthorizations';
@@ -14,6 +19,11 @@ export function pureDeletionPaths(operations: readonly unknown[]): string[] {
   const paths: string[] = [];
   for (const operation of operations) {
     if (!operation || typeof operation !== 'object' || Array.isArray(operation)) return [];
+    if (isYOpsStep(operation)) {
+      if (!('remove' in operation)) return [];
+      paths.push(...yopsStepPaths(operation));
+      continue;
+    }
     const keys = Object.keys(operation);
     if (keys.length !== 1) return [];
     const name = keys[0];

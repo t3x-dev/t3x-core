@@ -24,6 +24,8 @@ export type AppEnv = {
       mode: 'read' | 'prepare' | 'commit';
       allProjects: boolean;
     };
+    /** An app that its person connected to all projects. Only then it writes where they are a visitor. */
+    throughAllProjects?: true;
     /** Active browser session set by auth middleware. */
     session?: WebSession;
     /** Server-derived identity shared by every authenticated ingress. */

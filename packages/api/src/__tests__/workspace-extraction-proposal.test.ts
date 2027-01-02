@@ -61,9 +61,10 @@ describe('Workspace extraction proposal service', () => {
         trees: [{ key: 'prd', slots: { title: 'Audit log' }, children: [] }],
         relations: [],
       },
-      ops: [
+      steps: [
         {
-          set: { path: 'prd/title', value: 'Audit log' },
+          set: '/prd/title',
+          to: 'Audit log',
           source: {
             type: 'llm',
             model: 'test',
@@ -99,7 +100,7 @@ describe('Workspace extraction proposal service', () => {
     expect(storageMock.recordEvent).not.toHaveBeenCalled();
   });
 
-  it('re-resolves immutable turns and persists full SourcedYOps against the ref baseline', async () => {
+  it('re-resolves immutable turns and persists the five words with their sources against the ref baseline', async () => {
     const result = await createWorkspaceExtractionProposal(dbMock as never, {
       projectId: 'proj_1',
       workspaceId: 'workspace_1',
@@ -229,7 +230,7 @@ describe('Workspace extraction proposal service', () => {
       candidateId: created.candidateId,
       baseCommitHash: null,
       workspaceRevision: 4,
-      operations: [{ set: { path: 'prd/title', value: 'Audit log' } }],
+      operations: [{ set: '/prd/title', to: 'Audit log' }],
     });
   });
 

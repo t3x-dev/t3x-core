@@ -195,12 +195,14 @@ it('commits on its own branch, opens a pull request, and merges only where the o
   const entry = merged.activity.find(({ type }: { type: string }) => type === 'merged');
   expect(entry.details.actor).toMatchObject({ kind: 'agent', delegator: { kind: 'human' } });
 
-  // It cannot close, comment, or change a rule in somebody's name.
+  // The merged branch has done its work.
+  const gone = { project_id: id, name: 'walks', expected_head: (await heads(id)).walks };
+  expect((await send(key, 'DELETE', '/branches', gone)).status).toBe(200);
+  // Rules, settings and the project itself stay with people.
   for (const [method, path] of [
-    ['POST', `${pulls}/${number}/close`],
-    ['POST', `${pulls}/${number}/comments`],
     ['PUT', '/branches/rules'],
-    ['DELETE', '/branches'],
+    ['PUT', `/projects/${id}`],
+    ['DELETE', `/projects/${id}`],
   ] as const)
     expect((await send(key, method, path, { project_id: id })).status).toBe(403);
 });
@@ -214,7 +216,10 @@ it('gives a connection from before no new right', async () => {
   await ask(key, 'POST', '/branches', { project_id: id, name: 'older', parent_branch: 'main' });
   expect((await decide(key, id, 'older', 'Not by itself')).status).toBe(403);
   expect((await send(key, 'POST', `/projects/${id}/pull-requests`, {})).status).toBe(403);
-  expect((await send(key, 'POST', `/projects/${id}/pull-requests/1/merge`, {})).status).toBe(403);
+  for (const path of ['merge', 'close', 'reopen', 'comments'])
+    expect((await send(key, 'POST', `/projects/${id}/pull-requests/1/${path}`, {})).status).toBe(
+      403
+    );
 
   // Turning the switch off and on again gives it nothing either.
   await setAppsMayMerge(db, id, false);

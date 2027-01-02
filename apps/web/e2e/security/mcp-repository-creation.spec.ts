@@ -58,9 +58,8 @@ test('MCP creates a repository, pins a branch Workspace and validates against an
     expect(await adminActions(repository)).toMatchObject({
       inputSchema: { properties: { action: { enum: ['create_project'] } } },
     });
-    expect(await adminActions(human)).toMatchObject({
-      inputSchema: { properties: { action: { enum: ['create_branch'] } } },
-    });
+    // An app with the whole path starts a branch with its change. The single step below still answers.
+    expect(await adminActions(human)).toBeUndefined();
 
     const { project_id, canonical_path } = await invoke<{
       project_id: string;

@@ -1,15 +1,11 @@
-import {
-  compileNativeYOpsToPrimitives as compileYOpsOperationsToPrimitiveProfile,
-  type NativeYOp as YOp,
-} from '@t3x-dev/core';
-import { applyDraftYOps } from './document';
+import { type NativeYValue, type YOpsStep, yopsStepsFromOperations } from '@t3x-dev/core';
 import { currentComposition, yValuesEqual } from './replay';
-import type { DraftActionLedger } from './types';
+import type { DraftActionLedger, DraftDocument } from './types';
 
-/** Lower at each operation's actual input, retaining an exact source-to-Effect map. */
+/** The five words for each operation at its actual input, with an exact source-to-Effect map. */
 export function compileDraftComposition(ledger: DraftActionLedger) {
   let current = ledger.base;
-  const operations: YOp[] = [];
+  const operations: YOpsStep[] = [];
   const bindings: Array<{
     actionId: string;
     sourceOperationIndex: number;
@@ -17,23 +13,16 @@ export function compileDraftComposition(ledger: DraftActionLedger) {
   }> = [];
   for (const action of ledger.actions) {
     for (const [sourceOperationIndex, operation] of action.operations.entries()) {
-      const source = applyDraftYOps(current, [operation]);
-      if (!source.ok) throw new TypeError(source.message);
-      const lowered = compileYOpsOperationsToPrimitiveProfile({
-        base: current,
-        operations: [operation],
-      });
-      const replay = applyDraftYOps(current, lowered.operations);
-      if (!replay.ok || !yValuesEqual(source.doc, replay.doc))
-        throw new TypeError('Primitive lowering changed the authoring result');
+      const written = yopsStepsFromOperations(current as NativeYValue, [operation]);
+      if (!written.ok) throw new TypeError(written.message);
       const offset = operations.length;
-      operations.push(...lowered.operations);
+      operations.push(...written.steps);
       bindings.push({
         actionId: action.actionId,
         sourceOperationIndex,
-        effectOperationIndexes: lowered.operations.map((_, i) => offset + i),
+        effectOperationIndexes: written.steps.map((_, i) => offset + i),
       });
-      current = source.doc;
+      current = written.document as DraftDocument;
     }
   }
   if (!yValuesEqual(current, currentComposition(ledger)))

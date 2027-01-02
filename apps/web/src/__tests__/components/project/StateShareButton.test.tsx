@@ -358,7 +358,7 @@ it("connects a person's own Claude or Codex, and copies the request to send", as
   expect(screen.getByText(`codex mcp add t3x-remote --url ${server}`)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Copy this request' }));
   expect(mocks.copy).toHaveBeenCalledWith(
-    `Use T3X to design a page for Kyoto trip, and send it to me for approval. ${PAGE_DESIGN_PROMPT}`
+    `Use T3X to design a page for Kyoto trip, and send it to me to review. ${PAGE_DESIGN_PROMPT}`
   );
   // The same prompt goes to a person's own AI, and an empty one adds nothing.
   const prompt = screen.getByRole('textbox', { name: 'Design prompt' });
@@ -369,7 +369,7 @@ it("connects a person's own Claude or Codex, and copies the request to send", as
     fireEvent.change(prompt, { target: { value: text } });
     fireEvent.click(screen.getByRole('button', { name: 'Copy this request' }));
     expect(mocks.copy).toHaveBeenLastCalledWith(
-      `Use T3X to design a page for Kyoto trip, and send it to me for approval.${end}`
+      `Use T3X to design a page for Kyoto trip, and send it to me to review.${end}`
     );
   }
 });

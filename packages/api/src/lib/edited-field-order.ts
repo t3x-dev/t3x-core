@@ -1,10 +1,11 @@
 import {
   type DraftDocument,
   type DraftYOp,
+  operationPaths,
   placeDraftOperations,
   writtenDocument,
 } from '@t3x-dev/application';
-import { applyNativeYOps, type NativeYValue } from '@t3x-dev/core';
+import { applyNativeYOps, isYOpsStep, type NativeYValue } from '@t3x-dev/core';
 import { canonicalizeProtocolValue, type ProtocolValue } from '@t3x-dev/transition';
 import {
   entry,
@@ -37,6 +38,17 @@ function placed(order: FieldOrder, [key, ...rest]: readonly string[], own: Field
     : [...order, next];
 }
 
+/** The value that an edit writes at a path, with its names in the order people wrote them. */
+function writtenValue(operation: DraftYOp): { path: string; value: NativeYValue } | undefined {
+  if (!isYOpsStep(operation)) return 'set' in operation ? operation.set : undefined;
+  const [path] = operationPaths([operation]);
+  if (path === undefined) return undefined;
+  if ('set' in operation) return { path, value: operation.to };
+  return 'add' in operation && operation.name !== undefined
+    ? { path, value: operation.add }
+    : undefined;
+}
+
 /**
  * The order after some edits, for the names that the document then has. An edit says itself how
  * its value was written, and what moves takes its order along. The rest comes from the replay,
@@ -67,7 +79,7 @@ export function fieldOrderAfter(
   for (const operation of operations) {
     for (const { from, to } of operationMoves([operation]))
       order = placed(order, full(to), orderAt(order, full(from)));
-    const written = 'set' in operation ? operation.set : undefined;
+    const written = writtenValue(operation);
     const keys = written && mappingPathKeys(written.path);
     if (keys) order = placed(order, full(keys), fieldOrderOfValue(written.value));
   }

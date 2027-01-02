@@ -1,6 +1,6 @@
-import type { NativeYOp as YOp } from '@t3x-dev/core';
+import { type YOpsStep, yopsPathOfPlace, yopsPlaceOfPath } from '@t3x-dev/core';
 import { applyDraftYOps } from './document';
-import { replayToRevision } from './replay';
+import { mappingGet, replayToRevision } from './replay';
 import type { DraftActionLedger, DraftDocument } from './types';
 
 /** One item that kept its identity at a new place or under a new name. */
@@ -28,6 +28,31 @@ function relocated(ledger: DraftActionLedger, before: number, after: number): Dr
   });
 }
 
+/** The steps that take one named entry to a place, with the sections on the way that are missing. */
+export function moveSteps(document: DraftDocument, { from, to }: DraftMove): YOpsStep[] {
+  const [source, target] = [yopsPlaceOfPath(from), yopsPlaceOfPath(to)];
+  const at = target.lastIndexOf('/');
+  const name = target
+    .slice(at + 1)
+    .replaceAll('~1', '/')
+    .replaceAll('~0', '~');
+  if (source.slice(0, source.lastIndexOf('/')) === target.slice(0, at))
+    return [{ rename: source, to: name }];
+  const sections = target.slice(0, at).split('/').slice(1);
+  const missing = sections.flatMap((section, depth): YOpsStep[] => {
+    const place = `/${sections.slice(0, depth + 1).join('/')}`;
+    if (mappingGet(document, yopsPathOfPlace(place)) !== undefined) return [];
+    return [
+      {
+        add: {},
+        in: place.slice(0, place.lastIndexOf('/')),
+        name: section.replaceAll('~1', '/').replaceAll('~0', '~'),
+      },
+    ];
+  });
+  return [...missing, { move: source, in: target.slice(0, at), name }];
+}
+
 /**
  * The fewest moves that explain where every item went. They run in order on `base`:
  * an item inside a moved section is only listed when it also moved within or out of it.
@@ -52,7 +77,7 @@ export function simplestMoves(base: DraftDocument, pairs: readonly DraftMove[]):
     if (from === pair.to) continue;
     if (++tried > MOST_MOVES) break;
     const move = { from, to: pair.to };
-    const result = applyDraftYOps(document, [{ move } as YOp]);
+    const result = applyDraftYOps(document, moveSteps(document, move));
     if (!result.ok) continue;
     document = result.doc;
     moves.push(move);

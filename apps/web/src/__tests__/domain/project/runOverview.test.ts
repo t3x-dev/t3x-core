@@ -81,7 +81,7 @@ describe('Run overview', () => {
     };
     expect(runOverview(pr)).toMatchObject({
       subject: 'test → main',
-      execution: 'Saved summary',
+      execution: 'Last run',
       applicability: 'Recorded PR only',
       archived: true,
       result: 'not_observed',

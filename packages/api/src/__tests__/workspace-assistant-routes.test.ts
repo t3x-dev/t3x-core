@@ -487,7 +487,7 @@ describe('Workspace Assistant streaming boundary', () => {
           action: {
             beforeRevision: 0,
             afterRevision: 1,
-            operations: [{ set: { path: 'prd/audience', value: 'enterprise operators' } }],
+            operations: [{ add: { audience: 'enterprise operators' }, in: '', name: 'prd' }],
           },
           cards: [{ path: 'prd', after: { audience: 'enterprise operators' } }],
         },

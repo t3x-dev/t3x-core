@@ -118,7 +118,7 @@ export function CollaboratorList({
           {[...people.entries()].map(([id, person]) => (
             <tr key={id}>
               <th scope="row">
-                <CollaboratorIdentity person={person} />
+                <CollaboratorIdentity person={person} projectId={projectId} />
               </th>
               <td>
                 {person.namespaceRole ??

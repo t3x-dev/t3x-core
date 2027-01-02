@@ -32,7 +32,7 @@ import { useProjectReviews } from '@/hooks/projects/useProjectReviews';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
 import styles from './ProjectReviewsPage.module.css';
 import { ReviewRowChanges } from './ReviewRowChanges';
-import { ReviewSections } from './ReviewSections';
+import { ReviewNote, ReviewSections } from './ReviewSections';
 
 /** The first ones that wait are open, so the page starts with what changes. */
 const STARTS_OPEN = 3;
@@ -109,7 +109,7 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
       </nav>
       {error ? (
         <div role="alert" className={page.empty}>
-          <h2>Reviews did not load</h2>
+          <h2>Reviews not loaded</h2>
           <p>{readFailure(error)}</p>
           <Button variant="outline" onClick={() => refetch()}>
             Try again
@@ -137,12 +137,11 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
             icon={ClipboardCheck}
             title={
               need
-                ? `No review has the status ${REVIEW_NEEDS[need]}`
+                ? `No reviews: ${REVIEW_NEEDS[need]}`
                 : state === 'open'
-                  ? 'Nothing waits for a decision'
-                  : 'No finished reviews yet'
+                  ? 'No open reviews'
+                  : 'No finished reviews'
             }
-            detail="Prepared drafts and pull requests appear here."
           >
             {need ? (
               <Link href={href('open')} data-primary>
@@ -205,7 +204,7 @@ function ReviewRow({
       onOpen={() => setOpen(!open)}
     >
       <div className={styles.details}>
-        {note && <p>{note}</p>}
+        {note && <ReviewNote status={review.status}>{note}</ReviewNote>}
         <ReviewRowChanges
           projectId={projectId}
           repositoryPath={repositoryPath}

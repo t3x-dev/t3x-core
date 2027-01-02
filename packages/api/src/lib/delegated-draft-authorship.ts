@@ -30,8 +30,9 @@ export function enforceDelegatedDraftAuthorship(
   const review = WorkspaceFullSchemaReviewSchema.safeParse(facts.schemaReview);
   if (
     !review.success ||
-    review.data.base.status !== 'bound' ||
-    review.data.draft.status !== 'bound' ||
+    // A project without a Schema has none before and after. An unknown one is for a person.
+    review.data.base.status === 'unknown' ||
+    review.data.base.status !== review.data.draft.status ||
     review.data.base.schemaHash !== review.data.draft.schemaHash ||
     review.data.changes.length > 0
   )

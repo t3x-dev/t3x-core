@@ -64,6 +64,7 @@ export {
   type ProviderExtractionDraft,
   ProviderExtractionDraftSchema,
   runExtractionV2Pipeline,
+  type SourcedStep,
 } from './extractors';
 // Extraction Style Config
 export {
@@ -293,20 +294,15 @@ export type {
   MoveOp,
   NestOp,
   PopulateOp,
-  RelateOp,
   RenameOp,
-  ReplayInput,
-  ReplayResult,
   SetOp,
   Source,
   SourcedYOp,
   SplitOp,
   TurnRef,
-  UnrelateOp,
   UnsetOp,
   ValidationTurn,
   YOp,
-  YOpCategory,
   YOpsError,
   YOpsResult,
 } from './t3x-yops';
@@ -314,23 +310,15 @@ export type {
 // YOps — YAML Operations for Knowledge Trees
 // ═══════════════════════════════════════════════════════════════════════════
 export {
-  applySourcedYOps,
-  applyYOps,
-  classifyYOp,
-  extractOpsFromEntries,
   findNode,
-  formatYOpsLog,
   isHumanSource,
   isLLMSource,
   normalizeOpTurnHashes,
-  parseYOpsYaml,
   repairOpQuotes,
-  replayYOps,
   SNAKE_CASE_KEY,
   treesToYValue,
   validateSource,
   YOPS_ERRORS,
-  YOpSchema,
   yvalueToTrees,
 } from './t3x-yops';
 // ═══════════════════════════════════════════════════════════════════════════
@@ -341,12 +329,24 @@ export * from './transition-adapters/schemaAuthoring';
 export {
   applyNativeYOps,
   canonicalNativeYValue,
-  compileNativeYOpsToPrimitives,
+  isYOpsStep,
   type NativeYOp,
   NativeYOpSchema,
   type NativeYValue,
   parseNativeYOpsPath,
+  readYOpsItemStep,
+  readYOpsPlace,
   resolveNativeYOpsPath,
+  tidyYOpsStep,
+  type YOpsStep,
+  yopsFieldStep,
+  yopsItemStep,
+  yopsPathOfPlace,
+  yopsPlaceOfPath,
+  yopsStepPaths,
+  yopsStepRelocation,
+  yopsStepsBetween,
+  yopsStepsFromOperations,
 } from './transition-adapters/yopsAuthoring';
 export * from './transition-commits';
 export * from './transition-decisions';

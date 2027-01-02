@@ -1,6 +1,7 @@
 import { yvalueToTrees } from '@t3x-dev/core';
 import { semanticContentToPlain } from '@/domain/project/stateViewModel';
-import { FILES_ROOT, insideRoot } from './draftFiles';
+import { FILES_ROOT } from './draftFiles';
+import { stepsInside } from './draftPlaces';
 import { type DraftYOp, isSemanticEnvelope } from './draftStructure';
 
 /** What a person sees as the files of a project, and how to write changes to them back. */
@@ -32,9 +33,7 @@ export function readProjectFiles(document: unknown, rootKey: string): ProjectFil
       ...(root === undefined ? {} : { root }),
       wrap: (next) => (root === undefined ? next : { [root]: next }),
       toDraft: (operations) =>
-        root === undefined
-          ? operations.map((operation) => besideTrees(trees, operation))
-          : insideRoot(root, operations),
+        root === undefined ? operations.map(besideTrees) : stepsInside([root], operations),
     };
   }
   const content = isMapping(document) ? document : {};
@@ -44,7 +43,7 @@ export function readProjectFiles(document: unknown, rootKey: string): ProjectFil
       document: content[FILES_ROOT] ?? {},
       rootKey: '',
       root: FILES_ROOT,
-      toDraft: (operations) => insideRoot(FILES_ROOT, operations),
+      toDraft: (operations) => stepsInside([FILES_ROOT], operations),
       wrap: (next) => ({ [FILES_ROOT]: next }),
     };
   return {
@@ -56,16 +55,11 @@ export function readProjectFiles(document: unknown, rootKey: string): ProjectFil
 }
 
 /** A place beside the names a project already has. The server only finds names it knows. */
-function besideTrees(trees: readonly Tree[], operation: DraftYOp): DraftYOp {
-  if (!('set' in operation)) return operation;
-  const { path, value } = operation.set;
-  const [first, ...rest] = [...path.matchAll(/"((?:\\.|[^"\\])*)"|([^/]+)/g)].map(
-    ([, quoted, plain]) => quoted?.replace(/\\(.)/g, '$1') ?? plain!
-  );
-  if (trees.some(({ key }) => key === first)) return operation;
-  if (!rest.length && !isMapping(value))
+function besideTrees(operation: DraftYOp): DraftYOp {
+  if (!('add' in operation) || operation.in !== '' || operation.name === undefined)
+    return operation;
+  if (!isMapping(operation.add))
     throw new Error('Put a file that holds only a list or one value into a folder.');
-  const inside = rest.reduceRight<unknown>((child, key) => ({ [key]: child }), value);
-  const [tree] = yvalueToTrees({ [first!]: inside } as never);
-  return { append: { path: 'content/trees', value: tree as never } };
+  const [tree] = yvalueToTrees({ [operation.name]: operation.add } as never);
+  return { add: tree as never, in: '/content/trees' };
 }

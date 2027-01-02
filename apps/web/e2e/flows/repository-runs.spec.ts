@@ -113,7 +113,7 @@ test('find the exact workspace checks, separate a receipt and return to the same
     const legacy = new URL(page.url());
     legacy.searchParams.set('panel', 'trace');
     await page.goto(legacy.href);
-    await expect(page.getByText(/No execution steps recorded/)).toBeVisible();
+    await expect(page.getByText('No steps')).toBeVisible();
     await page.reload();
     await expect(page.getByRole('tab', { name: /Trace/, selected: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('trace-empty.png'), animations: 'disabled' });
