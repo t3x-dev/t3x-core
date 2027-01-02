@@ -29,12 +29,12 @@
     overflow-y: auto;
   }
 }
-.card header {
+.card > header {
   display: flex;
   align-items: start;
   gap: 8px;
 }
-.card header > div {
+.card > header > div {
   flex: 1;
   min-width: 0;
 }
@@ -43,12 +43,12 @@
   font-weight: 600;
   line-height: 24px;
 }
-.card header p,
+.card > header p,
 .note {
   color: var(--text-secondary);
 }
 .note,
-.card header p {
+.card > header p {
   font-size: 13px;
 }
 .close {
@@ -88,17 +88,17 @@
 .gate[data-fits="warns"] .try input {
   border-color: var(--status-warning);
 }
-/* Each rule is a tag. What a part means is text, one line for each thing. */
+/* Each rule is a card that opens. What a part means is text, one line for each thing. */
 .groups {
   display: grid;
   gap: 16px;
 }
-.groups h3 {
+.groups > section > h3 {
   margin-bottom: 8px;
   color: var(--text-secondary);
   font-size: 13px;
 }
-.groups ul {
+.groups > section > ul {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -106,28 +106,25 @@
   padding: 0;
   list-style: none;
 }
-.groups li {
+.groups > section > ul > li {
   display: flex;
-  max-width: 100%;
+  flex: 1 1 100%;
+  min-width: 0;
 }
-.groups li > * {
+.groups > section > ul > li > span {
   flex-wrap: wrap;
   gap: 0 8px;
 }
-.groups code {
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-.groups [data-passed="true"] svg {
+.groups [data-passed="true"] [role="img"] > svg {
   color: var(--status-success);
 }
-.groups [data-passed="false"] svg {
+.groups [data-passed="false"] [role="img"] > svg {
   color: var(--status-error);
 }
-.groups [data-level="warn"] [data-passed="false"] svg {
+.groups [data-level="warn"][data-passed="false"] [role="img"] > svg {
   color: var(--status-warning);
 }
-.groups [data-level="meaning"] ul {
+.groups > [data-level="meaning"] > ul {
   display: grid;
   gap: 4px;
 }
@@ -195,7 +192,7 @@
 }
 
 /* The inputs stand in one column, without frames of their own. */
-.card :is(section, details):has(> h3, > summary) {
+.card :is(section, details):has(> h3, > summary):not([data-rule]) {
   padding: 0;
   border: 0;
 }

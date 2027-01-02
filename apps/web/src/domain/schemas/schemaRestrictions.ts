@@ -3,7 +3,7 @@ import { limitWords, named, settingNames, typeName } from './ruleNames';
 
 type Definition = Record<string, unknown>;
 
-/** What happens when a value breaks a rule: it stops a commit, or it only warns. */
+/** What happens when a value breaks a rule: an error stops a commit, a warning does not. */
 export type RuleLevel = 'error' | 'warn';
 
 /** The one choice that a section has: whether it takes fields that the schema does not name.
@@ -11,7 +11,7 @@ export type RuleLevel = 'error' | 'warn';
 export const otherFieldWords: Record<SchemaMode, string> = {
   strict: 'Other fields: Not allowed',
   guided: 'Other fields: Allowed',
-  free: 'Every rule only warns',
+  free: 'Every rule is a warning',
 };
 
 export const ruleLevel = (mode: SchemaMode): RuleLevel => (mode === 'free' ? 'warn' : 'error');

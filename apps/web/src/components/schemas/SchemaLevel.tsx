@@ -4,8 +4,8 @@ import type { PlaceRule } from '@/domain/schemas/placeRules';
 import type { RuleLevel } from '@/domain/schemas/schemaRestrictions';
 import s from './SchemaLevel.module.css';
 
-/** One thing that a schema says. A rule that stops a commit is a closed line, a rule that only
- * warns is a broken line with a sign, and what a part means is plain text without a frame. */
+/** One thing that a schema says. An error is a closed dark line, a warning is a
+ * gray broken line with a sign, and what a part means is plain text without a frame. */
 export function Slot({
   level = 'error',
   fits,
@@ -18,19 +18,16 @@ export function Slot({
 }) {
   return (
     <span className={s.slot} data-level={level} data-fits={fits}>
-      {level === 'warn' && <TriangleAlert size={13} role="img" aria-label="Only warns" />}
+      {level === 'warn' && <TriangleAlert size={13} role="img" aria-label="Warning" />}
       {children}
     </span>
   );
 }
 
-export const levelLabels: Record<RuleLevel, string> = {
-  error: 'Stops a commit',
-  warn: 'Only warns',
-};
+export const levelLabels: Record<RuleLevel, string> = { error: 'Error', warn: 'Warning' };
 
-/** What a broken rule does. People choose it for each rule, only while they edit. */
-export function WarnChoice({
+/** Whether a broken rule is an error or a warning. It stands at the top right of the rule. */
+export function LevelSwitch({
   of,
   level,
   blocked,
@@ -44,17 +41,18 @@ export function WarnChoice({
   onChange: (level: RuleLevel) => void;
 }) {
   return (
-    <select
-      className={s.choice}
-      aria-label={`If ${of} is broken`}
-      value={level}
-      onChange={(event) => onChange(event.target.value as RuleLevel)}
-    >
+    <fieldset className={s.switch} aria-label={`Level of ${of}`}>
       {(['error', 'warn'] as const).map((item) => (
-        <option key={item} value={item} disabled={blocked && item !== level}>
+        <button
+          key={item}
+          type="button"
+          aria-pressed={item === level}
+          disabled={blocked && item !== level}
+          onClick={() => item !== level && onChange(item)}
+        >
           {levelLabels[item]}
-        </option>
+        </button>
       ))}
-    </select>
+    </fieldset>
   );
 }

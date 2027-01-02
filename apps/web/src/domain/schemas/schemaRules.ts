@@ -12,9 +12,9 @@ export function fieldChecks(row: SchemaFieldRow, parent?: SchemaFieldRow) {
           ? 'Required when ' + parent.semanticPath + ' is present'
           : 'Required'
     );
-  if (row.expected) checks.push('Expected (only warns)');
+  if (row.expected) checks.push('Required (warning)');
   if (row.kind === 'slot') {
-    checks.push(...ruleWords(row), ...warnWords(row).map((words) => `${words} (only warns)`));
+    checks.push(...ruleWords(row), ...warnWords(row).map((words) => `${words} (warning)`));
   }
   return checks;
 }

@@ -531,19 +531,6 @@
   flex: 1;
   min-width: 0;
 }
-.rowRequired {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-primary);
-  font-size: 13px;
-  cursor: pointer;
-}
-.rowRequired input {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--action);
-}
 .rowActions {
   display: flex;
   align-items: center;

@@ -2,7 +2,7 @@
 
 import type { RuleFunction } from '@t3x-dev/yschema';
 import { isSchemaKey } from '@t3x-dev/yschema/names';
-import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import {
   createContext,
   type ReactNode,
@@ -22,8 +22,11 @@ import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import { editedSettings } from '@/domain/schemas/schemaProposals';
 import type { RuleLevel } from '@/domain/schemas/schemaRestrictions';
 import { ConditionEditor } from './ConditionEditor';
+import frame from './RuleBox.module.css';
+import { type RuleChoice, RulePicker } from './RulePicker';
+import { RuleValues } from './RuleValues';
 import styles from './SchemaDefinitionStructure.module.css';
-import { WarnChoice } from './SchemaLevel';
+import { LevelSwitch } from './SchemaLevel';
 
 type Definition = Record<string, unknown>;
 type Field = {
@@ -908,7 +911,10 @@ function Fields({
   onChange,
   onRemove,
   levelOf,
+  framed,
 }: {
+  /** Each field is a rule, in the frame that a rule has everywhere. */
+  framed?: RuleLevel;
   /** What a broken rule does, as a choice beside its name. */
   levelOf?: (key: string) => ReactNode;
   context: string;
@@ -928,6 +934,7 @@ function Fields({
           onChange={(next) => onChange(withField(value, field.key, next))}
           onRemove={onRemove && (() => onRemove(field.key))}
           level={levelOf?.(field.key)}
+          framed={framed}
         />
       ))}
     </div>
@@ -941,8 +948,10 @@ function DefinitionField({
   onChange,
   onRemove,
   level,
+  framed,
 }: {
   level?: ReactNode;
+  framed?: RuleLevel;
   context: string;
   field: Field;
   value: unknown;
@@ -1010,6 +1019,7 @@ function DefinitionField({
       reportError(id, message);
     }
   };
+  const listed = framed && field.kind === 'lines' && field.key === 'enum';
   const multiline = ['text', 'json', 'array', 'lines'].includes(field.kind ?? '');
   if (field.kind === 'choices') {
     const meanings = record(value);
@@ -1035,24 +1045,33 @@ function DefinitionField({
     );
   }
   return (
-    <div className={`min-w-0 space-y-1 ${multiline || field.hint ? 'sm:col-span-2' : ''}`}>
-      <span className="flex items-center justify-between gap-2">
-        <label className="block text-xs font-medium text-[var(--text-secondary)]" htmlFor={id}>
+    <div
+      className={
+        framed ? frame.edit : `min-w-0 space-y-1 ${multiline || field.hint ? 'sm:col-span-2' : ''}`
+      }
+      data-level={framed}
+    >
+      <header className="flex items-center justify-between gap-2">
+        <label
+          className={framed ? undefined : 'block text-xs font-medium text-[var(--text-secondary)]'}
+          htmlFor={id}
+        >
           {field.label ?? field.key}
           {field.kind === 'json' || field.kind === 'array' ? ' (JSON)' : ''}
-          {field.kind === 'lines' ? ', one per line' : ''}
+          {field.kind === 'lines' && !listed ? ', one per line' : ''}
         </label>
+        {level}
         {onRemove ? (
           <button
             type="button"
-            className="cursor-pointer text-xs text-[var(--text-secondary)] underline underline-offset-2 hover:text-[var(--text-primary)]"
+            className={frame.remove}
             aria-label={`Remove ${label}`}
             onClick={onRemove}
           >
-            Remove
+            <X size={14} aria-hidden="true" />
           </button>
         ) : null}
-      </span>
+      </header>
       {field.hint ? <p className="text-xs text-[var(--text-secondary)]">{field.hint}</p> : null}
       {field.options || field.kind === 'boolean' ? (
         <select
@@ -1081,6 +1100,13 @@ function DefinitionField({
             </option>
           ))}
         </select>
+      ) : listed ? (
+        <RuleValues
+          id={id}
+          label={label}
+          values={draft.split('\n').filter(Boolean)}
+          onChange={(values) => edit(values.join('\n'))}
+        />
       ) : multiline ? (
         <Textarea
           id={id}
@@ -1104,10 +1130,8 @@ function DefinitionField({
             onChange={(event) => edit(event.target.value)}
             value={draft}
           />
-          {level}
         </div>
       )}
-      {(multiline || field.options) && level}
       {error ? (
         <p id={`${id}-error`} className="text-xs text-[var(--destructive)]" role="alert">
           {error}
@@ -1220,15 +1244,9 @@ export function SchemaFieldValidation({
 export { NameField as SchemaFieldName };
 
 const propertyHints: Record<string, string> = {
-  enum: 'Only these values are accepted.',
-  const: 'Every value must match this exactly.',
   default: 'Suggested when preparing changes; not filled in automatically.',
-  maxWords: 'Counts words separated by whitespace, not individual Chinese characters.',
-  pattern: 'A regular expression that the text must match.',
   format: 'A note for people and AI. To have T3X check a format, choose it as the type.',
-  provenanceRequired: 'Every value must say where it comes from.',
   gapQuestion: 'AI asks this when the value is missing.',
-  itemKey: 'Every item has this field, and it is the name of the item.',
   synonyms: 'AI looks for these words too.',
   mentioned: 'AI proposes this part only when somebody talks about one of these things.',
 };
@@ -1280,7 +1298,7 @@ function fitsType(key: string, type: unknown): boolean {
   return typeof type !== 'string' || !types[key] || types[key].includes(type);
 }
 
-/** The limits that can also only warn. */
+/** The limits that can also be a warning. */
 const limitKeys = [
   'enum',
   'const',
@@ -1327,6 +1345,7 @@ export function SchemaFieldProperties({
   children,
   rules: leading,
   trying,
+  between,
   studio = false,
 }: {
   kind: 'node' | 'slot';
@@ -1338,6 +1357,8 @@ export function SchemaFieldProperties({
   rules?: ReactNode;
   /** A place to try a value, right below the rules. */
   trying?: ReactNode;
+  /** The rules between this field and others. */
+  between?: { choices: RuleChoice[]; add: (key: string) => void; editors: ReactNode };
   studio?: boolean;
 }) {
   const [added, setAdded] = useState<string[]>([]);
@@ -1362,7 +1383,8 @@ export function SchemaFieldProperties({
     ...field,
     ...(studio ? plainInput(field, value) : {}),
     label: settingName(field.key, value),
-    hint: propertyHints[field.key],
+    // The name says it. What it means is in the docs.
+    hint: studio ? undefined : propertyHints[field.key],
   }));
   const configured = fields.filter(
     (field) =>
@@ -1402,7 +1424,7 @@ export function SchemaFieldProperties({
     const warn = withField(record(from.warn), key, next);
     return withField(from, 'warn', Object.keys(warn).length ? warn : undefined);
   };
-  /** A limit has a place for the value that stops a commit, and one for the value that warns. */
+  /** A limit has one place for the value that is an error, and one for the warning. */
   const setLevel = (key: string, level: RuleLevel) => {
     const [from, to] = level === 'warn' ? [key, `warn:${key}`] : [`warn:${key}`, key];
     setAdded((current) => [...current.filter((item) => item !== from && item !== to), to]);
@@ -1416,7 +1438,7 @@ export function SchemaFieldProperties({
   };
   const levelChoice = (level: RuleLevel) => (key: string) =>
     kind === 'slot' && limitKeys.includes(key) ? (
-      <WarnChoice
+      <LevelSwitch
         of={`${fields.find((field) => field.key === key)?.label} for ${path}`}
         level={level}
         blocked={(level === 'warn' ? value : warned)[key] !== undefined}
@@ -1426,6 +1448,14 @@ export function SchemaFieldProperties({
   const isMeaning = (field: Field) => studio && meaningKeys.includes(field.key);
   const advanced = configured.filter((field) => !ruleKeys.includes(field.key) && !isMeaning(field));
   const advancedCount = advanced.length + (value.yopsHint ? 1 : 0);
+  const addKey = (key: string) => {
+    // A yes or no rule is meant as soon as it is added.
+    if (['provenanceRequired', 'repeated'].includes(key)) onChange(withField(value, key, true));
+    // Beside the error, a limit can have a second value as a warning.
+    const twice = studio && limitKeys.includes(key) && value[key] !== undefined;
+    setAdded((current) => [...current, twice ? `warn:${key}` : key]);
+    if (!ruleKeys.includes(key) && !(studio && meaningKeys.includes(key))) setAdvancedOpen(true);
+  };
   const addSetting = (choices: Field[], label = 'Add a setting') =>
     choices.length ? (
       <label className="block space-y-1 text-xs">
@@ -1435,24 +1465,11 @@ export function SchemaFieldProperties({
           value=""
           onChange={(event) => {
             const key = event.target.value;
-            if (key) {
-              // A yes or no rule is meant as soon as it is added.
-              if (['provenanceRequired', 'repeated'].includes(key))
-                onChange(withField(value, key, true));
-              // A limit that stops a commit can have a second value, which only warns.
-              const twice = studio && limitKeys.includes(key) && value[key] !== undefined;
-              setAdded((current) => [...current, twice ? `warn:${key}` : key]);
-              if (!ruleKeys.includes(key) && !(studio && meaningKeys.includes(key)))
-                setAdvancedOpen(true);
-            }
+            if (key) addKey(key);
           }}
         >
           <option value="">
-            {label === 'Add rule'
-              ? 'Choose a rule…'
-              : label === 'Add meaning'
-                ? 'Choose what to explain…'
-                : 'Choose a setting…'}
+            {label === 'Add meaning' ? 'Choose what to explain…' : 'Choose a setting…'}
           </option>
           {propertyGroups.map((group) => {
             const grouped = choices.filter((field) => group.keys.includes(field.key));
@@ -1497,6 +1514,7 @@ export function SchemaFieldProperties({
             value={value}
             fields={rules}
             levelOf={studio ? levelChoice('error') : undefined}
+            framed={studio ? 'error' : undefined}
             onChange={onChange}
             onRemove={
               studio
@@ -1512,10 +1530,11 @@ export function SchemaFieldProperties({
         )}
         {warnings.length > 0 && (
           <Fields
-            context={`${context}, only warns`}
+            context={`${context}, warning`}
             value={warned}
             fields={warnings}
             levelOf={studio ? levelChoice('warn') : undefined}
+            framed={studio ? 'warn' : undefined}
             onChange={(next) =>
               onChange(withField(value, 'warn', Object.keys(next).length ? next : undefined))
             }
@@ -1525,21 +1544,36 @@ export function SchemaFieldProperties({
             }}
           />
         )}
-        {studio
-          ? addSetting(
-              fields.filter(
-                (field) =>
-                  ruleKeys.includes(field.key) &&
-                  fitsType(field.key, value.type) &&
-                  (!rules.includes(field) ||
-                    (kind === 'slot' &&
-                      limitKeys.includes(field.key) &&
-                      !warnings.includes(field) &&
-                      value[field.key] !== undefined))
-              ),
-              'Add rule'
-            )
-          : null}
+        {between?.editors}
+        {studio && (
+          <RulePicker
+            groups={[
+              {
+                name: kind === 'slot' ? 'On this field' : 'On this section',
+                choices: fields
+                  .filter(
+                    (field) =>
+                      ruleKeys.includes(field.key) &&
+                      fitsType(field.key, value.type) &&
+                      (!rules.includes(field) ||
+                        (kind === 'slot' &&
+                          limitKeys.includes(field.key) &&
+                          !warnings.includes(field) &&
+                          value[field.key] !== undefined))
+                  )
+                  .map((field) => ({
+                    key: field.key,
+                    // The limit is there already. A second one tells before the first one stops.
+                    name: `${field.label}${rules.includes(field) ? ', warning' : ''}`,
+                  })),
+              },
+              { name: 'Between fields', choices: between?.choices ?? [] },
+            ]}
+            onAdd={(key) =>
+              between?.choices.some((choice) => choice.key === key) ? between.add(key) : addKey(key)
+            }
+          />
+        )}
         {trying}
       </section>
       {studio ? about : null}

@@ -168,13 +168,17 @@ Each rule has one name, and T3X shows that name with the value exactly as the sc
 | `maxWords` | Maximum words |
 | `pattern` | Pattern |
 | `itemKey` | Unique by |
-| `requiredSlots` | Required. Under `warn`: Expected |
+| `requiredSlots` | Required |
 | `provenanceRequired` | Source required |
 | `mode: strict` | Other fields: Not allowed |
 | a comparison, such as `on_or_after` | Compare |
 | `needed_when` | Needed when |
 | `points_to` | Points to |
 | a check from `functions` | Own function |
+
+`@t3x-dev/yschema/docs` has a guide to every rule: what it does, an example that fits, one that
+breaks it, and what is good to know. The Schema page takes the names and examples from it,
+and `scripts/write-rule-docs.mjs` writes the pages of docs.t3x.dev from it. A test runs every example.
 
 ## Single values
 

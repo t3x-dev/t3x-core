@@ -70,6 +70,8 @@ import type { SchemaSourceIdentity } from '@/hooks/schemas/useSchemaSourceIdenti
 import { useCompactViewport } from '@/hooks/shared/useChatCompactViewport';
 import type { SchemaSaveState } from '@/types/schemas';
 import { markNavigationTiming } from '@/utils/navigationTiming';
+import { FieldRuleEditor } from './FieldRuleEditor';
+import frame from './RuleBox.module.css';
 import { FieldRules, OtherFields, RuleFrame, RuleGroups } from './RuleCard';
 import rules from './RuleCard.module.css';
 import styles from './SchemaDataEditor.module.css';
@@ -82,7 +84,7 @@ import {
 import { SchemaDetailsPanel } from './SchemaDetailsPanel';
 import overlay from './SchemaEditorOverlay.module.css';
 import { SchemaFieldTree } from './SchemaFieldTree';
-import { WarnChoice } from './SchemaLevel';
+import { LevelSwitch } from './SchemaLevel';
 import type { SchemaSourceItem } from './SchemaModuleSource';
 import { SchemaRelations } from './SchemaRelations';
 import { SchemaRow } from './SchemaRow';
@@ -807,13 +809,16 @@ export function SchemaDataEditor({
       onChange={(next) => update(row, row.name, next)}
     />
   );
-  const requiredBox = (row: SchemaFieldRow) => (
-    <input
-      type="checkbox"
-      aria-label={`Required ${row.semanticPath}`}
-      checked={row.required || row.expected === true}
-      onChange={(event) => update(row, row.name, row.definition, event.target.checked, false)}
-    />
+  const requiredBox = (row: SchemaFieldRow, name?: string) => (
+    <label>
+      <input
+        type="checkbox"
+        aria-label={`Required ${row.semanticPath}`}
+        checked={row.required || row.expected === true}
+        onChange={(event) => update(row, row.name, row.definition, event.target.checked, false)}
+      />
+      {name}
+    </label>
   );
   const rowActions = (row: SchemaFieldRow) => (
     <span className={`${tree.actions} ${styles.fieldActions}`}>
@@ -883,34 +888,41 @@ export function SchemaDataEditor({
             onChange={(mode) => update(row, row.name, withSchemaMode(row.definition, mode))}
           />
         )}
-        <SchemaFieldProperties
+        <FieldRuleEditor
           key={row.path}
-          studio
-          kind={row.kind}
-          path={row.semanticPath}
-          value={row.definition}
+          row={row}
+          rows={rows}
+          definition={definition ?? {}}
+          onDefinitionChange={change}
           onChange={(value) => update(row, row.name, value)}
           rules={
-            <div className={styles.rowTools}>
-              {row.kind === 'slot' && typeSelect(row)}
-              <span className={styles.rowRequired}>
-                {requiredBox(row)} Required
-                {(row.required || row.expected) && (
-                  <WarnChoice
-                    of={`Required for ${row.semanticPath}`}
-                    level={row.required ? 'error' : 'warn'}
-                    onChange={(next) =>
-                      update(row, row.name, row.definition, next === 'error', next === 'warn')
-                    }
-                  />
-                )}
-              </span>
-            </div>
+            <>
+              {row.kind === 'slot' && (
+                <div className={frame.edit}>
+                  <header>Type</header>
+                  {typeSelect(row)}
+                </div>
+              )}
+              <div className={frame.edit} data-level={row.expected ? 'warn' : 'error'}>
+                <header>
+                  {requiredBox(row, 'Required')}
+                  {(row.required || row.expected) && (
+                    <LevelSwitch
+                      of={`Required for ${row.semanticPath}`}
+                      level={row.required ? 'error' : 'warn'}
+                      onChange={(next) =>
+                        update(row, row.name, row.definition, next === 'error', next === 'warn')
+                      }
+                    />
+                  )}
+                </header>
+              </div>
+            </>
           }
           trying={row.kind === 'slot' ? <FieldRules editing row={row} level={level} /> : undefined}
         >
           {nameInput(row)}
-        </SchemaFieldProperties>
+        </FieldRuleEditor>
         <div className={styles.rowTools}>
           {row.kind === 'node' && (
             <Button

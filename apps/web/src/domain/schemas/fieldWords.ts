@@ -93,7 +93,7 @@ export function schemaRowChanges(
 
 /** Whether a value has to be there. */
 export const needWords = ({ required, expected }: { required?: boolean; expected?: boolean }) =>
-  required ? 'Required' : expected ? 'Expected (only warns)' : 'Optional';
+  required ? 'Required' : expected ? 'Required (warning)' : 'Optional';
 
 /** The meaning of a part, with its name. */
 export const meaningWords = (key: string, value: unknown) =>
@@ -127,7 +127,7 @@ export function fieldSummary(
     // The items of a list are neither.
     row.required === undefined ? '' : needWords(row),
     ...ruleWords(row),
-    ...warnWords(row).map((words) => `${words} (only warns)`),
+    ...warnWords(row).map((words) => `${words} (warning)`),
     ...others.map(([key, value]): string => {
       if (key === 'description') return said(value);
       if (key === 'examples' || key === 'itemKey') return named(key, value);
@@ -158,7 +158,7 @@ export function readerWords({
     needWords({ required, expected }),
     ...ruleWords({ definition: minLength === 1 ? rules : { ...rules, minLength } }),
     pattern === undefined ? '' : patternRule(pattern),
-    ...warnWords({ definition }).map((words) => `${words} (only warns)`),
+    ...warnWords({ definition }).map((words) => `${words} (warning)`),
   ].filter(Boolean);
 }
 

@@ -35,7 +35,6 @@ describe('the rules of one field', () => {
       'Pattern',
       'Source required',
     ]);
-    expect(ruleLines(code)[4].exact).toBe('^[A-Z]{2}-[0-9]+$');
     expect(words(field({ type: 'string', minLength: 1 }, true))).toEqual([
       'Text',
       'Required',

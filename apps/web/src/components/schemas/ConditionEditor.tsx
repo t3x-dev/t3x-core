@@ -15,7 +15,7 @@ import {
 import { typedValue } from '@/domain/schemas/ruleLines';
 import type { SchemaDefinition, SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import styles from './SchemaDefinitionStructure.module.css';
-import { WarnChoice } from './SchemaLevel';
+import { LevelSwitch } from './SchemaLevel';
 
 type Choices = { inside: FieldChoice[]; elsewhere: FieldChoice[] };
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -126,11 +126,14 @@ export function ConditionEditor({
   rule,
   rows,
   functions = {},
+  here = false,
   onChange: save,
 }: {
   rule: SchemaDefinition;
   rows?: SchemaFieldRow[];
   functions?: Record<string, RuleFunction>;
+  /** It stands beside a field, so its section is known, and the card has its level. */
+  here?: boolean;
   onChange: (rule: SchemaDefinition) => void;
 }) {
   /** A part without a value is left out of what is saved. */
@@ -227,7 +230,7 @@ export function ConditionEditor({
   );
   return (
     <div className={styles.condition}>
-      {sections && (
+      {sections && !here && (
         <label>
           <span>Where</span>
           <select
@@ -300,14 +303,13 @@ export function ConditionEditor({
           )}
         </div>
       )}
-      <label>
-        <span>If it is broken</span>
-        <WarnChoice
+      {!here && (
+        <LevelSwitch
           of={conditionSentence(rule, functions)}
           level={rule.level === 'warn' ? 'warn' : 'error'}
           onChange={(level) => onChange({ ...rule, level: level === 'warn' ? level : undefined })}
         />
-      </label>
+      )}
     </div>
   );
 }

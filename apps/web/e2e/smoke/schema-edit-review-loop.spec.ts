@@ -131,7 +131,8 @@ test('edit → Save → one commit → edit again, with a review in between and 
     // A new rule that an old value breaks: the value gets its own row, and one press saves both.
     await editAgain();
     await openField(page, 'item/title');
-    await page.getByRole('combobox', { name: 'Add rule', exact: true }).selectOption('maxLength');
+    await page.getByLabel('Validation rules').getByText('Add rule', { exact: true }).click();
+    await page.getByRole('button', { name: /^Maximum length/ }).click();
     await page.getByLabel('Maximum length for slot item/title', { exact: true }).fill('8');
     await expect(saveSchemaButton(page)).toBeEnabled();
     await saveSchemaButton(page).click();
@@ -241,7 +242,7 @@ test('a rule that a pull request brought to main is not undone by the next edit'
     await data(await request.post(`${pulls}/${pull.number}/merge`, { data: { strategy: 'deterministic_merge', ...heads } }));
 
     await page.goto(schemas('main'));
-    await expect(page.getByText('Maximum length: 20', { exact: false })).toBeVisible();
+    await expect(page.getByText('Maximum length', { exact: true })).toBeVisible();
     await expect(page.getByText('schema changes that are not saved yet')).toHaveCount(0);
     await edit.click();
     await openField(page, 'item/title');

@@ -832,7 +832,7 @@ it('edits the field in its own row without saving or losing sibling settings', (
     />
   );
   fireEvent.click(schemaRow('checklist/title'));
-  expect(schemaRow('checklist/title')).toHaveTextContent('Maximum length: 100');
+  expect(schemaRow('checklist/title')).toHaveTextContent('Maximum length');
   // The page is in Edit already, so the field needs no second Edit.
   expect(screen.getByLabelText('Name checklist/title')).toHaveValue('title');
   fireEvent.change(screen.getByLabelText('Type checklist/title'), {
@@ -900,7 +900,7 @@ it('shows the rules of a field first, and a place to try a value below them', ()
   expect(card().getByText('Fits')).toBeVisible();
   // A broken rule has no way around it: the value or the rule has to change.
   fireEvent.change(card().getByLabelText('Try a value'), { target: { value: 'x'.repeat(101) } });
-  expect(card().getByText('Does not fit. Fix the value or change the rule.')).toBeVisible();
+  expect(card().getByText('Does not fit')).toBeVisible();
   // Another field starts empty.
   openSchemaRow('checklist');
   openSchemaRow('checklist/title');
