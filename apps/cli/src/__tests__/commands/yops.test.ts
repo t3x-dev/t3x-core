@@ -13,7 +13,7 @@ vi.spyOn(console, 'error').mockImplementation(() => {});
 vi.mock('node:fs', () => ({
   readFileSync: vi.fn((path: string) => {
     if (String(path).endsWith('.yaml')) {
-      return 'yops:\n  - set:\n      path: trip/budget\n      value: 5000\n';
+      return 'yops:\n  - set: /trip/budget\n    to: 5000\n';
     }
     throw new Error(`unexpected path: ${path}`);
   }),
@@ -57,7 +57,7 @@ describe('yops apply', () => {
       kind: 'structured_yops',
       request_id: 'req_1',
       workspace_id: 'workspace_1',
-      operations: [{ set: { path: 'trip/budget', value: 5000 } }],
+      operations: [{ set: '/trip/budget', to: 5000 }],
       if_revision: 7,
       why: 'Refine budget',
     });
@@ -87,6 +87,37 @@ describe('yops apply', () => {
 
 describe('yops log', () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it('names the word and the place, also for entries from before the five words', async () => {
+    const source = { type: 'human', author: 'Ana' };
+    mockClient.sourceThreads.legacyYOpsEvidence.mockResolvedValue({
+      items: [
+        {
+          source: 'manual',
+          created_at: '2027-01-01',
+          lifecycle: { status: 'archived' },
+          // The database returns the fields of an edit in its own order.
+          yops: [
+            { in: '/trip', add: 5000, name: 'budget', source },
+            { to: 'Osaka', set: '/trip/city', source },
+            { source, define: { path: 'trip' } },
+          ],
+        },
+      ],
+    });
+    await createProgram().parseAsync([
+      'node',
+      'test',
+      'yops',
+      'log',
+      '-p',
+      'proj_1',
+      '-c',
+      'conv_1',
+    ]);
+    const lines = vi.mocked(console.log).mock.calls.map(([line]) => line);
+    expect(lines.slice(1)).toEqual(['  add: /trip/budget', '  set: /trip/city', '  define: trip']);
+  });
 
   it('reads project-scoped archived evidence instead of the retired route', async () => {
     mockClient.sourceThreads.legacyYOpsEvidence.mockResolvedValue({

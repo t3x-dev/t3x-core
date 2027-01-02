@@ -365,6 +365,7 @@ function AccessForm({
                       <option value="1">1 day</option>
                       <option value="7">7 days</option>
                       <option value="30">30 days</option>
+                      <option value="180">6 months</option>
                     </select>
                   </label>
                   <label>

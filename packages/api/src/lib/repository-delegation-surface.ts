@@ -2,6 +2,7 @@ import {
   type AnyDB,
   findWorkspaceDraft,
   getTransitionProposalMembership,
+  getTransitionRefHead,
   readAgentDelegation,
 } from '@t3x-dev/storage';
 import type { Context } from 'hono';
@@ -30,15 +31,17 @@ export async function delegatedDiffProject(c: Context, path: string) {
   return project;
 }
 
-/** A new branch names its project in the body as well, and it may not disagree with the query. */
+/** A branch to make or delete names its project in the body, which may not disagree with the query. */
 export async function delegatedBranchProject(c: Context, path: string) {
-  if (c.req.method !== 'POST' || path !== 'branches') return undefined;
+  if (!['POST', 'DELETE'].includes(c.req.method) || path !== 'branches') return undefined;
   const body = await c.req.json<Record<string, unknown>>().catch(() => null);
   const project = body?.project_id;
   if (
     typeof project !== 'string' ||
     !project.trim() ||
-    c.req.queries('project_id')?.some((id) => id !== project)
+    c.req.queries('project_id')?.some((id) => id !== project) ||
+    // Commits that are on no other branch are for a person to give up.
+    (c.req.method === 'DELETE' && body?.unmerged === true)
   )
     return null;
   return project;
@@ -46,7 +49,8 @@ export async function delegatedBranchProject(c: Context, path: string) {
 
 /**
  * Whether this request decides a change on a branch, never on main. Only an app that was connected
- * for branch work has this right. Main takes its changes through a pull request.
+ * for branch work has this right. Main takes its changes through a pull request. Only the first
+ * version of an empty project goes to main itself, because there is nothing to compare it with.
  */
 export async function decidesOnOwnBranch(c: Context, db: AnyDB, grant: StoredDelegation) {
   const path = c.req.path.replace(/^\/(?:api\/)?v1\//, '');
@@ -57,7 +61,11 @@ export async function decidesOnOwnBranch(c: Context, db: AnyDB, grant: StoredDel
     grant.projectId,
     decodeURIComponent(transition)
   );
-  return member !== null && member.refName !== 'main';
+  if (member === null) return false;
+  if (member.refName !== 'main') return true;
+  // The decision and the commit both name the empty main, so neither holds once it has a version.
+  const main = await getTransitionRefHead(db, { projectId: grant.projectId, refName: 'main' });
+  return main !== null && main.head === null;
 }
 
 // A delegated credential represents ordinary repository work. In particular it cannot
@@ -74,18 +82,25 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
   const read = method === 'GET' || method === 'HEAD';
   const project = path.match(/^projects\/([^/]+)(?:\/(.*))?$/);
   const target = project?.[2] ?? '';
+  // Everyone who reads a project can write in its issues. The route decides who may close one.
+  const writesIssue = method === 'POST' && /^issues(?:\/\d+\/events)?$/.test(target);
   const humanAccess = await evaluateProjectAccess(
     db,
     grant.projectId,
     { userId: grant.userId, projectId: null, principalKind: 'human' },
-    read || diffProject ? 'project:read' : 'project:edit'
+    read || diffProject || writesIssue ? 'project:read' : 'project:edit'
   );
   if (!humanAccess.allowed) return false;
   // The route verifies the membership of both commits in this exact project.
   if (diffProject) return true;
   const branchProject = await delegatedBranchProject(c, path);
   if (branchProject !== undefined)
-    return branchProject === grant.projectId && grant.mode !== 'read' && !grant.branchOnly;
+    return (
+      branchProject === grant.projectId &&
+      grant.mode !== 'read' &&
+      !grant.branchOnly &&
+      (method === 'POST' || (grant.branchWork && grant.mode === 'commit'))
+    );
   if (
     read &&
     (path === 'auth/me/credential' ||
@@ -111,7 +126,7 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
     return (
       target === '' ||
       target === 'yschema/catalog' ||
-      /^(?:commits|workspaces|transitions|sources|source-ingestions|materials|schema-studio|yschema-validation|state-overview|branches|reading|pull-request-comments|pull-requests|issues)(?:\/|$)/.test(
+      /^(?:commits|workspaces|transitions|sources|source-ingestions|materials|schema-studio|yschema-validation|state-overview|branches|reading|pull-request-comments|pull-requests|issues|original)(?:\/|$)/.test(
         target
       )
     );
@@ -120,8 +135,18 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
     return true;
   // A design only waits for a person, who sees it filled before anyone else does.
   if (method === 'PUT' && target === 'page-designs/proposed') return true;
-  // To open a pull request, check it again, or merge it. The merge also asks for the owner's switch.
-  if (method === 'POST' && /^pull-requests(?:\/\d+\/(?:checks\/rerun|merge))?$/.test(target))
+  if (writesIssue) return true;
+  // The changes of a copy, for the public project it came from. Its owner decides there.
+  if (method === 'POST' && target === 'original/pull-requests')
+    return grant.branchWork && grant.mode === 'commit' && !grant.branchOnly;
+  // The whole life of a pull request. The merge also asks for the owner's switch.
+  if (
+    method === 'POST'
+      ? /^pull-requests(?:\/\d+\/(?:checks\/rerun|merge|close|reopen|comments(?:\/[^/]+\/resolution)?))?$/.test(
+          target
+        )
+      : method === 'PATCH' && /^pull-requests\/\d+$/.test(target)
+  )
     return grant.branchWork && grant.mode === 'commit' && !grant.branchOnly;
   const json = async () => {
     try {

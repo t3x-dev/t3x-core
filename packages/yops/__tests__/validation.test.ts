@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { applyYOps } from '../src/index';
-import { validateOps, YOpSchema } from '../src/schema';
+import { YOpSchema } from '../src/schema';
 import type { YValue } from '../src/types';
 
 type ApplyOpsInput = Parameters<typeof applyYOps>[1];
@@ -77,7 +77,7 @@ describe('field validation', () => {
 
   it('keeps applyYOps aligned with schema for empty-path ops', () => {
     const ops = [{ set: { path: '', value: 1 } }] as unknown as ApplyOpsInput;
-    expect(validateOps(ops).valid).toBe(false);
+    expect(YOpSchema.safeParse(ops[0]).success).toBe(false);
 
     const result = applyYOps({} as YValue, ops);
     expect(result.ok).toBe(false);
@@ -86,7 +86,7 @@ describe('field validation', () => {
 
   it('keeps applyYOps aligned with schema for empty assert conditions', () => {
     const ops = [{ assert: { path: 'a' } }] as unknown as ApplyOpsInput;
-    expect(validateOps(ops).valid).toBe(false);
+    expect(YOpSchema.safeParse(ops[0]).success).toBe(false);
 
     const result = applyYOps({ a: 1 } as YValue, ops);
     expect(result.ok).toBe(false);

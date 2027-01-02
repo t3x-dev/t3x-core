@@ -49,9 +49,6 @@ vi.mock('@/infrastructure/workspaceAssistant', () => ({
   streamWorkspaceAssistant: mocks.stream,
   recoverWorkspaceAssistantOperation: mocks.recover,
 }));
-vi.mock('@/hooks/conversations/syncSavedTurnIntoWorkspace', () => ({
-  syncSavedTurnIntoWorkspace: vi.fn(),
-}));
 
 function deferred<T = void>() {
   let resolve!: (value: T) => void;

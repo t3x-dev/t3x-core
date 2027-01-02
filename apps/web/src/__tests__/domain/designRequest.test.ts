@@ -4,7 +4,7 @@ import { designRequest } from '@/domain/project/pageCheck';
 
 it('names the project by its address, and the branch only when it is not main', () => {
   const start = 'Use T3X to design a page for';
-  const end = ', and send it to me for approval.';
+  const end = ', and send it to me to review.';
   expect(designRequest('/mia/trip', 'Trip')).toBe(`${start} mia/trip${end}`);
   expect(designRequest('/mia/trip', 'Trip', 'spring')).toBe(
     `${start} mia/trip on branch spring${end}`
