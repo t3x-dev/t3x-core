@@ -79,7 +79,7 @@
   max-width: 100%;
   min-height: 24px;
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: var(--corner-mark);
   background: var(--hover-bg);
   color: var(--text-primary);
   font-family: var(--font-mono);
@@ -172,7 +172,7 @@
   height: 28px;
   padding: 0 8px;
   border: 1px dashed var(--stroke-default);
-  border-radius: 6px;
+  border-radius: var(--corner-mark);
   background: none;
   font-size: 12px;
 }

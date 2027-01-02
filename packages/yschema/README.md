@@ -177,8 +177,8 @@ Each rule has one name, and T3X shows that name with the value exactly as the sc
 | a check from `functions` | Own function |
 
 `@t3x-dev/yschema/docs` has a guide to every rule: what it does, an example that fits, one that
-breaks it, and what is good to know. The Schema page opens it from each rule, and
-`scripts/write-rule-docs.mjs` writes the pages of docs.t3x.dev from it. A test runs every example.
+breaks it, and what is good to know. The Schema page takes the names and examples from it,
+and `scripts/write-rule-docs.mjs` writes the pages of docs.t3x.dev from it. A test runs every example.
 
 ## Single values
 
