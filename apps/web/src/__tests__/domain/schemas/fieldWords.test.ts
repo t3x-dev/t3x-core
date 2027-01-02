@@ -5,24 +5,28 @@ import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 
 it.each([
   [{ type: 'string' }, 'Text', []],
-  [{ type: 'string', enum: ['todo', 'done'] }, 'Text', ['todo or done']],
-  [{ type: 'integer', minimum: 1, maximum: 5 }, 'Whole number', ['1 to 5']],
-  [{ type: 'number', minimum: 0 }, 'Number', ['At least 0']],
-  [{ type: 'array', maxLength: 3 }, 'List', ['Up to 3 items']],
+  [{ type: 'string', enum: ['todo', 'done'] }, 'Text', ['Allowed values: todo, done']],
+  [{ type: 'integer', minimum: 1, maximum: 5 }, 'Whole number', ['Minimum: 1', 'Maximum: 5']],
+  [{ type: 'number', minimum: 0 }, 'Number', ['Minimum: 0']],
+  [{ type: 'array', maxLength: 3 }, 'List', ['Maximum items: 3']],
   [
     { type: 'string', maxLength: 80, maxWords: 9 },
     'Text',
-    ['Up to 80 characters', 'Up to 9 words'],
+    ['Maximum length: 80', 'Maximum words: 9'],
   ],
-  [{ const: false, provenanceRequired: true }, 'Any value', ['Always false', 'Needs a source']],
-])('says %j in plain words', (definition, type, rules) => {
+  [
+    { const: false, provenanceRequired: true },
+    'Yes or no',
+    ['Fixed value: false', 'Source required'],
+  ],
+])('says %j with the name of each rule', (definition, type, rules) => {
   expect(typeWords({ kind: 'slot', definition })).toBe(type);
   expect(ruleWords({ definition })).toEqual(rules);
 });
 
 it('says whether a section holds one item or many', () => {
-  expect(typeWords({ kind: 'node', definition: { repeated: true } })).toBe('Many items');
-  expect(typeWords({ kind: 'node', definition: {} })).toBe('One item');
+  expect(typeWords({ kind: 'node', definition: { repeated: true } })).toBe('Repeated section');
+  expect(typeWords({ kind: 'node', definition: {} })).toBe('Section');
 });
 
 it('marks a row by its own change, not by the fields inside it', () => {
@@ -73,7 +77,7 @@ it('says everything a field allows on one line', () => {
       },
     },
   });
-  expect(fieldSummary(title)).toBe('Text · Required · Up to 80 characters · Short name');
+  expect(fieldSummary(title)).toBe('Text · Required · Maximum length: 80 · Short name');
   expect(fieldSummary({ ...title, required: false })).toContain('Text · Optional');
 });
 
@@ -92,8 +96,8 @@ it('lists one change for each field, then relations and shared rules', () => {
     {
       path: 'task/cost',
       kind: 'edited',
-      before: 'Number · Optional · At least 0',
-      after: 'Whole number · Optional · At least 0',
+      before: 'Number · Optional · Minimum: 0',
+      after: 'Whole number · Optional · Minimum: 0',
     },
     { path: 'task/owner', kind: 'added', before: undefined, after: 'Text · Optional' },
     { path: 'task/due', kind: 'removed', before: 'Text · Optional' },
@@ -138,22 +142,31 @@ it('says a changed rule as one sentence, never as its parts', () => {
       path: 'rest',
       kind: 'added',
       before: undefined,
-      after: 'A long trip needs a rest day · In trip',
+      after: 'Own function: A long trip needs a rest day · In trip',
     },
   ]);
   expect(one(base, { nodes: {} })).toMatchObject([{ path: 'rest', kind: 'removed' }]);
   expect(one(base, { ...base, rules: [{ ...rule, level: 'warn' }] })).toMatchObject([
-    { kind: 'edited', after: 'A long trip needs a rest day (only warns) · In trip' },
+    { kind: 'edited', after: 'Own function: A long trip needs a rest day (only warns) · In trip' },
   ]);
   expect(one(base, { ...base, rules: [{ ...rule, fields: ['end'] }] })).toMatchObject([
-    { after: 'A long trip needs a rest day · In trip · Now reads trip/end' },
+    { after: 'Own function: A long trip needs a rest day · In trip · Now reads trip/end' },
   ]);
   const check = { '!': { var: 'from' } };
   expect(one(base, { ...base, functions: { named: { ...named, check } } })).toMatchObject([
-    { path: 'named', after: 'A long trip needs a rest day · It checks in another way now' },
+    {
+      path: 'named',
+      after: 'A long trip needs a rest day · It checks in another way now',
+    },
   ]);
   const examples = { fits: [['b']], breaks: [['']] };
   expect(one(base, { ...base, functions: { named: { ...named, examples } } })).toMatchObject([
     { path: 'named', after: 'A long trip needs a rest day · Its examples changed' },
   ]);
+});
+
+it('calls a list of allowed values by its name, never by the values alone', () => {
+  const definition = { enum: ['to_book', 'booked'] };
+  expect(typeWords({ kind: 'slot', definition })).toBe('Text');
+  expect(ruleWords({ definition })).toEqual(['Allowed values: to_book, booked']);
 });

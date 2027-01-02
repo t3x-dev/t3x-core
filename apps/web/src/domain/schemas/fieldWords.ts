@@ -3,8 +3,8 @@ import { canonicalJson } from '@t3x-dev/yops/canonical';
 import type { SchemaMode } from '@t3x-dev/yschema';
 import type { ChangeKind, NamedChange } from '@/domain/changes/changePresentation';
 import { fieldFormat, fieldTypeLabel } from './fieldTypes';
-import { fieldConstraintLabels } from './fieldValidation';
 import { patternWords } from './patternWords';
+import { limitNames, limitWords, meaningNames, named, said, settingNames } from './ruleNames';
 import {
   type SchemaDefinition,
   type SchemaFieldRow,
@@ -15,42 +15,21 @@ import { otherFieldWords } from './schemaRestrictions';
 
 /** What a field holds, in the words a person would use. */
 export function typeWords({ kind, definition }: Pick<SchemaFieldRow, 'kind' | 'definition'>) {
-  if (kind === 'node') return definition.repeated === true ? 'Many items' : 'One item';
+  if (kind === 'node') return definition.repeated === true ? 'Repeated section' : 'Section';
   return fieldTypeLabel(definition);
 }
 
-const said = (value: unknown): string =>
-  typeof value === 'string' ? value : JSON.stringify(value);
+/** The limits on a value, each with its name. Required has its own column. */
+export const ruleWords = ({ definition }: Pick<SchemaFieldRow, 'definition'>): string[] => [
+  ...limitWords(definition),
+  ...(definition.provenanceRequired === true ? [settingNames.provenanceRequired] : []),
+];
 
-function range(from: unknown, to: unknown, unit = '') {
-  const last = to === undefined ? from : to;
-  const end = unit && ` ${last === 1 ? unit.replace(/s$/, '') : unit}`;
-  if (from !== undefined && to !== undefined) return `${said(from)} to ${said(to)}${end}`;
-  if (from !== undefined) return `At least ${said(from)}${end}`;
-  return to === undefined ? '' : `Up to ${said(to)}${end}`;
-}
-
-/** The limits on a value, in plain words. Required has its own column. */
-export function ruleWords({ definition }: Pick<SchemaFieldRow, 'definition'>): string[] {
-  const { enum: choices } = definition;
-  return [
-    definition.const === undefined ? '' : `Always ${said(definition.const)}`,
-    Array.isArray(choices) && choices.length
-      ? choices.length === 1
-        ? `Always ${said(choices[0])}`
-        : `${choices.slice(0, -1).map(said).join(', ')} or ${said(choices.at(-1))}`
-      : '',
-    range(definition.minimum, definition.maximum),
-    range(
-      definition.minLength,
-      definition.maxLength,
-      definition.type === 'array' ? 'items' : 'characters'
-    ),
-    range(undefined, definition.maxWords, 'words'),
-    typeof definition.pattern === 'string' ? `Matches ${definition.pattern}` : '',
-    definition.provenanceRequired === true ? 'Needs a source' : '',
-  ].filter(Boolean);
-}
+/** A pattern by the shape that people know. Any other pattern is only named in a short place. */
+export const patternRule = (pattern: unknown) => {
+  const shape = patternWords(pattern);
+  return shape ? named('pattern', shape) : limitNames.pattern;
+};
 
 /** The limits that only warn, in plain words. */
 export function warnWords({ definition }: Pick<SchemaFieldRow, 'definition'>): string[] {
@@ -58,7 +37,7 @@ export function warnWords({ definition }: Pick<SchemaFieldRow, 'definition'>): s
   const own = { type: definition.type, ...limits };
   return [
     fieldFormat(own)?.label ?? '',
-    pattern === undefined ? '' : (patternWords(pattern) ?? 'Set format'),
+    pattern === undefined ? '' : patternRule(pattern),
     ...ruleWords({ definition: own }),
   ].filter(Boolean);
 }
@@ -112,27 +91,18 @@ export function schemaRowChanges(
   return { rows: changed, all };
 }
 
-const examples = (value: unknown) =>
-  `Example: ${(Array.isArray(value) ? value : [value]).map(said).join(', ')}`;
-
 /** Whether a value has to be there. */
 export const needWords = ({ required, expected }: { required?: boolean; expected?: boolean }) =>
   required ? 'Required' : expected ? 'Expected (only warns)' : 'Optional';
 
-/** What a part means, beside its description. Nothing checks it. */
-export const meaningLabels: Record<string, string> = {
-  synonyms: 'Also called',
-  mentioned: 'Only when somebody mentions',
-  choices: 'What the choices mean',
-  gapQuestion: 'Ask',
-};
-
+/** The meaning of a part, with its name. */
 export const meaningWords = (key: string, value: unknown) =>
-  key === 'choices'
-    ? Object.entries(schemaRecord(value))
-        .map(([choice, words]) => `${choice}: ${said(words)}`)
-        .join(', ')
-    : [value].flat().map(said).join(', ');
+  named(
+    key,
+    key === 'choices'
+      ? Object.entries(schemaRecord(value)).map(([choice, words]) => `${choice}: ${said(words)}`)
+      : value
+  );
 
 /** Everything a row says about itself, on one line. */
 export function fieldSummary(
@@ -149,7 +119,7 @@ export function fieldSummary(
     ([key, value]) =>
       !['type', 'repeated', 'provenanceRequired'].includes(key) &&
       !(key === 'format' && fieldFormat(row.definition)) &&
-      !(key in fieldConstraintLabels) &&
+      !(key in limitNames) &&
       (key !== 'children' || value === 'any')
   );
   return [
@@ -160,14 +130,14 @@ export function fieldSummary(
     ...warnWords(row).map((words) => `${words} (only warns)`),
     ...others.map(([key, value]): string => {
       if (key === 'description') return said(value);
-      if (key === 'examples') return examples(value);
+      if (key === 'examples' || key === 'itemKey') return named(key, value);
       if (key === 'mode') return otherFieldWords[value as SchemaMode] ?? said(value);
-      if (key in meaningLabels) return `${meaningLabels[key]}: ${meaningWords(key, value)}`;
+      if (key in meaningNames) return meaningWords(key, value);
       if (key === 'items' && value && typeof value === 'object' && !Array.isArray(value))
-        return `Each: ${fieldSummary({
+        return `${settingNames.items}: ${fieldSummary({
           kind: 'slot',
           definition: value as SchemaDefinition,
-        }).replaceAll(' · ', ', ')}`;
+        }).replaceAll(' · ', '; ')}`;
       return `${key[0].toUpperCase()}${key.slice(1).replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)}: ${said(value)}`;
     }),
   ]
@@ -187,7 +157,7 @@ export function readerWords({
     typeWords({ kind, definition }),
     needWords({ required, expected }),
     ...ruleWords({ definition: minLength === 1 ? rules : { ...rules, minLength } }),
-    pattern === undefined ? '' : (patternWords(pattern) ?? 'In a set format'),
+    pattern === undefined ? '' : patternRule(pattern),
     ...warnWords({ definition }).map((words) => `${words} (only warns)`),
   ].filter(Boolean);
 }

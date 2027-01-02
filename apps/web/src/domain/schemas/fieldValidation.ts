@@ -1,45 +1,10 @@
 import type { YValue } from '@t3x-dev/yops';
 import { normalizeYSchemaObject, validateTree } from '@t3x-dev/yschema';
+import { limitNames } from './ruleNames';
 import type { SchemaDefinition } from './schemaFieldEditing';
 
-export const fieldConstraintLabels: Record<string, string> = {
-  enum: 'Allowed values',
-  const: 'Always this value',
-  minimum: 'Lowest number',
-  maximum: 'Highest number',
-  minLength: 'Fewest characters',
-  maxLength: 'Most characters',
-  maxWords: 'Most words',
-  pattern: 'Pattern',
-};
-
-/** The name of each setting of a section or field. */
-export const fieldPropertyLabels: Record<string, string> = {
-  description: 'Description',
-  contentGuidance: 'How to fill it in',
-  contentKind: 'Content structure',
-  provenanceRequired: 'Needs a source',
-  enum: 'Allowed values',
-  const: 'Fixed value',
-  default: 'Default value',
-  examples: 'Examples',
-  minimum: 'Minimum value',
-  maximum: 'Maximum value',
-  minLength: 'Minimum length',
-  maxLength: 'Maximum length',
-  maxWords: 'Maximum words',
-  pattern: 'Text pattern (regex)',
-  format: 'Format hint',
-  gapQuestion: 'Question when it is missing',
-  itemKey: 'No two items with the same',
-  synonyms: 'Other words for it',
-  mentioned: 'Only when somebody mentions',
-  choices: 'What each choice means',
-  repeated: 'Allow multiple items',
-};
-
 export function fieldConstraintCount(definition: SchemaDefinition) {
-  return Object.keys(fieldConstraintLabels).filter((key) => definition[key] !== undefined).length;
+  return Object.keys(limitNames).filter((key) => definition[key] !== undefined).length;
 }
 
 export function schemaDefinitionError(definition: SchemaDefinition): string | undefined {

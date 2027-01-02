@@ -82,12 +82,12 @@ it('shows the exact constraint in structure and YAML while finding nested fields
 
 it('says what the schema does with fields it does not describe', () => {
   const { rerender } = render(<SchemaDefinitionReader definition={{ name: 'a' }} version="1" />);
-  expect(screen.getByText('Other fields can be added')).toBeInTheDocument();
+  expect(screen.getByText('Other fields: Allowed')).toBeInTheDocument();
   rerender(<SchemaDefinitionReader definition={{ name: 'a', strict: true }} version="1" />);
-  expect(screen.getByText('No other fields')).toBeInTheDocument();
+  expect(screen.getByText('Other fields: Not allowed')).toBeInTheDocument();
 });
 
-it('shows each node mode and its restrictions in plain words', () => {
+it('shows each node mode and its restrictions by name', () => {
   const definition = {
     mode: 'strict',
     nodes: {
@@ -113,15 +113,15 @@ it('shows each node mode and its restrictions in plain words', () => {
   };
   render(<SchemaDefinitionReader definition={definition} version="1" />);
   fireEvent.click(screen.getByRole('button', { name: 'Structure' }));
-  expect(screen.getByText(/^Every rule here only warns/)).toBeInTheDocument();
+  expect(screen.getByText(/^Every rule only warns/)).toBeInTheDocument();
   const list = screen.getByRole('list', { name: 'Restrictions for containers', hidden: true });
   expect([...list.children].map((item) => item.textContent)).toEqual([
-    'List · each name is unique',
-    'item: Object · needs name',
+    'List · Unique by: name',
+    'item: Group · Required: name',
     'item.name: Text',
-    'item.port: Whole number · 1 to 65535',
+    'item.port: Whole number · Minimum: 1 · Maximum: 65535',
   ]);
   expect(
     screen.getByRole('list', { name: 'Restrictions for kind', hidden: true })
-  ).toHaveTextContent('Text · always Deployment');
+  ).toHaveTextContent('Text · Fixed value: Deployment');
 });

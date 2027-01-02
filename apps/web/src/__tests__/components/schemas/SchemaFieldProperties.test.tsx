@@ -63,8 +63,8 @@ it('shows configured false, zero and null values and preserves untouched attribu
   expect(screen.getByLabelText('Default value for slot task/title')).not.toBeVisible();
   fireEvent.click(screen.getByText('Advanced settings · 1'));
   expect(screen.getByLabelText('Default value for slot task/title')).toHaveValue('null');
-  expect(screen.getByLabelText('Lowest number for slot task/title')).toHaveValue('0');
-  expect(screen.getByLabelText('Needs a source for slot task/title')).toHaveValue('false');
+  expect(screen.getByLabelText('Minimum for slot task/title')).toHaveValue('0');
+  expect(screen.getByLabelText('Source required for slot task/title')).toHaveValue('false');
   fireEvent.change(screen.getByLabelText('Description for slot task/title'), {
     target: { value: 'Task title' },
   });
@@ -100,9 +100,9 @@ it('groups Studio rule creation beside validation and keeps lower-frequency sett
   fireEvent.click(screen.getByText('Advanced settings · 1'));
   const settings = screen.getByLabelText('Add a setting');
   expect(settings).toBeVisible();
-  expect(within(settings).getByRole('option', { name: 'Format hint' })).toBeVisible();
+  expect(within(settings).getByRole('option', { name: 'Format' })).toBeVisible();
   expect(
-    within(settings).queryByRole('option', { name: 'Most characters' })
+    within(settings).queryByRole('option', { name: 'Maximum length' })
   ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
   expect(save).toHaveBeenLastCalledWith(initial);
@@ -111,10 +111,10 @@ it('groups Studio rule creation beside validation and keeps lower-frequency sett
 it('preserves invalid Studio rule input and blocks saving without exposing unrelated advanced settings', () => {
   setup({ type: 'string', default: 'Untitled' }, true);
   fireEvent.change(screen.getByLabelText('Add rule'), { target: { value: 'maxWords' } });
-  fireEvent.change(screen.getByLabelText('Most words for slot task/title'), {
+  fireEvent.change(screen.getByLabelText('Maximum words for slot task/title'), {
     target: { value: 'many' },
   });
-  expect(screen.getByLabelText('Most words for slot task/title')).toHaveValue('many');
+  expect(screen.getByLabelText('Maximum words for slot task/title')).toHaveValue('many');
   expect(screen.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   expect(screen.getByLabelText('Default value for slot task/title')).not.toBeVisible();
 });
@@ -122,7 +122,7 @@ it('preserves invalid Studio rule input and blocks saving without exposing unrel
 it('takes allowed values one per line, removes a rule, and offers only rules that fit the type', () => {
   const save = setup({ type: 'string' }, true);
   const rule = screen.getByLabelText('Add rule');
-  expect(within(rule).queryByRole('option', { name: 'Lowest number' })).not.toBeInTheDocument();
+  expect(within(rule).queryByRole('option', { name: 'Minimum' })).not.toBeInTheDocument();
   fireEvent.change(rule, { target: { value: 'enum' } });
   const values = screen.getByLabelText('Allowed values for slot task/title');
   fireEvent.change(values, { target: { value: 'Graduates\n Students \n' } });
@@ -148,20 +148,20 @@ it('lets a person choose that a limit only warns, and adds a second limit that s
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
     return save.mock.lastCall?.[0];
   };
-  const level = screen.getByLabelText('If Most words for task/title is broken');
+  const level = screen.getByLabelText('If Maximum words for task/title is broken');
   expect(level).toHaveValue('error');
   fireEvent.change(level, { target: { value: 'warn' } });
   expect(saved()).toEqual({ type: 'string', warn: { maxWords: 8 } });
   fireEvent.change(screen.getByLabelText('Add rule'), { target: { value: 'maxWords' } });
-  fireEvent.change(screen.getByLabelText('Most words for slot task/title'), {
+  fireEvent.change(screen.getByLabelText('Maximum words for slot task/title'), {
     target: { value: '20' },
   });
   expect(saved()).toEqual({ type: 'string', maxWords: 20, warn: { maxWords: 8 } });
   // Each level has one place for a limit, so neither can take the place of the other.
-  for (const choice of screen.getAllByLabelText('If Most words for task/title is broken'))
+  for (const choice of screen.getAllByLabelText('If Maximum words for task/title is broken'))
     expect(within(choice).getAllByRole('option', { selected: false })[0]).toBeDisabled();
   fireEvent.click(
-    screen.getByRole('button', { name: 'Remove Most words for slot task/title, only warns' })
+    screen.getByRole('button', { name: 'Remove Maximum words for slot task/title, only warns' })
   );
   expect(saved()).toEqual({ type: 'string', maxWords: 20 });
 });
@@ -172,7 +172,7 @@ it('explains a field and each of its choices', () => {
     target: { value: 'The money arrived' },
   });
   fireEvent.change(screen.getByLabelText('Add meaning'), { target: { value: 'synonyms' } });
-  fireEvent.change(screen.getByLabelText('Other words for it for slot task/title'), {
+  fireEvent.change(screen.getByLabelText('Synonyms for slot task/title'), {
     target: { value: 'state\nprogress' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));

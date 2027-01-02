@@ -26,24 +26,25 @@ const code = field({
 });
 
 describe('the rules of one field', () => {
-  it('gives each rule its own line in plain words', () => {
+  it('gives each rule its own line and its name', () => {
     expect(words(code)).toEqual([
       'Text',
       'Optional',
-      '6 to 8 characters',
-      'Matches the pattern',
-      'Needs a source',
+      'Minimum length: 6',
+      'Maximum length: 8',
+      'Pattern',
+      'Source required',
     ]);
-    expect(ruleLines(code)[3].exact).toBe('^[A-Z]{2}-[0-9]+$');
+    expect(ruleLines(code)[4].exact).toBe('^[A-Z]{2}-[0-9]+$');
     expect(words(field({ type: 'string', minLength: 1 }, true))).toEqual([
       'Text',
       'Required',
-      'Not empty',
+      'Minimum length: 1',
     ]);
     expect(words(field({ type: 'array', items: { type: 'string', minLength: 1 } }))).toEqual([
       'List',
       'Optional',
-      'Each item: Text, not empty',
+      'Items: Text; Minimum length: 1',
     ]);
   });
 
@@ -51,16 +52,16 @@ describe('the rules of one field', () => {
     expect(attempt(code, 'KY-2028')).toEqual({
       fits: true,
       warns: false,
-      results: [true, true, true, true, undefined],
+      results: [true, true, true, true, true, undefined],
       reason: undefined,
     });
     expect(attempt(code, 'kyoto')).toMatchObject({
       fits: false,
-      results: [true, true, false, false, undefined],
+      results: [true, true, false, true, false, undefined],
     });
     expect(attempt(code, 'kyoto-1')).toMatchObject({
       fits: false,
-      results: [true, true, true, false, undefined],
+      results: [true, true, true, true, false, undefined],
     });
   });
 
@@ -69,8 +70,8 @@ describe('the rules of one field', () => {
     expect(ruleLines(goal).map(({ words, warn }) => [words, !!warn])).toEqual([
       ['Text', false],
       ['Optional', false],
-      ['Up to 4 words', false],
-      ['Up to 2 words', true],
+      ['Maximum words: 4', false],
+      ['Maximum words: 2', true],
     ]);
     expect(attempt(goal, 'see the sea')).toMatchObject({
       fits: true,
@@ -85,13 +86,16 @@ describe('the rules of one field', () => {
     const budget = field({ type: 'integer', minimum: 0, maximum: 9000 }, true);
     expect(attempt(budget, 'a lot')).toMatchObject({
       fits: false,
-      results: [false, undefined, undefined],
+      results: [false, undefined, undefined, undefined],
     });
-    expect(attempt(budget, '12000')).toMatchObject({ fits: false, results: [true, true, false] });
+    expect(attempt(budget, '12000')).toMatchObject({
+      fits: false,
+      results: [true, true, true, false],
+    });
     expect(attempt(budget, '4200').fits).toBe(true);
     expect(attempt(budget, '42.5')).toMatchObject({
       fits: false,
-      results: [false, undefined, undefined],
+      results: [false, undefined, undefined, undefined],
     });
   });
 

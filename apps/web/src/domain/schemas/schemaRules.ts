@@ -1,4 +1,4 @@
-import { conditionPlaces, conditionSentence, isCondition, ownFunctions } from './conditionRules';
+import { conditionPlaces, conditionRule, isCondition, ownFunctions } from './conditionRules';
 import { ruleWords, warnWords } from './fieldWords';
 import { type SchemaDefinition, type SchemaFieldRow, schemaRecord } from './schemaFieldEditing';
 
@@ -67,7 +67,7 @@ export function rulePaths(rule: SchemaDefinition, rows: SchemaFieldRow[]) {
 
 /** The rule as one sentence. The schema brings the sentences of its own functions. */
 export function ruleSummary(rule: SchemaDefinition, schema: SchemaDefinition = {}) {
-  if (isCondition(rule)) return conditionSentence(rule, ownFunctions(schema));
+  if (isCondition(rule)) return conditionRule(rule, ownFunctions(schema));
   const from = text(rule.from),
     to = text(rule.to),
     relation = text(rule.relationType);

@@ -36,7 +36,7 @@ it('links exact path mentions, including punctuation, without resolving partial 
     'tasks',
   ]);
   expect(fieldChecks(rows.find((r) => r.semanticPath === 'tasks/owner')!)).toContain(
-    'Always false'
+    'Fixed value: false'
   );
 });
 it('qualifies field requirements by their owning node', () => {
