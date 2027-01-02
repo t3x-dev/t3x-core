@@ -7,8 +7,8 @@ import {
   describeTransitionObject,
   type RequestNote,
   readRequestNote,
-  requestNoteDigests,
   requestNoteIntent,
+  requestNoteReferences,
   serializeRequestNote,
   writtenIntent,
 } from '../index';
@@ -42,8 +42,11 @@ it('names the notes in a proposal, in any order, and never their words', () => {
     target: createYOpsState({ budget: 4500 }),
     expectedBase: describeTransitionObject(base),
   });
-  const digests = ['one', 'two', 'three'].map((text) => serializeRequestNote(note(text)).digest);
-  const compile = (order: typeof digests) => {
+  const notes = ['one', 'two', 'three'].map((text, index) => ({
+    edit: index + 1,
+    digest: serializeRequestNote(note(text)).digest,
+  }));
+  const compile = (order: typeof notes) => {
     const compiled = compileProposalDraft({
       draft: { ...createHumanProposalDraft(), intent: requestNoteIntent(order) },
       effect,
@@ -52,11 +55,11 @@ it('names the notes in a proposal, in any order, and never their words', () => {
     if (!compiled.ok) throw new Error(JSON.stringify(compiled.issues));
     return compiled.proposal;
   };
-  const proposal = compile(digests);
-  expect(describeTransitionObject(compile([...digests].reverse()))).toEqual(
+  const proposal = compile(notes);
+  expect(describeTransitionObject(compile([...notes].reverse()))).toEqual(
     describeTransitionObject(proposal)
   );
-  expect(requestNoteDigests(proposal)).toEqual([...digests].sort());
+  expect(requestNoteReferences(proposal).sort((a, b) => a.edit - b.edit)).toEqual(notes);
   expect(JSON.stringify(proposal)).not.toContain('three');
   expect(writtenIntent(proposal.predicate.intent)).toBeNull();
 });

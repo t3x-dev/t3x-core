@@ -1,5 +1,5 @@
 import { type DraftActionLedger, parseDraftActionLedger } from '@t3x-dev/application';
-import { readRequestNote, requestNoteDigests } from '@t3x-dev/core';
+import { readRequestNote, requestNoteReferences } from '@t3x-dev/core';
 import {
   findRequestNotes,
   getTransitionRefHead,
@@ -108,10 +108,12 @@ async function commit(workspaceId: string) {
   });
   const { head } = await getTransitionRefHead(setup.db, { projectId, refName: workspaceId });
   const graph = await getVerifiedTransitionCommitGraph(setup.db, projectId, head!);
-  const digests = requestNoteDigests(graph!.proposal);
+  const references = requestNoteReferences(graph!.proposal);
+  const digests = references.map(({ digest }) => digest);
   const kept = await findRequestNotes(setup.db, projectId, digests);
   return {
     graph: graph!,
+    references,
     digests,
     notes: kept.map(({ actionId, note, digest }) => ({
       actionId,
@@ -126,7 +128,8 @@ it('keeps the words of each edit that stands, and only their digest in the commi
   const undone = await edit('asked', [{ set: '/trip/budget', to: 4800 }], 'Maybe 4,800');
   const asked = await edit('asked', [{ set: '/trip/budget', to: 4500 }], 'Make it 4,500');
 
-  const { graph, digests, notes } = await commit('asked');
+  const { graph, references, digests, notes } = await commit('asked');
+  expect(references.map(({ edit }) => edit)).toEqual([3]);
   expect(digests).toHaveLength(1);
   expect(notes.map(({ actionId }) => actionId)).toEqual([asked]);
   expect(notes[0]!.actionId).not.toBe(undone);
@@ -193,8 +196,16 @@ it('points to a chat message that was not quoted, without copying it', async () 
       },
     })),
   } as unknown as DraftActionLedger;
-  const digests = await keepDraftRequestNotes(setup.db, { projectId, workspaceId: 'chat' }, spoken);
-  const [kept] = await findRequestNotes(setup.db, projectId, digests);
+  const references = await keepDraftRequestNotes(
+    setup.db,
+    { projectId, workspaceId: 'chat' },
+    spoken
+  );
+  const [kept] = await findRequestNotes(
+    setup.db,
+    projectId,
+    references.map(({ digest }) => digest)
+  );
   expect(kept!.actionId).toBe(actionId);
   expect(readRequestNote(kept!.note, kept!.digest)!.sources).toEqual([
     { uri: turn.uri, digest: 'sha256:1' },

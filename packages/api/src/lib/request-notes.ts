@@ -1,6 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import type { DraftActionLedger, DraftActionRecord } from '@t3x-dev/application';
-import { type RequestNote, type RequestSource, serializeRequestNote } from '@t3x-dev/core';
+import {
+  type RequestNote,
+  type RequestNoteReference,
+  type RequestSource,
+  serializeRequestNote,
+} from '@t3x-dev/core';
 import {
   type AnyDB,
   type ChangeSource,
@@ -66,14 +71,14 @@ function cited({ generation }: DraftActionRecord): RequestSource[] {
 }
 
 /**
- * Keep the words behind the edits that a commit of this draft would hold, and answer with their
- * digests. Edits that a person made by hand have no words, and T3X does not ask for them.
+ * Keep the words behind the edits that a commit of this draft would hold, and answer with
+ * what the commit names. Edits that a person made by hand have no words, and T3X does not ask for them.
  */
 export async function keepDraftRequestNotes(
   db: AnyDB,
   key: { projectId: string; workspaceId: string },
   ledger: DraftActionLedger
-): Promise<Digest[]> {
+): Promise<RequestNoteReference[]> {
   const spoken = ledger.actions.filter(
     ({ channel }) => channel === 'mcp' || channel === 'assistant'
   );
@@ -104,5 +109,11 @@ export async function keepDraftRequestNotes(
     return [{ actionId: action.actionId, digest, note: canonicalJson }];
   });
   // Preparing the same draft again finds the notes of the first time, so the digests stay the same.
-  return (await keepRequestNotes(db, key, notes)).map(({ digest }) => digest as Digest);
+  const kept = new Map(
+    (await keepRequestNotes(db, key, notes)).map(({ actionId, digest }) => [actionId, digest])
+  );
+  return standing.flatMap(({ actionId, sequence }) => {
+    const digest = kept.get(actionId);
+    return digest ? [{ edit: sequence, digest: digest as Digest }] : [];
+  });
 }

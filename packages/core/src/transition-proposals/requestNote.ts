@@ -64,21 +64,31 @@ export function readRequestNote(canonicalJson: string, digest: string): RequestN
   return requestNoteSchema.parse(JSON.parse(canonicalJson));
 }
 
+/** Which edit of the draft a note is about, by its number, and the digest of the note. */
+export interface RequestNoteReference {
+  edit: number;
+  digest: Digest;
+}
+
+const NOTE_URI = /^t3x:\/\/request-notes\/([1-9]\d*)$/;
+
 /** Names the notes in the intent of a proposal, where the commit protects their digests. */
-export function requestNoteIntent(digests: readonly Digest[]): ProposalDraft['intent'] {
-  if (!digests.length) return { mode: 'unspecified' };
+export function requestNoteIntent(notes: readonly RequestNoteReference[]): ProposalDraft['intent'] {
+  if (!notes.length) return { mode: 'unspecified' };
   return {
     mode: 'inferred',
     value: REQUEST_NOTE_INTENT,
     // The protocol keeps evidence as a sorted set.
-    evidence: [...new Set(digests)].sort().map((digest) => ({
-      resource: {
-        uri: `t3x://request-notes/${digest.slice('sha256:'.length)}`,
-        mediaType: REQUEST_NOTE_MEDIA_TYPE,
-        digest,
-      },
-      locator: { scheme: 'json-pointer', value: '' },
-    })),
+    evidence: [...notes]
+      .sort((left, right) => (left.digest < right.digest ? -1 : 1))
+      .map(({ edit, digest }) => ({
+        resource: {
+          uri: `t3x://request-notes/${edit}`,
+          mediaType: REQUEST_NOTE_MEDIA_TYPE,
+          digest,
+        },
+        locator: { scheme: 'json-pointer', value: '' },
+      })),
   };
 }
 
@@ -89,12 +99,12 @@ export function writtenIntent(intent: { mode: string; value?: string }): string 
     : (intent.value ?? null);
 }
 
-/** The digests of the notes that a proposal names. */
-export function requestNoteDigests(proposal: ProposalStatement): Digest[] {
+/** The notes that a proposal names. */
+export function requestNoteReferences(proposal: ProposalStatement): RequestNoteReference[] {
   const { intent } = proposal.predicate;
-  return intent.mode === 'unspecified'
-    ? []
-    : intent.evidence.flatMap(({ resource }) =>
-        resource.mediaType === REQUEST_NOTE_MEDIA_TYPE ? [resource.digest] : []
-      );
+  if (intent.mode === 'unspecified') return [];
+  return intent.evidence.flatMap(({ resource: { uri, mediaType, digest } }) => {
+    const edit = mediaType === REQUEST_NOTE_MEDIA_TYPE && NOTE_URI.exec(uri)?.[1];
+    return edit ? [{ edit: Number(edit), digest }] : [];
+  });
 }
