@@ -59,8 +59,7 @@ publishing.
 ## YOps Limitations
 
 YOps is the deterministic mutation language for T3X and is part of the
-public alpha surface. Its runtime source of truth is
-`packages/yops/yops.yaml`.
+public alpha surface. Its contract is `packages/yops/yops-v2.yaml`.
 
 Spec changes are allowed during public alpha, but contract-bearing changes
 must follow the stability policy. Future YOps tightening work should proceed in

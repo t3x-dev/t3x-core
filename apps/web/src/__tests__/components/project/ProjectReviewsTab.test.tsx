@@ -2121,7 +2121,7 @@ describe('ProjectReviewsTab', () => {
     // A conflict is decided beside Merge. It is not a check.
     expect(screen.queryByText('Both conflicts still need attention.')).toBeNull();
     expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Resolve conflicts' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Resolve conflicts' }));
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     expect(pullRequestApi.saveMergeDecision).not.toHaveBeenCalled();
   });

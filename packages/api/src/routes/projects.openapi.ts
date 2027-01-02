@@ -68,6 +68,7 @@ import {
   commitRepositoryYOpsState,
   createRepositoryYOpsStateFromSemanticContent,
 } from '../lib/repository-state-transition';
+import { getRequestPrincipal } from '../lib/request-principal';
 import { StudioError } from '../lib/studio-error';
 import {
   resolveCompatibilityTransitionWriteAuthority,
@@ -452,6 +453,12 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
     return errorResponse(c, 'INVALID_REQUEST', 'Choose one thing to start from.');
   const visibility = body.visibility ?? 'private';
   if (visibility === 'public') {
+    if (getRequestPrincipal(c)?.credential.kind === 'mcp')
+      return errorResponse(
+        c,
+        'FORBIDDEN',
+        'An app creates private projects. A person makes a project public in its settings.'
+      );
     if (!body.confirm_publication)
       return errorResponse(
         c,

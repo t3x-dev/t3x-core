@@ -14,6 +14,7 @@ import {
   connectAgentPage,
   type DelegationConsent,
   type DelegationMode,
+  durationLabel,
   maxSelectedProjects,
   projectLabel,
   selectionLabel,
@@ -370,9 +371,9 @@ function ConsentCard({
                       value={(checking && choices.days) || days}
                       onChange={(e) => change('days', e.target.value)}
                     >
-                      {[1, 7, 30].map((day) => (
+                      {[1, 7, 30, 180].map((day) => (
                         <option key={day} value={day}>
-                          {day} {day === 1 ? 'day' : 'days'}
+                          {durationLabel(day)}
                         </option>
                       ))}
                     </select>
@@ -494,7 +495,8 @@ function ProjectPicker({
         />
         <span>All my projects</span>
         <small id={`${name}-all`}>
-          Every project you can open, with the rights you have there, also later ones.
+          Every project you can open, with the rights you have there, also later ones. With Write,
+          it can also create projects and take part in public ones.
         </small>
       </label>
       <label className={s.action}>

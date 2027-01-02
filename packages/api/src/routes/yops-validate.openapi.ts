@@ -12,7 +12,17 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: validation route adapts permissive request payloads pending stricter tree DTOs */
 
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
-import { applyYOps, treesToYValue } from '@t3x-dev/core';
+import {
+  applyNativeYOps,
+  isYOpsStep,
+  type NativeYOp,
+  NativeYOpSchema,
+  type NativeYValue,
+  type TreeNode,
+  tidyYOpsStep,
+  treesToYValue,
+  yvalueToTrees,
+} from '@t3x-dev/core';
 import { zodErrorHook } from '../lib/errors';
 
 // ============================================================
@@ -76,10 +86,11 @@ const validateRoute = createRoute({
     'Applies YOps to the provided trees/relations in-memory without persisting. ' +
     'Returns a preview of the result or the first error encountered.\n\n' +
     'Use this to test YOps before proposing a structured_yops Transition. ' +
+    'YOps has five words: set, add, remove, rename and move. ' +
     'Send the current repository trees and the YOps you want to propose. ' +
     'If `ok: true`, the preview shows the resulting trees. ' +
     'If `ok: false`, `error.op_index` tells you which operation failed and `error.code` tells you why ' +
-    '(PATH_NOT_FOUND, ALREADY_EXISTS, KEY_INVALID, etc.).',
+    '(NOT_FOUND, ALREADY_EXISTS, INVALID_PLACE, etc.).',
   request: {
     body: {
       content: {
@@ -102,64 +113,6 @@ const validateRoute = createRoute({
 });
 
 // ============================================================
-// Pre-validation helpers
-// ============================================================
-
-/**
- * Navigate a plain-object document to the value at the given slash-separated path.
- * Returns undefined if any segment is missing or if a non-object is encountered.
- */
-function resolveDocPath(doc: Record<string, unknown>, path: string): unknown | undefined {
-  const segments = path.split('/').filter(Boolean);
-  let current: unknown = doc;
-  for (const seg of segments) {
-    if (current === null || typeof current !== 'object' || Array.isArray(current)) {
-      return undefined;
-    }
-    const map = current as Record<string, unknown>;
-    if (!(seg in map)) return undefined;
-    current = map[seg];
-  }
-  return current;
-}
-
-/**
- * For `set` ops, verify that the parent path (all segments except the last)
- * already exists in the document. This prevents silent creation of unexpected
- * intermediate nodes when the caller intends to update an existing slot.
- *
- * Returns an error descriptor if validation fails, or null if OK.
- */
-function preValidateSetOp(
-  doc: Record<string, unknown>,
-  op: Record<string, unknown>,
-  opIndex: number
-): { op_index: number; code: string; message: string } | null {
-  if (!('set' in op)) return null;
-
-  const setOp = op.set as Record<string, unknown>;
-  const path = typeof setOp?.path === 'string' ? setOp.path : null;
-  if (!path) return null;
-
-  // Split into segments; parent is everything except the last segment
-  const segments = path.split('/').filter(Boolean);
-  if (segments.length <= 1) return null; // top-level set is always valid
-
-  const parentPath = segments.slice(0, -1).join('/');
-  const parentValue = resolveDocPath(doc, parentPath);
-
-  if (parentValue === undefined) {
-    return {
-      op_index: opIndex,
-      code: 'PATH_NOT_FOUND',
-      message: `Parent path "${parentPath}" does not exist`,
-    };
-  }
-
-  return null;
-}
-
-// ============================================================
 // Router + Handler
 // ============================================================
 
@@ -167,55 +120,69 @@ export const yopsValidateRoutes = new OpenAPIHono({
   defaultHook: zodErrorHook,
 });
 
+type Failure = { code: string; message: string };
+
+const isMapping = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** The value at a path of names, or nothing when it is not there. */
+function valueAt(document: NativeYValue, path: string): unknown {
+  return path
+    .split('/')
+    .filter(Boolean)
+    .reduce<unknown>(
+      (value, name) => (isMapping(value) && Object.hasOwn(value, name) ? value[name] : undefined),
+      document
+    );
+}
+
+/** An older `set` made the sections on the way by itself, which hides a mistake in the path. */
+function missingParent(document: NativeYValue, operation: NativeYOp): Failure | null {
+  if (isYOpsStep(operation) || !('set' in operation)) return null;
+  const parent = operation.set.path.split('/').filter(Boolean).slice(0, -1).join('/');
+  return !parent || valueAt(document, parent) !== undefined
+    ? null
+    : { code: 'PATH_NOT_FOUND', message: `Parent path "${parent}" does not exist` };
+}
+
 // @ts-expect-error - OpenAPI handler return type
 yopsValidateRoutes.openapi(validateRoute, async (c) => {
   const { trees, relations, yops } = c.req.valid('json');
-  const content = { trees: trees as any, relations: relations as any };
+  const before = treesToYValue(trees as TreeNode[]);
+  let document = before;
 
-  // Build the YValue document for pre-validation using the engine's
-  // canonical recursive conversion. The previous inline reconstruction
-  // only walked root + one child level, so a set op targeting a path
-  // like `root/child/grandchild/slot` was reported PATH_NOT_FOUND even
-  // when the engine itself would have applied it cleanly.
-  const doc = treesToYValue(trees as any) as Record<string, unknown>;
-
-  // Pre-validate set ops for parent path existence
-  for (let i = 0; i < yops.length; i++) {
-    const validationError = preValidateSetOp(doc, yops[i], i);
-    if (validationError) {
+  for (const [index, given] of yops.entries()) {
+    const parsed = NativeYOpSchema.safeParse(isYOpsStep(given) ? tidyYOpsStep(given) : given);
+    const operation = parsed.success ? parsed.data : null;
+    const done = operation && applyNativeYOps(document, [operation]);
+    const failure: Failure | null = !operation
+      ? { code: 'INVALID_OP', message: parsed.error?.issues[0]?.message ?? 'Invalid operation' }
+      : (missingParent(document, operation) ??
+        (done?.ok
+          ? null
+          : {
+              code: done?.error?.code ?? 'UNKNOWN',
+              message: done?.error?.message ?? 'Unknown error',
+            }));
+    if (failure || !done)
       return c.json({
         success: true as const,
-        data: {
-          ok: false,
-          applied: i,
-          error: validationError,
-        },
+        data: { ok: false, applied: index, error: { op_index: index, ...failure! } },
       });
-    }
+    document = done.doc;
   }
 
-  const result = applyYOps(content, yops as any);
-
-  if (result.ok) {
-    return c.json({
-      success: true as const,
-      data: {
-        ok: true,
-        applied: result.applied,
-        preview: { trees: result.trees, relations: result.relations },
-      },
-    });
-  }
-
+  // A relation goes with the entry that it connects.
+  const gone = (path: string) =>
+    valueAt(before, path) !== undefined && valueAt(document, path) === undefined;
   return c.json({
     success: true as const,
     data: {
-      ok: false,
-      applied: result.applied,
-      error: {
-        op_index: result.error?.op_index ?? result.applied,
-        code: result.error?.code ?? 'UNKNOWN',
-        message: result.error?.message ?? 'Unknown error',
+      ok: true,
+      applied: yops.length,
+      preview: {
+        trees: yvalueToTrees(document),
+        relations: relations.filter(({ from, to }) => !gone(from) && !gone(to)),
       },
     },
   });
