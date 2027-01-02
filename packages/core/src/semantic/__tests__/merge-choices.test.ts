@@ -184,7 +184,7 @@ describe('merge choices', () => {
       const ours = days(museum, day('2', 'Boat'), day('3', 'Class'));
       const plan = join(ours, days(museum, day('2', 'Hike'), market));
       expect(plan.unresolved).toMatchObject([
-        { path: '/days/1/plan', base: 'Beach', source: 'Boat', target: 'Hike' },
+        { path: '/days/1/plan', reason: 'changed', base: 'Beach', source: 'Boat', target: 'Hike' },
       ]);
       expect(
         join(ours, days(museum, day('2', 'Hike'), market), {
@@ -193,7 +193,9 @@ describe('merge choices', () => {
       ).toEqual(days(museum, day('2', 'Rest'), day('3', 'Class')).trees);
 
       const gone = join(days(museum, market), ours);
-      expect(gone.unresolved).toMatchObject([{ path: '/days', kind: 'removed', item: '2' }]);
+      expect(gone.unresolved).toMatchObject([
+        { path: '/days', kind: 'removed', reason: 'removed', item: '2' },
+      ]);
       const kept = { [gone.unresolved[0].id]: 'target' as const };
       expect(join(days(museum, market), ours, kept).trees).toEqual(ours.trees);
 
@@ -202,12 +204,14 @@ describe('merge choices', () => {
         days(museum, beach, market, day('4', 'Home'))
       );
       expect(twice.unresolved).toMatchObject([
-        { path: '/days/3/plan', source: 'Hike', target: 'Home' },
+        { path: '/days/3/plan', reason: 'added', source: 'Hike', target: 'Home' },
       ]);
 
       const order = [days(market, museum, beach), days(beach, museum, day('3', 'Class'))] as const;
       const both = join(...order);
-      expect(both.unresolved).toMatchObject([{ path: '/days', kind: 'reordered' }]);
+      expect(both.unresolved).toMatchObject([
+        { path: '/days', kind: 'reordered', reason: 'order' },
+      ]);
       const id = both.unresolved[0].id;
       expect(join(...order, { [id]: 'source' }).trees).toEqual(
         days(day('3', 'Class'), museum, beach).trees
@@ -218,8 +222,19 @@ describe('merge choices', () => {
     it('keeps the whole list as one question when a name is missing or used twice', () => {
       for (const odd of [[museum, museum], [{ plan: 'No date' }]]) {
         const found = join(days(...odd), days(museum, beach, day('3', 'Class')));
-        expect(found.unresolved).toMatchObject([{ path: '/days', kind: 'updated' }]);
+        expect(found.unresolved).toMatchObject([
+          { path: '/days', kind: 'updated', reason: 'unnamed' },
+        ]);
       }
+    });
+
+    it('does not blame the names when both replaced the same day with another one', () => {
+      const found = join(
+        days(museum, market, day('4', 'Boat')),
+        days(museum, market, day('5', 'Hike'))
+      );
+      expect(found.unresolved).toMatchObject([{ path: '/days', reason: 'changed' }]);
+      expect(found.changes.filter(({ conflict }) => !conflict)).toEqual([]);
     });
 
     it('names items by number too', () => {

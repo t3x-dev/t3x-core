@@ -106,6 +106,51 @@ test('decide a conflict and tick a change, then check the whole result against t
   }
 });
 
+test('an own value that breaks a rule says so, and the next value is checked by itself', async ({
+  page,
+  request,
+}, testInfo) => {
+  const fixture = await createRenewedWorkspaceFixture(request, 'own');
+  const path = 'prd/requirements/continue_after_commit/priority';
+  try {
+    await createTestBranch(request, fixture.projectId, 'ideas', { parentBranch: 'main' });
+    const source = await commitChange(request, fixture, 'ideas', { [path]: 'should' });
+    const target = await commitChange(request, fixture, 'main', { [path]: 'could' });
+    const pr = await post(request, `/projects/${fixture.projectId}/pull-requests`, {
+      source_branch: 'ideas',
+      target_branch: 'main',
+      title: 'Ideas',
+      expected_source_commit_id: source,
+      expected_target_commit_id: target,
+    });
+    await page.goto(`${fixture.repoPath}/pull-requests?pr=${pr.number}`);
+    await expect(page.getByText('Changed on both', { exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('asked.png'), animations: 'disabled' });
+    const name = path.replaceAll('/', '.');
+    await page.getByRole('button', { name: `Write my own value for ${name}` }).click();
+    const own = page.getByRole('textbox', { name: `My own value for ${name}` });
+    await own.press('ControlOrMeta+a');
+    // Slow typing with a pause, as people do. The check must not take the field away.
+    await own.pressSequentially('crit', { delay: 60 });
+    await page.waitForTimeout(1500);
+    await page.keyboard.type('ical', { delay: 60 });
+    await expect(own).toHaveValue('critical');
+    await own.blur();
+    const broken = page.getByRole('list', { name: 'Broken rules' });
+    await expect(broken).toContainText('Priority');
+    await expect(broken.getByText('Own value', { exact: true })).toBeVisible();
+    await expect(page.getByText('✓ Fits')).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('broken.png'), animations: 'disabled' });
+    await own.fill('must');
+    await own.blur();
+    await expect(page.getByRole('button', { name: 'Merge PR' })).toBeEnabled();
+    await expect(broken).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('fixed.png'), animations: 'disabled' });
+  } finally {
+    await cleanupProject(request, fixture.projectId);
+  }
+});
+
 test('merge every change of a branch, and write an own value for a conflict', async ({
   page,
   request,

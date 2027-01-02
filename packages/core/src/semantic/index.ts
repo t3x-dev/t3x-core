@@ -18,6 +18,7 @@ export {
   type MergeChoice,
   MergeChoiceError,
   type MergeChoices,
+  type MergeConflictReason,
   mergeDocuments,
 } from './merge-choices';
 // ── Zod Schemas (public) ──

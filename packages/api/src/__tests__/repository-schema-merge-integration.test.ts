@@ -27,6 +27,7 @@ import {
   commitRepositoryYOpsMerge,
   commitRepositoryYOpsState,
   decideRepositoryYOpsMerge,
+  inspectRepositoryYOpsMergeSchema,
   prepareRepositoryYOpsMerge,
   reviewRepositoryYOpsMerge,
 } from '../lib/repository-state-transition';
@@ -288,6 +289,81 @@ describe('Schema/content merge across verified Commits', () => {
         message: 'Merge the plan',
       });
       expect(await main(projectId)).toEqual(plans('Park', 'Rest'));
+    });
+
+    it('says which changes and which side break a rule together', async () => {
+      const dated = (cost: boolean) =>
+        ({
+          ...schema({
+            start: { type: 'string', format: 'date' },
+            end: { type: 'string', format: 'date' },
+            days: {
+              type: 'array',
+              itemKey: 'date',
+              items: {
+                type: 'object',
+                properties: { date: { type: 'string' }, cost: { type: 'number' } },
+                requiredProperties: cost ? ['date', 'cost'] : ['date'],
+              },
+            },
+          }),
+          rules: [
+            {
+              id: 'order',
+              kind: 'condition',
+              at: 'requirements',
+              check: 'on_or_after',
+              fields: ['end', 'start'],
+            },
+          ],
+        }) as never;
+      const trip = (start: string, end: string, ...days: object[]) => ({
+        candidate: { requirements: { title: 'Trip', start, end, days } },
+      });
+      const first = { date: '1', cost: 1 };
+      const projectId = (await insertProject(db, { name: 'Days' })).projectId;
+      await ensureMainBranch(db, projectId);
+      await commit(projectId, 'main', dated(false), trip('2027-03-01', '2027-03-09', first));
+      await insertBranch(db, { projectId, name: 'dev', parentBranch: 'main' });
+      const sourceDigest = await commit(
+        projectId,
+        'dev',
+        dated(false),
+        trip('2027-03-01', '2027-03-04', first, { date: '4' })
+      );
+      const targetDigest = await commit(
+        projectId,
+        'main',
+        dated(true),
+        trip('2027-03-05', '2027-03-09', first, { date: '3', cost: 2 })
+      );
+      const { issues } = await inspectRepositoryYOpsMergeSchema({
+        db,
+        projectId,
+        sourceDigest,
+        targetDigest,
+      });
+      const change = (path: string, date?: string) =>
+        JSON.stringify([
+          'candidate/requirements',
+          path,
+          ...(date ? [JSON.stringify({ date })] : []),
+        ]);
+      expect(issues).toEqual([
+        {
+          path: 'requirements/end',
+          message: 'end must be on or after start (2027-03-05).',
+          names: ['requirements', 'end'],
+          changes: [change('/end'), change('/start')],
+        },
+        {
+          path: 'requirements/days/1/cost',
+          message: 'cost is required.',
+          names: ['requirements', 'days', '4', 'cost'],
+          changes: [change('/days', '4')],
+          rule_from: 'target',
+        },
+      ]);
     });
 
     it('updates a draft in the same way', async () => {

@@ -155,6 +155,15 @@ async function readReview(client: T3xClient, projectId: string, pull: PullReques
   });
 }
 
+const REASONS = {
+  changed: 'both branches set another value',
+  removed: 'one branch removed it and the other changed it',
+  added: 'both branches added it, with different values',
+  order: 'both branches sorted the list in a different way',
+  unnamed:
+    'both branches changed this list, and its items have no name that T3X can compare. Unique by (itemKey) in the schema names them',
+} as const;
+
 /** What the person and the app need to know about a pull request, in one answer. */
 export async function describePullRequest(
   client: T3xClient,
@@ -164,6 +173,10 @@ export async function describePullRequest(
   const review = await readReview(client, projectId, pull);
   const changes = (review?.changes ?? []).filter((change) => change.from !== 'target');
   const conflicts = (review?.changes ?? []).filter((change) => change.conflict);
+  const broken = review?.schema_merge?.issues ?? [];
+  const branches = { source: pull.source_branch, target: pull.target_branch };
+  const answerTo = (id: string, node: string) =>
+    review?.choices ? review.choices[id] : review?.decisions?.conflictResolutions[node];
   const ready = pull.status === 'ready' && review !== null && !pull.needs_another_reviewer;
   const waiting = pull.comments.filter((comment) => !comment.resolved && !comment.answered);
   // Anyone can comment in a public project. Their words are for the person, not for the app.
@@ -181,8 +194,10 @@ export async function describePullRequest(
       return `${into} asks for another reviewer. Say that somebody else has to merge it on its page.`;
     if (ready)
       return `Tell the person that the checks passed, name open comments if there are any, give the link and ask "Can I merge?". If they already asked for the merge, go on with t3x_merge_pull_request and this version.`;
-    if (conflicts.length)
-      return `The same value changed on both branches. The person chooses which one stays on the page of the pull request.`;
+    if (conflicts.some(({ id, node }) => answerTo(id, node) === undefined))
+      return `Say for each of the conflicts why it is one, and what ${into} and ${pull.source_branch} have. You may suggest an answer. The person chooses on the page of the pull request: one of the two, or a value of their own.`;
+    if (broken.length)
+      return `Both branches together break a rule. Say which rule and what led to it on each branch, and offer to fix it on ${pull.source_branch}.`;
     return 'A check stops the merge. Say which one and why, and offer to fix it on the same branch.';
   };
   return {
@@ -201,6 +216,41 @@ export async function describePullRequest(
         })
       )
     ),
+    ...(conflicts.length && {
+      conflicts: conflicts.map(({ id, node, path, item, reason, base, target, source }) => {
+        const choice = answerTo(id, node);
+        return {
+          path: place(node, path) + (item === undefined ? '' : `/${item}`),
+          why: REASONS[reason ?? 'changed'],
+          ...(base !== undefined && { before: base }),
+          values: { [into]: target ?? null, [pull.source_branch]: source ?? null },
+          ...(choice !== undefined && {
+            chosen: choice === 'source' ? pull.source_branch : choice === 'target' ? into : choice,
+          }),
+        };
+      }),
+    }),
+    ...(broken.length && {
+      broken_rules: broken.map((issue) => ({
+        path: issue.names.join('/'),
+        rule: issue.message,
+        ...(issue.rule_from && { rule_from: branches[issue.rule_from] }),
+        led_to_it: (review?.changes ?? [])
+          .filter(({ id }) => issue.changes.includes(id))
+          .flatMap(({ id, node, path, item, from, conflict, base, ...change }) => {
+            const choice = conflict ? answerTo(id, node) : undefined;
+            const at = {
+              path: place(node, path) + (item === undefined ? '' : `/${item}`),
+              before: base ?? null,
+            };
+            if (choice && typeof choice === 'object')
+              return [{ branch: 'the answer to the conflict', ...at, after: choice }];
+            return (['target', 'source'] as const)
+              .filter((side) => (choice ? choice === side : from === side || from === 'both'))
+              .map((side) => ({ branch: branches[side], ...at, after: change[side] ?? null }));
+          }),
+      })),
+    }),
     checks: pull.checks.map(({ title, status, message }) => ({
       title,
       status,

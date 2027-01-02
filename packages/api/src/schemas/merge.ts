@@ -78,6 +78,10 @@ export const MergeChangeSchema = z.object({
   kind: z.enum(['added', 'removed', 'updated', 'reordered']),
   from: z.enum(['source', 'target', 'both']),
   conflict: z.boolean().openapi({ description: 'True when a choice is required.' }),
+  reason: z.enum(['changed', 'removed', 'added', 'order', 'unnamed']).optional().openapi({
+    description:
+      'Why a conflict needs a choice: both changed the value, one removed what the other changed, both added it, both sorted the list, or the list items have no names.',
+  }),
   base: z.unknown().optional(),
   source: z.unknown().optional(),
   target: z.unknown().optional(),

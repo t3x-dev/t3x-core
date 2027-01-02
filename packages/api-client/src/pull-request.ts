@@ -38,6 +38,17 @@ export interface PullRequestMergeReview {
   } | null;
   /** By change id: the answer to a conflict, or only that a person looked at the change. */
   choices: Record<string, unknown> | null;
+  schema_merge?: {
+    /** Rules that the joined content breaks. */
+    issues: {
+      path: string;
+      message: string;
+      names: string[];
+      /** Ids of the changes on both branches that the rule reads. */
+      changes: string[];
+      rule_from?: 'source' | 'target';
+    }[];
+  };
   changes: {
     id: string;
     node: string;
@@ -45,6 +56,9 @@ export interface PullRequestMergeReview {
     kind: 'added' | 'removed' | 'updated' | 'reordered';
     from: 'source' | 'target' | 'both';
     conflict: boolean;
+    /** Why a conflict needs a choice. */
+    reason?: 'changed' | 'removed' | 'added' | 'order' | 'unnamed';
+    base?: unknown;
     source?: unknown;
     target?: unknown;
     /** What names the changed list item, such as its date. */

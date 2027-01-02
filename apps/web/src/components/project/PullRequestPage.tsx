@@ -2068,8 +2068,15 @@ function PullRequestDetailView({
       : undefined;
   useEffect(() => {
     if (!decided || checkedRevision.current === decided) return;
-    checkedRevision.current = decided;
-    checkResult?.();
+    const check = () => {
+      checkedRevision.current = decided;
+      checkResult?.();
+    };
+    // The check closes the fields for a moment, so it waits until the person has left theirs.
+    const writing = document.activeElement?.closest('[data-own-value]');
+    if (!writing) return check();
+    writing.addEventListener('blur', check, { once: true });
+    return () => writing.removeEventListener('blur', check);
   });
   // The one main button is the next step. Until the PR can merge, that is not the merge.
   const failedCheck = checks.some(({ status }) => status === 'failed' || status === 'blocked');
@@ -2374,6 +2381,7 @@ function PullRequestDetailView({
                   repositoryPath={repositoryPath}
                   canDecide={canEdit}
                   outdated={checksOutdated}
+                  recheck={conflictProgress?.requiresRecheck}
                   onOpenChange={openChange}
                   onOpenTab={onChangeTab}
                   pullRequest={pullRequest}
