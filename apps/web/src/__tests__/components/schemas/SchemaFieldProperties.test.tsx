@@ -124,12 +124,16 @@ it('preserves invalid Studio rule input and blocks saving without exposing unrel
   expect(screen.getByLabelText('Default value for slot task/title')).not.toBeVisible();
 });
 
-it('takes allowed values one per line, removes a rule, and offers only rules that fit the type', () => {
+it('takes allowed values one by one, removes a rule, and offers only rules that fit the type', () => {
   const save = setup({ type: 'string' }, true);
   expect(screen.queryByRole('button', { name: /^MinimumT/ })).not.toBeInTheDocument();
   addRule('Allowed values');
   const values = screen.getByLabelText('Allowed values for slot task/title');
-  fireEvent.change(values, { target: { value: 'Graduates\n Students \n' } });
+  for (const value of ['Graduates', ' Students ', 'Others']) {
+    fireEvent.change(values, { target: { value } });
+    fireEvent.keyDown(values, { key: 'Enter' });
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Others' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
   expect(save).toHaveBeenLastCalledWith({ type: 'string', enum: ['Graduates', 'Students'] });
   fireEvent.click(

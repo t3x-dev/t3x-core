@@ -1,8 +1,7 @@
 import { TriangleAlert } from 'lucide-react';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { PlaceRule } from '@/domain/schemas/placeRules';
 import type { RuleLevel } from '@/domain/schemas/schemaRestrictions';
-import { RuleDisclosure } from './RuleAbout';
 import s from './SchemaLevel.module.css';
 
 /** One thing that a schema says. A rule that stops a commit is a closed line, a rule that only
@@ -22,21 +21,6 @@ export function Slot({
       {level === 'warn' && <TriangleAlert size={13} role="img" aria-label="Only warns" />}
       {children}
     </span>
-  );
-}
-
-/** The same rule as a card that opens what it does. */
-export function RuleSlot({
-  level = 'error',
-  fits,
-  children,
-  ...rule
-}: ComponentProps<typeof Slot> & Pick<ComponentProps<typeof RuleDisclosure>, 'rule' | 'source'>) {
-  return (
-    <RuleDisclosure {...rule} className={s.card} data-level={level} data-fits={fits}>
-      {level === 'warn' && <TriangleAlert size={13} role="img" aria-label="Only warns" />}
-      {children}
-    </RuleDisclosure>
   );
 }
 

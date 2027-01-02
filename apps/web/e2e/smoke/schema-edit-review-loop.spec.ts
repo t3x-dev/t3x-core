@@ -242,7 +242,7 @@ test('a rule that a pull request brought to main is not undone by the next edit'
     await data(await request.post(`${pulls}/${pull.number}/merge`, { data: { strategy: 'deterministic_merge', ...heads } }));
 
     await page.goto(schemas('main'));
-    await expect(page.getByText('Maximum length: 20', { exact: false })).toBeVisible();
+    await expect(page.getByText('Maximum length', { exact: true })).toBeVisible();
     await expect(page.getByText('schema changes that are not saved yet')).toHaveCount(0);
     await edit.click();
     await openField(page, 'item/title');

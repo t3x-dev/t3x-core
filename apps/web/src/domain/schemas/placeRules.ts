@@ -1,8 +1,9 @@
 import type { SchemaMode } from '@t3x-dev/yschema';
 import { isCondition } from './conditionRules';
 import { fieldFormat } from './fieldTypes';
-import { meaningWords, patternRule, ruleWords, typeWords, warnWords } from './fieldWords';
+import { meaningWords, typeWords } from './fieldWords';
 import { patternWords } from './patternWords';
+import { type RuleRow, ruleName, ruleRows } from './ruleFrame';
 import { sharedRuleDoc } from './ruleGuide';
 import { ruleLines } from './ruleLines';
 import { meaningNames, named } from './ruleNames';
@@ -16,12 +17,13 @@ import { rulePaths, ruleSummary, sharedRules } from './schemaRules';
 export interface PlaceRule {
   level: RuleLevel | 'meaning';
   words: string;
-  /** The name of the rule in the guide. */
+  /** The rule in the guide. Without it, the words are all there is. */
   key?: string;
-  /** The rule as the schema writes it. */
-  source?: SchemaDefinition;
-  /** The exact pattern, when the words do not say all of it. */
-  exact?: string;
+  name?: string;
+  /** What the rule holds, for the card that opens. */
+  rows?: RuleRow[];
+  /** The part of the schema where it is written. */
+  held?: SchemaDefinition;
   /** The place of this rule in `ruleLines`, for a value that is tried. */
   line?: number;
 }
@@ -45,58 +47,26 @@ function meaning(definition: SchemaDefinition) {
     .map((words): PlaceRule => ({ level: 'meaning', words }));
 }
 
+/** The name of a rule and what it holds. */
+const framed = (key: string, held: SchemaDefinition = {}) => ({
+  key,
+  name: ruleName(key, held),
+  rows: ruleRows(key, held),
+  held,
+});
+
 /** Whether a place takes more than the schema names. */
 const openness = (mode: SchemaMode): PlaceRule => ({
   level: ruleLevel(mode),
-  key: 'mode',
   words: otherFieldWords[mode],
+  ...framed('mode', { mode }),
 });
-
-/** The part of a place that one rule comes from. */
-function sourceOf(
-  { kind, name, definition }: SchemaFieldRow,
-  key: string | undefined,
-  warn?: boolean
-): SchemaDefinition | undefined {
-  if (key === 'required') return kind === 'node' ? { required: true } : { requiredSlots: [name] };
-  if (key === 'expected')
-    return { warn: kind === 'node' ? { required: true } : { requiredSlots: [name] } };
-  const held = warn ? schemaRecord(definition.warn) : definition;
-  const keys = key === 'type' ? ['type', 'format'] : key ? [key] : [];
-  const found = Object.fromEntries(
-    keys.filter((item) => held[item] !== undefined).map((item) => [item, held[item]])
-  );
-  if (!Object.keys(found).length) return;
-  return warn ? { warn: found } : found;
-}
 
 /** A section can be one value instead of a group of fields. Its rules are those of a field. */
 export function valueRow(row: SchemaFieldRow): SchemaFieldRow {
   const { value, description } = row.definition;
   if (row.kind !== 'node' || value === undefined) return row;
   return { ...row, kind: 'slot', definition: { description, ...schemaRecord(value) } };
-}
-
-/** The type and the limits of a value, one for each tag. That it is not empty waits in the card. */
-function valueWords({ kind, definition }: Pick<SchemaFieldRow, 'kind' | 'definition'>): string[] {
-  const { pattern, minLength, ...rules } = definition;
-  return [
-    typeWords({ kind, definition }),
-    ...ruleWords({ definition: minLength === 1 ? rules : { ...rules, minLength } }),
-    ...(pattern === undefined ? [] : [patternRule(pattern)]),
-  ];
-}
-
-/** What stands inside a group or inside each item of a list, one line for each part. */
-function partLines(definition: SchemaDefinition, around = ''): string[] {
-  const inside = schemaRecord(definition.items ?? definition);
-  const needed = [inside.requiredProperties].flat();
-  return Object.entries(schemaRecord(inside.properties)).flatMap(([name, value]) => {
-    const part = schemaRecord(value);
-    const words = valueWords({ kind: 'slot', definition: part });
-    if (needed.includes(name)) words.push('Required');
-    return [`${around}${name}: ${words.join('; ')}`, ...partLines(part, `${around}${name} › `)];
-  });
 }
 
 /** Every rule of one section or field, then what it means. */
@@ -108,36 +78,35 @@ export function placeRules(place: SchemaFieldRow, mode: SchemaMode): PlaceRule[]
       {
         level: held,
         words: typeWords(row),
-        ...(row.definition.repeated === true && {
-          key: 'repeated',
-          source: sourceOf(row, 'repeated'),
-        }),
+        ...(row.definition.repeated === true && framed('repeated')),
       },
       row.expected
         ? {
             level: 'warn',
             words: 'Expected',
-            key: 'expected',
-            source: sourceOf(row, 'expected'),
+            ...framed('expected'),
           }
         : row.required
-          ? { level: held, words: 'Required', key: 'required', source: sourceOf(row, 'required') }
+          ? { level: held, words: 'Required', ...framed('required') }
           : { level: held, words: 'Optional' },
-      { ...openness(mode), source: sourceOf(row, 'mode') },
+      openness(mode),
       ...meaning(row.definition),
     ];
   return [
     ...ruleLines(row).map(
-      ({ key, words, exact, warn }, line): PlaceRule => ({
+      ({ key, words, warn }, line): PlaceRule => ({
         level: warn ? 'warn' : held,
-        key,
-        source: sourceOf(row, key, key !== 'expected' && warn),
         words,
         line,
-        exact,
+        ...(key &&
+          framed(
+            key,
+            warn && key !== 'expected'
+              ? { type: row.definition.type, ...schemaRecord(row.definition.warn) }
+              : row.definition
+          )),
       })
     ),
-    ...partLines(row.definition).map((words): PlaceRule => ({ level: held, key: 'items', words })),
     ...meaning(row.definition),
   ];
 }
@@ -150,34 +119,43 @@ export function relatedRules(
 ): PlaceRule[] {
   return sharedRules(definition)
     .filter((rule) => rulePaths(rule, rows).includes(path))
-    .map((rule) => ({
-      // Anything else is a written guideline.
-      level: isCondition(rule)
-        ? rule.level === 'warn'
-          ? 'warn'
-          : 'error'
-        : rule.kind === 'required_relation'
-          ? 'error'
-          : 'meaning',
-      key: sharedRuleDoc(rule, definition),
-      source: rule,
-      words: ruleSummary(rule, definition),
-    }));
+    .map((rule): PlaceRule => {
+      const key = sharedRuleDoc(rule, definition);
+      return {
+        // Anything else is a written guideline.
+        level: isCondition(rule)
+          ? rule.level === 'warn'
+            ? 'warn'
+            : 'error'
+          : rule.kind === 'required_relation'
+            ? 'error'
+            : 'meaning',
+        words: ruleSummary(rule, definition),
+        ...(key && framed(key, rule)),
+      };
+    });
 }
 
 /** What the whole schema asks, before a person opens a place. */
 export function wholeRules(definition: SchemaDefinition, rows: SchemaFieldRow[]): PlaceRule[] {
   const mode = schemaMode(definition);
+  const sections = rows.filter(({ parentPath }) => parentPath === null);
+  const needed = (key: 'required' | 'expected', level: RuleLevel): PlaceRule[] => {
+    const names = sections.filter((row) => row[key]).map(({ name }) => name);
+    if (!names.length) return [];
+    const rule = framed(key);
+    return [
+      {
+        ...rule,
+        level,
+        words: `${rule.name}: ${names.join(', ')}`,
+        rows: [{ parts: names.map((text) => ({ text })) }],
+      },
+    ];
+  };
   return [
-    ...rows
-      .filter((row) => row.parentPath === null && (row.required || row.expected))
-      .map(
-        ({ name, expected }): PlaceRule => ({
-          level: expected ? 'warn' : ruleLevel(mode),
-          key: expected ? 'expected' : 'required',
-          words: expected ? `Expected: ${name}` : `Required: ${name}`,
-        })
-      ),
+    ...needed('required', ruleLevel(mode)),
+    ...needed('expected', 'warn'),
     openness(mode),
     ...(typeof definition.description === 'string' && definition.description.trim()
       ? [{ level: 'meaning' as const, words: definition.description }]
@@ -188,23 +166,31 @@ export function wholeRules(definition: SchemaDefinition, rows: SchemaFieldRow[])
 /** The rules that fit in a row. The others wait in the opened card. */
 const SHOWN = 3;
 
+/** The row names each rule. What a rule holds waits in the card, except for the type. */
 export function rowTags(row: SchemaFieldRow, mode: SchemaMode = 'guided') {
-  const { kind, definition, required, expected } = valueRow(row);
-  const level = ruleLevel(mode);
-  const rules: PlaceRule[] = [
-    ...valueWords({ kind, definition }).map((words) => ({ level, words })),
-    ...warnWords({ definition }).map((words) => ({ level: 'warn' as const, words })),
-  ];
+  const { definition } = row;
+  const held = placeRules(row, mode).filter(
+    ({ key, level, held: rule }) =>
+      key !== 'mode' &&
+      // A list says that it has items, and that a text is not empty waits in the card.
+      key !== 'items' &&
+      !(key === 'minLength' && level !== 'warn' && rule?.minLength === 1) &&
+      level !== 'meaning'
+  );
+  const tags = held
+    .filter(({ key, words }) => key || words !== 'Optional')
+    .map(({ key, level, name, words }) => ({
+      level,
+      words: key === 'type' ? words : (name ?? words),
+    }));
   // Whether a value has to be there is always in the row.
-  const need: PlaceRule[] = required
-    ? [{ level, words: 'Required' }]
-    : expected
-      ? [{ level: 'warn', words: 'Expected' }]
-      : [];
+  const isNeed = ({ words }: { words: string }) => words === 'Required' || words === 'Expected';
+  const need = tags.filter(isNeed);
+  const rules = tags.filter((tag) => !isNeed(tag));
   const room = SHOWN - need.length;
   return {
     tags: [...rules.slice(0, room), ...need],
-    hidden: [...rules.slice(room).map(({ words }) => words), ...partLines(definition)],
+    hidden: rules.slice(room).map(({ words }) => words),
     about:
       typeof definition.description === 'string' && definition.description.trim()
         ? definition.description

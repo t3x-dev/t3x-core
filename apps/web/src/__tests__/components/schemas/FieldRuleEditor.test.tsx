@@ -23,23 +23,19 @@ const trip: SchemaDefinition = {
 const rowOf = (definition: SchemaDefinition, path: string) =>
   schemaFieldRows(definition).find(({ semanticPath }) => semanticPath === path)!;
 
-it('opens what a rule does, with the part of this schema and an example', () => {
+it('opens the values of a rule and a small example, without a description', () => {
   render(<RuleGroups rules={placeRules(rowOf(trip, 'trip/status'), 'guided')} />);
-  const rule = screen.getByText('Allowed values: to_book, booked').closest('details')!;
+  const rule = screen.getByText('Allowed values').closest('details')!;
   expect(rule).not.toHaveAttribute('open');
-  fireEvent.click(screen.getByText('Allowed values: to_book, booked'));
+  fireEvent.click(screen.getByText('Allowed values'));
   expect(rule).toHaveAttribute('open');
-  expect(
-    within(rule).getByText('The value has to be one of the values in this list.')
-  ).toBeVisible();
-  expect(within(rule).getByText('enum: [to_book, booked]')).toBeVisible();
-  expect(within(rule).getByText('The value is not in the list.')).toBeVisible();
+  expect(rule).toHaveTextContent(/^Allowed valuesto_bookbookedExampleto_bookpaidDocs$/);
   expect(within(rule).getByRole('link')).toHaveAttribute(
     'href',
     'https://docs.t3x.dev/schemas/rules/allowed-values'
   );
   // Optional says that there is no rule.
-  expect(screen.getByText('Optional').closest('details')).toBeNull();
+  expect(screen.queryByText('Optional')).not.toBeInTheDocument();
 });
 
 it('adds, changes and removes a rule between two fields beside the field', () => {
@@ -63,7 +59,7 @@ it('adds, changes and removes a rule between two fields beside the field', () =>
   fireEvent.click(screen.getByText('Add rule'));
   // A rule that cannot be added yet says why.
   expect(screen.getByRole('button', { name: /^Points to/ })).toBeDisabled();
-  expect(screen.getByText('Write the function in the Rules tab first.')).toBeVisible();
+  expect(screen.getByTitle('Write the function in the Rules tab first.')).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: /^Needed when/ }));
   const rule = {
     id: 'new_rule',

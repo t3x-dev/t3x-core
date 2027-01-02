@@ -1,9 +1,8 @@
 'use client';
 
 import type { RuleFunction } from '@t3x-dev/yschema';
-import { ruleDocs } from '@t3x-dev/yschema/docs';
 import { isSchemaKey } from '@t3x-dev/yschema/names';
-import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import {
   createContext,
   type ReactNode,
@@ -23,8 +22,9 @@ import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import { editedSettings } from '@/domain/schemas/schemaProposals';
 import type { RuleLevel } from '@/domain/schemas/schemaRestrictions';
 import { ConditionEditor } from './ConditionEditor';
-import { RuleDisclosure } from './RuleAbout';
+import frame from './RuleBox.module.css';
 import { type RuleChoice, RulePicker } from './RulePicker';
+import { RuleValues } from './RuleValues';
 import styles from './SchemaDefinitionStructure.module.css';
 import { WarnChoice } from './SchemaLevel';
 
@@ -911,10 +911,10 @@ function Fields({
   onChange,
   onRemove,
   levelOf,
-  aboutOf,
+  framed,
 }: {
-  /** What a rule does, to open below its input. */
-  aboutOf?: (key: string) => ReactNode;
+  /** Each field is a rule, in the frame that a rule has everywhere. */
+  framed?: RuleLevel;
   /** What a broken rule does, as a choice beside its name. */
   levelOf?: (key: string) => ReactNode;
   context: string;
@@ -934,7 +934,7 @@ function Fields({
           onChange={(next) => onChange(withField(value, field.key, next))}
           onRemove={onRemove && (() => onRemove(field.key))}
           level={levelOf?.(field.key)}
-          about={aboutOf?.(field.key)}
+          framed={framed}
         />
       ))}
     </div>
@@ -948,10 +948,10 @@ function DefinitionField({
   onChange,
   onRemove,
   level,
-  about,
+  framed,
 }: {
   level?: ReactNode;
-  about?: ReactNode;
+  framed?: RuleLevel;
   context: string;
   field: Field;
   value: unknown;
@@ -1019,6 +1019,7 @@ function DefinitionField({
       reportError(id, message);
     }
   };
+  const listed = framed && field.kind === 'lines' && field.key === 'enum';
   const multiline = ['text', 'json', 'array', 'lines'].includes(field.kind ?? '');
   if (field.kind === 'choices') {
     const meanings = record(value);
@@ -1044,27 +1045,33 @@ function DefinitionField({
     );
   }
   return (
-    <div className={`min-w-0 space-y-1 ${multiline || field.hint ? 'sm:col-span-2' : ''}`}>
-      <span className="flex items-center justify-between gap-2">
-        <label className="block text-xs font-medium text-[var(--text-secondary)]" htmlFor={id}>
+    <div
+      className={
+        framed ? frame.edit : `min-w-0 space-y-1 ${multiline || field.hint ? 'sm:col-span-2' : ''}`
+      }
+      data-level={framed}
+    >
+      <header className="flex items-center justify-between gap-2">
+        <label
+          className={framed ? undefined : 'block text-xs font-medium text-[var(--text-secondary)]'}
+          htmlFor={id}
+        >
           {field.label ?? field.key}
           {field.kind === 'json' || field.kind === 'array' ? ' (JSON)' : ''}
-          {field.kind === 'lines' ? ', one per line' : ''}
+          {field.kind === 'lines' && !listed ? ', one per line' : ''}
         </label>
         {onRemove ? (
           <button
             type="button"
-            className="cursor-pointer text-xs text-[var(--text-secondary)] underline underline-offset-2 hover:text-[var(--text-primary)]"
+            className={frame.remove}
             aria-label={`Remove ${label}`}
             onClick={onRemove}
           >
-            Remove
+            <X size={14} aria-hidden="true" />
           </button>
         ) : null}
-      </span>
-      {field.hint && !about ? (
-        <p className="text-xs text-[var(--text-secondary)]">{field.hint}</p>
-      ) : null}
+      </header>
+      {field.hint ? <p className="text-xs text-[var(--text-secondary)]">{field.hint}</p> : null}
       {field.options || field.kind === 'boolean' ? (
         <select
           id={id}
@@ -1092,6 +1099,13 @@ function DefinitionField({
             </option>
           ))}
         </select>
+      ) : listed ? (
+        <RuleValues
+          id={id}
+          label={label}
+          values={draft.split('\n').filter(Boolean)}
+          onChange={(values) => edit(values.join('\n'))}
+        />
       ) : multiline ? (
         <Textarea
           id={id}
@@ -1119,7 +1133,6 @@ function DefinitionField({
         </div>
       )}
       {(multiline || field.options) && level}
-      {about}
       {error ? (
         <p id={`${id}-error`} className="text-xs text-[var(--destructive)]" role="alert">
           {error}
@@ -1371,7 +1384,8 @@ export function SchemaFieldProperties({
     ...field,
     ...(studio ? plainInput(field, value) : {}),
     label: settingName(field.key, value),
-    hint: propertyHints[field.key] ?? ruleDocs[field.key]?.says,
+    // The name says it. What it means is in the docs.
+    hint: studio ? undefined : propertyHints[field.key],
   }));
   const configured = fields.filter(
     (field) =>
@@ -1431,10 +1445,6 @@ export function SchemaFieldProperties({
         blocked={(level === 'warn' ? value : warned)[key] !== undefined}
         onChange={(next) => setLevel(key, next)}
       />
-    ) : null;
-  const aboutRule = (key: string) =>
-    Object.hasOwn(ruleDocs, key) ? (
-      <RuleDisclosure rule={key}>What this rule does</RuleDisclosure>
     ) : null;
   const isMeaning = (field: Field) => studio && meaningKeys.includes(field.key);
   const advanced = configured.filter((field) => !ruleKeys.includes(field.key) && !isMeaning(field));
@@ -1505,7 +1515,7 @@ export function SchemaFieldProperties({
             value={value}
             fields={rules}
             levelOf={studio ? levelChoice('error') : undefined}
-            aboutOf={studio ? aboutRule : undefined}
+            framed={studio ? 'error' : undefined}
             onChange={onChange}
             onRemove={
               studio
@@ -1525,7 +1535,7 @@ export function SchemaFieldProperties({
             value={warned}
             fields={warnings}
             levelOf={studio ? levelChoice('warn') : undefined}
-            aboutOf={studio ? aboutRule : undefined}
+            framed={studio ? 'warn' : undefined}
             onChange={(next) =>
               onChange(withField(value, 'warn', Object.keys(next).length ? next : undefined))
             }

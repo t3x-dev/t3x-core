@@ -4,7 +4,6 @@ import { canonicalJson } from '@t3x-dev/yops/canonical';
 import { fieldFormat } from './fieldTypes';
 import { testSchemaFieldValue } from './fieldValidation';
 import { fieldSummary, needWords, patternRule, typeWords } from './fieldWords';
-import { patternWords } from './patternWords';
 import { limitNames, named, settingNames } from './ruleNames';
 import type { SchemaDefinition, SchemaFieldRow } from './schemaFieldEditing';
 import { schemaRecord } from './schemaFieldEditing';
@@ -13,8 +12,6 @@ export interface RuleLine {
   words: string;
   /** The name of the rule in the guide. Optional is no rule. */
   key?: string;
-  /** The exact pattern, for the person who needs it. */
-  exact?: string;
   /** A value is there, so this holds. */
   given?: boolean;
   /** The part of the definition that this line speaks for. */
@@ -28,17 +25,14 @@ function limitLines(definition: SchemaDefinition): RuleLine[] {
   const { type } = definition;
   return Object.keys(limitNames)
     .filter((key) => definition[key] !== undefined)
-    .map((key) => {
-      const rule = { type, [key]: definition[key] };
-      if (key !== 'pattern') return { key, words: named(key, definition[key], definition), rule };
-      const known = patternWords(definition.pattern) !== undefined;
-      return {
-        key,
-        words: patternRule(definition.pattern),
-        exact: known ? undefined : String(definition.pattern),
-        rule,
-      };
-    });
+    .map((key) => ({
+      key,
+      words:
+        key === 'pattern'
+          ? patternRule(definition.pattern)
+          : named(key, definition[key], definition),
+      rule: { type, [key]: definition[key] },
+    }));
 }
 
 /** One line for each thing a value has to be. */

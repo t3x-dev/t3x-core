@@ -115,10 +115,6 @@
   flex-wrap: wrap;
   gap: 0 8px;
 }
-.groups summary code {
-  color: var(--text-secondary);
-  font-size: 12px;
-}
 .groups [data-passed="true"] [role="img"] > svg {
   color: var(--status-success);
 }

@@ -532,8 +532,10 @@ field in it. Between stages, only the stage and its next action change.
   dashed line with a warning sign only warns. People choose this for each rule with
   [`WarnChoice`](../src/components/schemas/SchemaLevel.tsx), and only while they edit. Rules
   stand on top. What a place means, such as its description, stands below them as plain text
-  without a frame, because nothing checks it. A condition between fields reads as one
-  sentence, everywhere. A rule that changed has the red and green of every edit inside its
+  without a frame, because nothing checks it. Every rule has the same frame,
+  [`RuleBox`](../src/components/schemas/RuleBox.tsx): its name, and after a click its values in
+  slots and one small example. Never describe a rule there, because the docs do. A row shows
+  only the names. In a change, a condition between fields reads as one sentence. A rule that changed has the red and green of every edit inside its
   outline: pass `rule` to the change row. In a story, the outline turns red when the new
   value breaks the rule, with **Does not fit** beside it.
 - **Tell the story on demand.** The story opens under its row, in one layout:

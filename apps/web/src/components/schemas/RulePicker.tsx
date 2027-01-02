@@ -1,9 +1,8 @@
 'use client';
 
-import { ruleDocs } from '@t3x-dev/yschema/docs';
 import { Plus } from 'lucide-react';
 import { useRef } from 'react';
-import s from './RuleAbout.module.css';
+import s from './RuleBox.module.css';
 
 export interface RuleChoice {
   key: string;
@@ -12,7 +11,7 @@ export interface RuleChoice {
   missing?: string;
 }
 
-/** Every rule that can be added, each with what it does. */
+/** Every rule that can be added, by name. */
 export function RulePicker({
   groups,
   onAdd,
@@ -31,20 +30,20 @@ export function RulePicker({
         {groups
           .filter(({ choices }) => choices.length)
           .map(({ name, choices }) => (
-            <section key={name} aria-label={name} className="grid gap-2">
+            <section key={name} aria-label={name}>
               <h4>{name}</h4>
               {choices.map(({ key, name: rule, missing }) => (
                 <button
                   key={key}
                   type="button"
                   disabled={!!missing}
+                  title={missing}
                   onClick={() => {
                     if (box.current) box.current.open = false;
                     onAdd(key);
                   }}
                 >
-                  <strong>{rule}</strong>
-                  <span>{missing ?? ruleDocs[key]?.says}</span>
+                  {rule}
                 </button>
               ))}
             </section>

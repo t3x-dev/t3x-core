@@ -304,7 +304,7 @@ export function ConditionEditor({
         </div>
       )}
       <label>
-        <span>If it is broken</span>
+        {!here && <span>If it is broken</span>}
         <WarnChoice
           of={conditionSentence(rule, functions)}
           level={rule.level === 'warn' ? 'warn' : 'error'}

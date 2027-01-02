@@ -7,22 +7,10 @@ import {
   pointsTo,
 } from './conditionRules';
 import { fieldFormat } from './fieldTypes';
-import { type SchemaDefinition, type SchemaFieldRow, schemaRecord } from './schemaFieldEditing';
+import type { SchemaDefinition, SchemaFieldRow } from './schemaFieldEditing';
 import { nextRuleId, sharedRules } from './schemaRules';
 
 export const ruleDocHref = ({ slug }: RuleDoc) => `https://docs.t3x.dev/schemas/rules/${slug}`;
-
-/** The values of an example. The only section around them says nothing, so it is left out. When
- * the same values stand on both sides, the rule looks at something else, and the words say it. */
-export function ruleExamples({ example }: RuleDoc): Pick<RuleDoc['example'], 'fits' | 'breaks'> {
-  const plain = (trees: typeof example.fits) =>
-    trees.map((tree) => {
-      const inside = Object.values(tree as Record<string, (typeof trees)[number]>);
-      const [only] = inside;
-      return inside.length === 1 && Object.keys(schemaRecord(only)).length ? only : tree;
-    });
-  return { fits: plain(example.fits), breaks: plain(example.breaks) };
-}
 
 /** The name of a rule between fields in the guide. */
 export function sharedRuleDoc(

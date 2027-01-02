@@ -1,6 +1,7 @@
 'use client';
 
 import { ruleDocs } from '@t3x-dev/yschema/docs';
+import { X } from 'lucide-react';
 import { type ComponentProps, useMemo, useState } from 'react';
 import { ownFunctions } from '@/domain/schemas/conditionRules';
 import {
@@ -12,8 +13,7 @@ import {
 import type { SchemaDefinition, SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import { replaceSharedRule, rulePaths, sharedRules } from '@/domain/schemas/schemaRules';
 import { ConditionEditor } from './ConditionEditor';
-import { RuleDisclosure } from './RuleAbout';
-import s from './RuleAbout.module.css';
+import s from './RuleBox.module.css';
 import type { RuleChoice } from './RulePicker';
 import { SchemaFieldProperties } from './SchemaDefinitionStructure';
 
@@ -61,15 +61,21 @@ function useBetweenRules({
     const doc = sharedRuleDoc(rule, definition);
     if (!doc || !(names(rule) || shown.has(rule.id))) return null;
     return (
-      <article key={String(rule.id)} className={s.between} aria-label={`Rule ${rule.id}`}>
+      <article
+        key={String(rule.id)}
+        className={s.edit}
+        data-level={rule.level === 'warn' ? 'warn' : 'error'}
+        aria-label={`Rule ${rule.id}`}
+      >
         <header>
           {ruleDocs[doc].name}
           <button
             type="button"
+            className={s.remove}
             aria-label={`Remove rule ${rule.id}`}
             onClick={() => onChange(replaceSharedRule(definition, index))}
           >
-            Remove
+            <X size={14} aria-hidden="true" />
           </button>
         </header>
         <ConditionEditor
@@ -79,7 +85,6 @@ function useBetweenRules({
           here
           onChange={(next) => onChange(replaceSharedRule(definition, index, next))}
         />
-        <RuleDisclosure rule={doc}>What this rule does</RuleDisclosure>
       </article>
     );
   });

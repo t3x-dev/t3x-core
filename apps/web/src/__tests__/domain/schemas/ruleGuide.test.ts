@@ -1,7 +1,7 @@
 import { normalizeYSchemaObject } from '@t3x-dev/yschema';
 import { ruleDocs } from '@t3x-dev/yschema/docs';
 import { describe, expect, it } from 'vitest';
-import { betweenRules, newBetweenRule, ruleExamples } from '@/domain/schemas/ruleGuide';
+import { betweenRules, newBetweenRule } from '@/domain/schemas/ruleGuide';
 import { limitNames } from '@/domain/schemas/ruleNames';
 import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 import { replaceSharedRule, sharedRules } from '@/domain/schemas/schemaRules';
@@ -43,12 +43,6 @@ const make = (kind: (typeof betweenRules)[number], path: string, schema: object 
 describe('the guide on the Schema page', () => {
   it('uses the same name for a limit as every other page', () => {
     for (const [key, name] of Object.entries(limitNames)) expect(ruleDocs[key].name).toBe(name);
-  });
-
-  it('shows the values of an example without the section around them', () => {
-    expect(ruleExamples(ruleDocs.enum).fits).toEqual([{ status: 'booked' }]);
-    // A section without values is still worth showing.
-    expect(ruleExamples(ruleDocs.required).breaks).toEqual([{ trip: {} }]);
   });
 
   it('starts a rule between fields that the schema accepts', () => {

@@ -71,6 +71,7 @@ import { useCompactViewport } from '@/hooks/shared/useChatCompactViewport';
 import type { SchemaSaveState } from '@/types/schemas';
 import { markNavigationTiming } from '@/utils/navigationTiming';
 import { FieldRuleEditor } from './FieldRuleEditor';
+import frame from './RuleBox.module.css';
 import { FieldRules, OtherFields, RuleFrame, RuleGroups } from './RuleCard';
 import rules from './RuleCard.module.css';
 import styles from './SchemaDataEditor.module.css';
@@ -892,10 +893,18 @@ export function SchemaDataEditor({
           onDefinitionChange={change}
           onChange={(value) => update(row, row.name, value)}
           rules={
-            <div className={styles.rowTools}>
-              {row.kind === 'slot' && typeSelect(row)}
-              <span className={styles.rowRequired}>
-                {requiredBox(row)} Required
+            <>
+              {row.kind === 'slot' && (
+                <div className={frame.edit}>
+                  <header>Type</header>
+                  {typeSelect(row)}
+                </div>
+              )}
+              <div className={frame.edit} data-level={row.expected ? 'warn' : 'error'}>
+                <header>
+                  Required
+                  {requiredBox(row)}
+                </header>
                 {(row.required || row.expected) && (
                   <WarnChoice
                     of={`Required for ${row.semanticPath}`}
@@ -905,8 +914,8 @@ export function SchemaDataEditor({
                     }
                   />
                 )}
-              </span>
-            </div>
+              </div>
+            </>
           }
           trying={row.kind === 'slot' ? <FieldRules editing row={row} level={level} /> : undefined}
         >

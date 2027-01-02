@@ -8,9 +8,10 @@ import { type PlaceRule, placeRules } from '@/domain/schemas/placeRules';
 import { fitsWords, tryValue, typedValue } from '@/domain/schemas/ruleLines';
 import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import { otherFieldWords, ruleLevel } from '@/domain/schemas/schemaRestrictions';
+import { RuleBox } from './RuleBox';
 import s from './RuleCard.module.css';
 import { SchemaFieldFacts } from './SchemaFieldFacts';
-import { RuleSlot, Slot } from './SchemaLevel';
+import { Slot } from './SchemaLevel';
 
 /** The card at the side of the fields: the rules that hold one place. */
 export function RuleFrame({
@@ -62,39 +63,37 @@ export function RuleGroups({
   return (
     <div className={s.groups}>
       {groups.map(({ level, name }) => {
-        const held = rules.filter((rule) => rule.level === level);
+        const held = rules.filter(
+          (rule) => rule.level === level && (rule.key || level === 'meaning')
+        );
         if (!held.length) return null;
         return (
           <section key={level} aria-label={name} data-level={level}>
             <h3>{name}</h3>
             <ul>
-              {held.map(({ key, source, words, exact, line }) => {
+              {held.map((rule) => {
+                const { key, words, line } = rule;
                 const passed = line === undefined ? undefined : results[line];
-                const text = (
-                  <>
-                    <span>{words}</span>
-                    {exact && <code>{exact}</code>}
-                    {passed !== undefined && (
-                      <span role="img" aria-label={passed ? 'Fits' : 'Does not fit'}>
-                        {passed ? (
-                          <Check size={14} aria-hidden="true" />
-                        ) : (
-                          <X size={14} aria-hidden="true" />
-                        )}
-                      </span>
-                    )}
-                  </>
-                );
                 return (
                   <li key={`${line} ${words}`} data-passed={passed}>
                     {key ? (
-                      <RuleSlot rule={key} source={source} level={level} fits={passed}>
-                        {text}
-                      </RuleSlot>
+                      <RuleBox
+                        rule={rule}
+                        fits={passed}
+                        result={
+                          passed !== undefined && (
+                            <span role="img" aria-label={passed ? 'Fits' : 'Does not fit'}>
+                              {passed ? (
+                                <Check size={14} aria-hidden="true" />
+                              ) : (
+                                <X size={14} aria-hidden="true" />
+                              )}
+                            </span>
+                          )
+                        }
+                      />
                     ) : (
-                      <Slot level={level} fits={passed}>
-                        {text}
-                      </Slot>
+                      <Slot level={level}>{words}</Slot>
                     )}
                   </li>
                 );
