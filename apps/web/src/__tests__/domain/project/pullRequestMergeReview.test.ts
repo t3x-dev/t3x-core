@@ -110,5 +110,13 @@ describe('pull request merge choices', () => {
     expect(savedChoices({ ...review, decisions, choices: { [goal]: 'target' } })).toEqual({
       [goal]: 'target',
     });
+    // An earlier choice was about a place that is now merged in smaller parts.
+    const older = { [goal]: 'target' as const, 'the whole list': 'source' as const };
+    expect(savedChoices({ ...review, decisions, choices: older })).toEqual({
+      [goal]: 'target',
+      [score]: { value: 9 },
+      [legacy]: 'target',
+      [extra]: 'target',
+    });
   });
 });

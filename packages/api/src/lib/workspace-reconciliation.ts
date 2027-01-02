@@ -20,8 +20,11 @@ import {
   applyNativeYOps,
   createYOpsState,
   describeTransitionObject,
-  mergeValues,
+  type MergeChange,
+  mergeDocuments,
   type NativeYValue,
+  yopsFieldStep,
+  yopsItemStep,
 } from '@t3x-dev/core';
 import {
   type AnyDB,
@@ -36,7 +39,7 @@ import {
   transactWorkspaceReconciliation,
 } from '@t3x-dev/storage';
 import { canonicalizeProtocolValue } from '@t3x-dev/transition';
-import { normalizeYSchemaObject, validateTree } from '@t3x-dev/yschema';
+import { itemFieldAt, normalizeYSchemaObject, validateTree } from '@t3x-dev/yschema';
 import { hasWaitingSchemaEdit, withoutFinishedSchemaEdit } from './finished-schema-edit';
 import {
   applyMoves,
@@ -191,25 +194,12 @@ async function workspaceSchemaBase(
   return committedWorkspaceSchemaAtHead(db, projectId, refName, refHead, fallback);
 }
 
-function pointerValue(
-  document: DraftDocument,
-  pointer: string,
-  source: WorkspaceReconciliationValue['source']
-): WorkspaceReconciliationValue {
-  if (pointer === '/') return { source, present: true, value: document };
-  let current: DraftDocument | undefined = document;
-  for (const segment of pointer
-    .slice(1)
+/** One step of a JSON pointer, as it is stored. */
+const pointerSegments = (pointer: string) =>
+  pointer
     .split('/')
-    .map((part) => part.replaceAll('~1', '/').replaceAll('~0', '~'))) {
-    if (current === null || typeof current !== 'object' || !Object.hasOwn(current, segment))
-      return { source, present: false };
-    current = (current as Record<string, DraftDocument>)[segment];
-  }
-  return current === undefined
-    ? { source, present: false }
-    : { source, present: true, value: current };
-}
+    .slice(1)
+    .map((part) => part.replaceAll('~1', '/').replaceAll('~0', '~'));
 
 function conflictKind(
   base: WorkspaceReconciliationValue,
@@ -223,51 +213,75 @@ function conflictKind(
   return 'value';
 }
 
-function pointerSegments(pointer: string): string[] {
-  if (pointer === '/') return [];
-  if (!pointer.startsWith('/')) throw new TypeError(`Invalid conflict path: ${pointer}`);
-  return pointer
-    .slice(1)
-    .split('/')
-    .map((part) => part.replaceAll('~1', '/').replaceAll('~0', '~'));
+/** The root of a bound Schema in this document. */
+function boundRootKey(snapshot: WorkspaceSchemaDefinitionSnapshot, document: DraftDocument) {
+  const [binding] = snapshot.bindings;
+  const explicit =
+    binding && typeof binding === 'object' && !Array.isArray(binding)
+      ? (binding as Record<string, unknown>).rootKey
+      : undefined;
+  return typeof explicit === 'string' && /^[a-z][a-z0-9_]*$/.test(explicit)
+    ? schemaRootKeyFromBinding(binding)
+    : (workspaceDocumentRootKey(document) ?? schemaRootKeyFromBinding(binding));
 }
 
-function replacePointer(
-  document: DraftDocument,
-  pointer: string,
-  selected: WorkspaceReconciliationValue
-): DraftDocument {
-  type Value = DraftDocument | undefined;
-  const segments = pointerSegments(pointer);
-  const clone = (value: DraftDocument) => JSON.parse(JSON.stringify(value)) as DraftDocument;
-  const visit = (current: Value, index: number): Value => {
-    if (index === segments.length) return selected.present ? clone(selected.value!) : undefined;
-    if (Array.isArray(current)) {
-      // Only descend through the aligned, keyed arrays used to prepare these paths.
-      const position = Number(segments[index]);
-      const next = visit(current[position], index + 1);
-      if (next === undefined || !Object.hasOwn(current, position))
-        throw new TypeError('Invalid array conflict path');
-      const result = current.slice();
-      result[position] = next;
-      return result;
-    }
-    if (current === null || typeof current !== 'object')
-      throw new TypeError(`Conflict path ${pointer} is no longer a mapping path`);
-    const entries = new Map(Object.entries(current));
-    const key = segments[index]!;
-    const next = visit(entries.get(key), index + 1);
-    if (next === undefined) entries.delete(key);
-    else entries.set(key, next);
-    return Object.fromEntries(
-      [...entries.entries()].sort(([left], [right]) => left.localeCompare(right))
-    );
+/** A document that is stored as trees has levels that are not part of the content. */
+function contentSteps(document: DraftDocument, pointer: string): string[] {
+  const steps = pointerSegments(pointer);
+  if (steps[0] !== 'content' || steps[1] !== 'trees') return steps;
+  const names: string[] = [];
+  let at: unknown = document;
+  for (const [index, step] of steps.entries()) {
+    if (step === 'slots') return [...names, ...steps.slice(index + 1)];
+    at = (at as Record<string, unknown> | undefined)?.[step];
+    const name = (at as { key?: unknown } | undefined)?.key;
+    if (typeof name === 'string') names.push(name);
+  }
+  return names;
+}
+
+/** What the Schema says about the names of list items. */
+function itemFieldsOf(snapshot: WorkspaceSchemaDefinitionSnapshot, document: DraftDocument) {
+  if (snapshot.status !== 'bound' || !snapshot.definition) return undefined;
+  const schema = normalizeYSchemaObject(snapshot.definition);
+  const rootKey = boundRootKey(snapshot, document);
+  return (pointer: string) => {
+    const [root, ...inside] = contentSteps(document, pointer);
+    return root === rootKey ? itemFieldAt(schema, inside) : undefined;
   };
-  return visit(document, 0) ?? {};
+}
+
+/** The place of a conflict in words that stay true when a list changes, such as `[date=2 March]`. */
+function placeOfChange(
+  document: DraftDocument,
+  change: MergeChange,
+  itemField?: (pointer: string) => string | undefined
+): string {
+  let at: unknown = document;
+  let pointer = '';
+  const nameOf = (item: unknown) => {
+    for (const field of [itemField?.(pointer), 'key']) {
+      const value = field && (item as Record<string, unknown> | null)?.[field];
+      if (field && (typeof value === 'string' || typeof value === 'number'))
+        return yopsItemStep({ field, value });
+    }
+    return typeof item === 'string' ? yopsItemStep({ field: null, value: item }) : undefined;
+  };
+  const steps = pointerSegments(change.path).map((step) => {
+    const inList = Array.isArray(at);
+    at = (at as Record<string, unknown> | undefined)?.[step];
+    const written = (inList && nameOf(at)) || yopsFieldStep(step);
+    pointer += `/${yopsFieldStep(step)}`;
+    return written;
+  });
+  const item =
+    JSON.parse(change.id)[2] === undefined ? undefined : (change.source ?? change.target);
+  const last = item === undefined ? undefined : nameOf(item);
+  return `/${[...steps, ...(last ? [last] : [])].join('/')}`;
 }
 
 function resolvePreparation(
-  preparation: WorkspaceReconciliationPreparation,
+  { preparation, answer }: Prepared,
   resolutions: WorkspaceReconciliationResolution[]
 ): { document: DraftDocument; schema: WorkspaceSchemaDefinitionSnapshot } {
   const byId = new Map<string, WorkspaceReconciliationResolution>();
@@ -289,7 +303,7 @@ function resolvePreparation(
     throw new DraftAuthoringConflictError(
       `Every conflict requires a resolution: ${missing.map((conflict) => conflict.path).join(', ')}`
     );
-  let document = preparation.merged;
+  const answers = new Map<string, WorkspaceReconciliationValue>();
   let schema = preparation.schemaMerged;
   for (const conflict of preparation.conflicts) {
     const resolution = byId.get(conflict.id)!;
@@ -300,10 +314,10 @@ function resolvePreparation(
     if (conflict.scope === 'schema') {
       schema = WorkspaceSchemaDefinitionSnapshotSchema.parse(selected.value);
     } else {
-      document = replacePointer(document, conflict.path, selected);
+      answers.set(conflict.id, selected);
     }
   }
-  return { document, schema };
+  return { document: answer(answers), schema };
 }
 
 export async function validateResolvedDocument(
@@ -324,15 +338,7 @@ export async function validateResolvedDocument(
         message: 'An exact bound Workspace Schema is required before conflicts can be resolved.',
       },
     ]);
-  const binding = bindings[0];
-  const explicitRootKey =
-    binding && typeof binding === 'object' && !Array.isArray(binding)
-      ? (binding as Record<string, unknown>).rootKey
-      : undefined;
-  const rootKey =
-    typeof explicitRootKey === 'string' && /^[a-z][a-z0-9_]*$/.test(explicitRootKey)
-      ? schemaRootKeyFromBinding(binding)
-      : (workspaceDocumentRootKey(document) ?? schemaRootKeyFromBinding(binding));
+  const rootKey = boundRootKey(snapshot, document);
   let content: ReturnType<typeof schemaContentFromDocument>;
   try {
     content = schemaContentFromDocument(document as Record<string, unknown>, rootKey);
@@ -392,6 +398,12 @@ async function assertAncestor(
   );
 }
 
+interface Prepared {
+  preparation: WorkspaceReconciliationPreparation;
+  /** The merged document with the value that somebody chose for each conflict. */
+  answer(values: ReadonlyMap<string, WorkspaceReconciliationValue>): DraftDocument;
+}
+
 function preparationFromDocuments(input: {
   localChanges?: LocalChanges;
   localMoves: RecordedMove[];
@@ -406,24 +418,35 @@ function preparationFromDocuments(input: {
   schemaBase: WorkspaceSchemaDefinitionSnapshot;
   schemaOurs: WorkspaceSchemaDefinitionSnapshot;
   schemaTheirs: WorkspaceSchemaDefinitionSnapshot;
-}): WorkspaceReconciliationPreparation {
+}): Prepared {
   const followed = followReconciliationMoves(input);
-  const result = reconcileDocuments(followed.base, followed.ours, followed.theirs);
-  const contentConflicts = result.conflicts.map((path) => {
-    const values = {
-      path,
-      scope: 'content' as const,
-      base: pointerValue(followed.base, path, 'base'),
-      ours: pointerValue(followed.ours, path, 'workspace_draft'),
-      theirs: pointerValue(followed.theirs, path, 'branch'),
-    };
-    const kind = conflictKind(values.base, values.ours, values.theirs);
-    return { id: digest({ ...values, kind }), kind, ...values };
-  });
   const schema = reconcileWorkspaceSchemas({
     base: input.schemaBase,
     ours: input.schemaOurs,
     theirs: input.schemaTheirs,
+  });
+  const itemField = itemFieldsOf(schema.merged, followed.theirs);
+  const result = reconcileDocuments(followed.base, followed.ours, followed.theirs, itemField);
+  const changeIds = new Map<string, string>();
+  const contentConflicts = result.conflicts.map((change) => {
+    const read = (
+      source: WorkspaceReconciliationValue['source'],
+      value: unknown
+    ): WorkspaceReconciliationValue =>
+      value === undefined
+        ? { source, present: false }
+        : { source, present: true, value: value as DraftDocument };
+    const values = {
+      path: placeOfChange(followed.theirs, change, itemField),
+      scope: 'content' as const,
+      base: read('base', change.base),
+      ours: read('workspace_draft', change.source),
+      theirs: read('branch', change.target),
+    };
+    const kind = conflictKind(values.base, values.ours, values.theirs);
+    const id = digest({ ...values, kind });
+    changeIds.set(id, change.id);
+    return { id, kind, ...values };
   });
   const conflicts = schema.conflict ? [...contentConflicts, schema.conflict] : contentConflicts;
   const payload = {
@@ -443,10 +466,25 @@ function preparationFromDocuments(input: {
     conflicts,
   };
   return {
-    ...payload,
-    preparationDigest: digest(
-      input.localChanges ? { ...payload, localChanges: input.localChanges } : payload
-    ),
+    preparation: {
+      ...payload,
+      preparationDigest: digest(
+        input.localChanges ? { ...payload, localChanges: input.localChanges } : payload
+      ),
+    },
+    answer: (values) =>
+      reconcileDocuments(
+        followed.base,
+        followed.ours,
+        followed.theirs,
+        itemField,
+        Object.fromEntries(
+          [...values].map(([id, { present, value }]) => [
+            changeIds.get(id)!,
+            present ? { value } : {},
+          ])
+        )
+      ).current,
   };
 }
 
@@ -618,7 +656,7 @@ export async function prepareWorkspaceReconciliation(
 ) {
   const draft = await findWorkspaceDraft(db, input.projectId, input.workspaceId);
   if (!draft?.workspace_state) throw new NotFoundError(input.workspaceId);
-  return prepareFromDraft(db, draft, input);
+  return (await prepareFromDraft(db, draft, input)).preparation;
 }
 
 export async function decideWorkspaceReconciliation(
@@ -660,7 +698,8 @@ export async function decideWorkspaceReconciliation(
     }
     if (input.localChanges && input.action !== 'adopt' && input.action !== 'resolve')
       throw new DraftAuthoringConflictError('Local edits require an explicit sync decision');
-    const preparation = await prepareFromDraft(tx, draft, input);
+    const prepared = await prepareFromDraft(tx, draft, input);
+    const { preparation } = prepared;
     if (preparation.preparationDigest !== input.preparationDigest)
       throw new DraftAuthoringConflictError(
         'Reconciliation preparation changed; prepare a new preview before deciding'
@@ -683,7 +722,7 @@ export async function decideWorkspaceReconciliation(
 
     const resolved =
       input.action === 'resolve'
-        ? resolvePreparation(preparation, input.resolutions ?? [])
+        ? resolvePreparation(prepared, input.resolutions ?? [])
         : { document: preparation.merged, schema: preparation.schemaMerged };
     if (input.action === 'adopt' || input.action === 'resolve')
       await validateResolvedDocument(
@@ -797,14 +836,16 @@ export async function decideWorkspaceReconciliation(
   });
 }
 
-/** Workspace sync and pull requests merge values with the same rule. */
+/** A draft and its branch are merged with the same rule as a pull request. */
 export function reconcileDocuments(
   base: DraftDocument,
   local: DraftDocument,
-  remote: DraftDocument
+  remote: DraftDocument,
+  itemField?: (pointer: string) => string | undefined,
+  answers?: Record<string, { value?: DraftDocument }>
 ) {
-  const { value, conflicts } = mergeValues(base, local, remote);
-  return { current: value as DraftDocument, conflicts };
+  const { value, conflicts } = mergeDocuments(base, local, remote, answers, itemField);
+  return { current: (value ?? {}) as DraftDocument, conflicts };
 }
 
 export async function reconcileWorkspaceAuthoring(
@@ -849,7 +890,7 @@ export async function reconcileWorkspaceAuthoring(
         workspace.schemaPending)
     )
       return { workspace: null, value: { kind: 'pending' as const } };
-    const preparation = await prepareFromDraft(tx, draft, input);
+    const { preparation } = await prepareFromDraft(tx, draft, input);
     if (preparation.baseHead === preparation.currentRefHead)
       return { workspace: null, value: { kind: 'no_change' as const } };
     if (preparation.conflicts.length)

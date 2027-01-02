@@ -81,4 +81,7 @@ export const MergeChangeSchema = z.object({
   base: z.unknown().optional(),
   source: z.unknown().optional(),
   target: z.unknown().optional(),
+  item: z.union([z.string(), z.number()]).optional().openapi({
+    description: 'What names the changed list item, such as its date.',
+  }),
 });

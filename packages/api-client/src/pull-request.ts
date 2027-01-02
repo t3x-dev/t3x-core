@@ -47,6 +47,8 @@ export interface PullRequestMergeReview {
     conflict: boolean;
     source?: unknown;
     target?: unknown;
+    /** What names the changed list item, such as its date. */
+    item?: string | number;
   }[];
 }
 

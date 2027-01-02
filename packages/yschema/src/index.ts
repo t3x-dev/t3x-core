@@ -116,6 +116,7 @@ export {
   isItemKey,
   isMissingIssue,
   isSchemaKey,
+  itemFieldAt,
   normalizeYSchemaObject,
   parseYSchema,
   renderComposedYSchemaMarkdown,

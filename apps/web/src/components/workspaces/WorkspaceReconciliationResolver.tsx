@@ -11,7 +11,7 @@ import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { StatusLabel } from '@/components/page/PageLayout';
 import decisionStyles from '@/components/project/ChangeDecision.module.css';
 import { Button } from '@/components/ui/button';
-import { changeCrumbs } from '@/domain/changes/changePresentation';
+import { displayName } from '@/domain/changes/changePresentation';
 import { conflictValueEditor } from '@/domain/workspaces/conflictValueEditor';
 import styles from './WorkspaceReconciliationResolver.module.css';
 
@@ -66,20 +66,35 @@ function schemaName({ present, value }: WorkspaceReconciliationValue): Side {
   return { present: true, value: version ? `${name} · ${version}` : name };
 }
 
+/** The names in a place. `[date=2 March]` is the list item that is known as `2 March`. */
+function placeNames(path: string): string[] {
+  const steps = path
+    .split('/')
+    .filter(Boolean)
+    .map((step) => step.replace(/~1/g, '/').replace(/~0/g, '~'));
+  const name = (step: string) => {
+    const item = /^\[[^=]*=(?:"(.*)"|(.*))\]$/.exec(step);
+    return item ? (item[1] ?? item[2]!) : step;
+  };
+  // A document that is stored as trees has levels that nobody named.
+  if (steps[0] !== 'content' || steps[1] !== 'trees') return steps.map(name);
+  const slots = steps.indexOf('slots');
+  return [
+    ...steps.slice(2, slots < 0 ? undefined : slots).filter((step) => step !== 'children'),
+    ...(slots < 0 ? [] : steps.slice(slots + 1)),
+  ].map(name);
+}
+
 function conflictRow({ scope, path, base, ours, theirs }: WorkspaceReconciliationConflict) {
   if (scope === 'schema')
     return { crumbs: ['Schema'], ours: schemaName(ours), theirs: schemaName(theirs) };
   const found = focus([base, ours, theirs], []);
   // Where one side has nothing at all, the row shows the whole part.
   const [, mine, other] = found.sides;
-  // The two levels that hold the content are storage, not something a person named.
-  const place = path
-    .replace(/^\/content\/trees(?=\/|$)/, '')
-    .split('/')
-    .filter(Boolean)
-    .map((part) => part.replace(/~1/g, '/').replace(/~0/g, '~'));
+  const names = [...placeNames(path), ...found.crumbs];
+  if (names.length > 1 && names[0] === 'candidate') names.shift();
   return {
-    crumbs: changeCrumbs([...place, ...found.crumbs].join('/')),
+    crumbs: names.length ? names.map(displayName) : ['Document'],
     ours: mine!,
     theirs: other!,
   };

@@ -102,6 +102,133 @@ describe('merge choices', () => {
     ).toMatchObject([{ path: '/packing', kind: 'updated', conflict: true }]);
   });
 
+  describe('a list whose items the schema names by date', () => {
+    const day = (date: string | number, plan: string, cost = 0) => ({ date, plan, cost });
+    const [museum, beach, market] = [day('1', 'Museum'), day('2', 'Beach'), day('3', 'Market')];
+    const days = (...list: SlotValue[]) => trip({ days: list });
+    const start = days(museum, beach, market);
+    const byDate = (node: string, path: string) =>
+      node === 'trip' && path === '/days' ? 'date' : undefined;
+    const join = (
+      ours: SemanticContent,
+      theirs: SemanticContent,
+      choices: MergeChoices = {},
+      base = start
+    ) => {
+      const found = chooseMerge(base, ours, theirs, choices, byDate);
+      // Every merge is also written with the format that merge commits already have.
+      if (!found.unresolved.length) {
+        const prepared = prepareMerge(base, ours, theirs);
+        const keep = { keepRelationsFromSource: true, keepRelationsFromTarget: true };
+        const decision = decisionFromChoices(
+          base,
+          ours,
+          theirs,
+          prepared,
+          choices,
+          keep,
+          'choices',
+          byDate
+        );
+        expect(executeMerge(base, ours, theirs, prepared, decision).trees).toEqual(found.trees);
+      }
+      return found;
+    };
+
+    it.each([
+      [
+        'two days',
+        [museum, day('2', 'Boat'), market],
+        [museum, beach, day('3', 'Class')],
+        [museum, day('2', 'Boat'), day('3', 'Class')],
+      ],
+      [
+        'a new first day',
+        [day('0', 'Arrive'), museum, beach, market],
+        [museum, beach, day('3', 'Class')],
+        [day('0', 'Arrive'), museum, beach, day('3', 'Class')],
+      ],
+      [
+        'two new days',
+        [museum, beach, market, day('4', 'Hike')],
+        [museum, beach, market, day('5', 'Home')],
+        [museum, beach, market, day('4', 'Hike'), day('5', 'Home')],
+      ],
+      [
+        'two fields of one day',
+        [museum, day('2', 'Boat'), market],
+        [museum, day('2', 'Beach', 30), market],
+        [museum, day('2', 'Boat', 30), market],
+      ],
+      [
+        'a new order and a new plan',
+        [market, museum, beach],
+        [museum, day('2', 'Boat'), market],
+        [market, museum, day('2', 'Boat')],
+      ],
+      [
+        'a day that went and a new plan',
+        [beach, market],
+        [museum, beach, day('3', 'Class')],
+        [beach, day('3', 'Class')],
+      ],
+    ])('joins %s', (_, ours, theirs, result) => {
+      const found = join(days(...ours), days(...theirs));
+      expect(found.unresolved).toEqual([]);
+      expect(found.trees).toEqual(days(...result).trees);
+      // Without the name, the same pair is one question about the whole list.
+      expect(chooseMerge(start, days(...ours), days(...theirs)).unresolved).toHaveLength(1);
+    });
+
+    it('asks about one value, one day or one order, and about nothing else', () => {
+      const ours = days(museum, day('2', 'Boat'), day('3', 'Class'));
+      const plan = join(ours, days(museum, day('2', 'Hike'), market));
+      expect(plan.unresolved).toMatchObject([
+        { path: '/days/1/plan', base: 'Beach', source: 'Boat', target: 'Hike' },
+      ]);
+      expect(
+        join(ours, days(museum, day('2', 'Hike'), market), {
+          [plan.unresolved[0].id]: { value: 'Rest' },
+        }).trees
+      ).toEqual(days(museum, day('2', 'Rest'), day('3', 'Class')).trees);
+
+      const gone = join(days(museum, market), ours);
+      expect(gone.unresolved).toMatchObject([{ path: '/days', kind: 'removed', item: '2' }]);
+      const kept = { [gone.unresolved[0].id]: 'target' as const };
+      expect(join(days(museum, market), ours, kept).trees).toEqual(ours.trees);
+
+      const twice = join(
+        days(museum, beach, market, day('4', 'Hike')),
+        days(museum, beach, market, day('4', 'Home'))
+      );
+      expect(twice.unresolved).toMatchObject([
+        { path: '/days/3/plan', source: 'Hike', target: 'Home' },
+      ]);
+
+      const order = [days(market, museum, beach), days(beach, museum, day('3', 'Class'))] as const;
+      const both = join(...order);
+      expect(both.unresolved).toMatchObject([{ path: '/days', kind: 'reordered' }]);
+      const id = both.unresolved[0].id;
+      expect(join(...order, { [id]: 'source' }).trees).toEqual(
+        days(day('3', 'Class'), museum, beach).trees
+      );
+      expect(join(...order, { [id]: 'target' }).trees).toEqual(order[1].trees);
+    });
+
+    it('keeps the whole list as one question when a name is missing or used twice', () => {
+      for (const odd of [[museum, museum], [{ plan: 'No date' }]]) {
+        const found = join(days(...odd), days(museum, beach, day('3', 'Class')));
+        expect(found.unresolved).toMatchObject([{ path: '/days', kind: 'updated' }]);
+      }
+    });
+
+    it('names items by number too', () => {
+      const base = days(day(1, 'Museum'), day(2, 'Beach'));
+      const found = join(days(day(1, 'Park'), day(2, 'Beach')), days(day(2, 'Boat')), {}, base);
+      expect(found.unresolved).toMatchObject([{ kind: 'removed', conflict: true, item: 1 }]);
+    });
+  });
+
   it('leaves a conflict open until somebody chooses, and refuses an unknown choice', () => {
     const base = trip({ hotel: 'a', food: 'a' });
     const ours = trip({ hotel: 'b', food: 'b' });

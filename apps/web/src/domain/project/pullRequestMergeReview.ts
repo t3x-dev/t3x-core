@@ -4,7 +4,12 @@ import type {
   WorkspaceMove,
 } from '@t3x-dev/api-client';
 import type { TreeNode } from '@t3x-dev/core';
-import { chooseMerge, type MergeChange, type MergeChoices } from '@t3x-dev/core/merge-choices';
+import {
+  chooseMerge,
+  type ItemField,
+  type MergeChange,
+  type MergeChoices,
+} from '@t3x-dev/core/merge-choices';
 
 export type { MergeChoice, MergeChoices } from '@t3x-dev/core/merge-choices';
 
@@ -22,6 +27,8 @@ export interface ApiPullRequestMergeReviewNode {
   status: 'conflict' | 'auto' | 'source_only' | 'target_only';
   presence: { base: boolean; source: boolean; target: boolean };
   slots: ApiPullRequestMergeReviewSlot[];
+  /** The field that names the items of a list, by the pointer of that list. */
+  item_fields?: Record<string, string>;
 }
 
 export interface MergeRelationEndpoint {
@@ -115,14 +122,20 @@ const valueAt = (value: unknown, steps: string[]): unknown =>
     value
   );
 
-/** The saved choices. A review that was decided per section is read as choices. */
+/**
+ * The saved choices. A review that was decided per section is read as choices. So is a choice about
+ * a whole list that is now merged item by item.
+ */
 export function savedChoices(
   review: Pick<ApiPullRequestMergeReview, 'changes' | 'choices' | 'decisions'>
 ): MergeChoices {
   const { choices, decisions } = review;
-  if (choices || !decisions) return choices ?? {};
+  const ids = new Set(review.changes.map(({ id }) => id));
+  const known = Object.entries(choices ?? {}).filter(([id]) => ids.has(id));
+  if (!decisions || (choices && known.length === Object.keys(choices).length))
+    return Object.fromEntries(known);
   const kept = new Set(decisions.keepFromSource);
-  return Object.fromEntries(
+  const read = Object.fromEntries(
     review.changes.flatMap((change): Array<[string, MergeChoices[string]]> => {
       if (!change.conflict) {
         const leftOut = !change.path && change.kind === 'added' && change.from === 'source';
@@ -137,6 +150,7 @@ export function savedChoices(
       return value === undefined ? [] : [[change.id, { value } as MergeChoices[string]]];
     })
   );
+  return { ...read, ...Object.fromEntries(known) };
 }
 
 export function mergeDecision(
@@ -201,6 +215,12 @@ export function contentOf(
   return { trees, relations: [] };
 }
 
+/** The names of list items, as the server read them from the schema. */
+export function itemFieldIn(nodes: ApiPullRequestMergeReviewNode[]): ItemField {
+  const fields = new Map(nodes.map((node) => [node.path, node.item_fields]));
+  return (node, path) => fields.get(node)?.[path];
+}
+
 /** The fields of each section after the merge, built by the merge engine itself. */
 export function previewMerge(
   { nodes, changes }: Pick<ApiPullRequestMergeReview, 'nodes' | 'changes'>,
@@ -212,7 +232,8 @@ export function previewMerge(
     contentOf(nodes, 'target'),
     Object.fromEntries(
       changes.flatMap(({ id }) => (choices[id] === undefined ? [] : [[id, choices[id]]]))
-    )
+    ),
+    itemFieldIn(nodes)
   );
   const result = new Map<string, TreeNode['slots']>();
   const visit = (sections: TreeNode[], parent: string) => {

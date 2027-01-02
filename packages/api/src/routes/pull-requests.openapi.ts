@@ -1602,6 +1602,9 @@ const MergeReviewSchema = z.object({
       status: z.enum(['conflict', 'auto', 'source_only', 'target_only']),
       presence: z.object({ base: z.boolean(), source: z.boolean(), target: z.boolean() }),
       slots: z.array(MergeReviewSlotSchema),
+      item_fields: z.record(z.string(), z.string()).optional().openapi({
+        description: 'The field that names the items of a list, by the JSON pointer of that list.',
+      }),
     })
   ),
 });

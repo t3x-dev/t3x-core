@@ -13,10 +13,12 @@ export { executeMerge, type MergeRules, mergeRelations, prepareMerge } from './m
 export {
   chooseMerge,
   decisionFromChoices,
+  type ItemField,
   type MergeChange,
   type MergeChoice,
   MergeChoiceError,
   type MergeChoices,
+  mergeDocuments,
 } from './merge-choices';
 // ── Zod Schemas (public) ──
 export {
@@ -30,7 +32,7 @@ export {
 } from './schema';
 // ── Serialization ──
 export { serializeForPrompt } from './serialize';
-export { type MergeValue, mergeValues } from './three-way';
+export type { MergeValue } from './three-way';
 
 // ── Tree utilities ──
 export {

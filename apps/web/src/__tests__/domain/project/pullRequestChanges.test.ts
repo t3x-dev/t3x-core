@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { changesAt, pullRequestChanges } from '@/domain/project/pullRequestChanges';
-import type { ApiPullRequestMergeReview } from '@/domain/project/pullRequestMergeReview';
+import {
+  type ApiPullRequestMergeReview,
+  previewMerge,
+} from '@/domain/project/pullRequestMergeReview';
 import { changeId, withChanges } from '../../fixtures/mergeReview';
 
 const both = { base: true, source: true, target: true };
@@ -121,5 +124,36 @@ describe('pullRequestChanges', () => {
     expect(names('plan/hotel', 'price')).toEqual(['plan.hotel.price']);
     expect(names('plan/hotel', 'packing')).toHaveLength(2);
     expect(names('plan/hotel', 'stars')).toEqual([]);
+  });
+
+  it('names a list item by the field that the schema gives', () => {
+    const day = (date: string, plan: string) => ({ date, plan });
+    const trip = withChanges({
+      nodes: [
+        {
+          path: 'plan/trip',
+          status: 'conflict',
+          presence: both,
+          item_fields: { '/days': 'date' },
+          slots: [
+            {
+              key: 'days',
+              base: [day('1 March', 'Museum'), day('2 March', 'Beach'), day('3 March', 'Market')],
+              source: [day('1 March', 'Museum'), day('2 March', 'Boat')],
+              target: [day('1 March', 'Park'), day('2 March', 'Hike'), day('3 March', 'Market')],
+              conflict: true,
+            },
+          ],
+        },
+      ],
+    }) as unknown as ApiPullRequestMergeReview;
+    const changes = pullRequestChanges(trip);
+    expect(changes.map(({ crumbs, conflict }) => [crumbs.slice(2).join(' › '), conflict])).toEqual([
+      ['Days › 2 March › Plan', true],
+      ['Days › 3 March', false],
+    ]);
+    expect(previewMerge(trip, { [changes[0].id]: 'source' }).get('plan/trip')).toEqual({
+      days: [day('1 March', 'Park'), day('2 March', 'Boat')],
+    });
   });
 });

@@ -240,6 +240,7 @@ export {
   executeMerge,
   flattenTree,
   flattenTrees,
+  type ItemField,
   isBlob,
   LegacyRelationSchema,
   LegacySemanticContentSchema,
@@ -249,8 +250,8 @@ export {
   type MergeChoices,
   type MergeRules,
   type MergeValue,
+  mergeDocuments,
   mergeRelations,
-  mergeValues,
   prepareMerge,
   // Constants
   RELATION_TYPES,

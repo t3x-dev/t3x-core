@@ -201,6 +201,47 @@ describe('WorkspaceReconciliationResolver', () => {
     ]);
   });
 
+  it.each([
+    ['/trip/days/[date=2 March]/plan', 'Trip › Days › 2 March › Plan'],
+    ['/content/trees/[key=trip]/children/[key=food]/slots/place', 'Trip › Food › Place'],
+  ])('names the place %s as people know it', (path, name) => {
+    const side = (source: 'base' | 'workspace_draft' | 'branch', value: string) => ({
+      source,
+      present: true,
+      value,
+    });
+    render(
+      <WorkspaceReconciliationResolver
+        disabled={false}
+        preparation={{
+          schema: 't3x.application/workspace-reconciliation-preparation/v1',
+          preparationDigest: `sha256:${'a'.repeat(64)}`,
+          workspaceRevision: 4,
+          refName: 'main',
+          baseHead: null,
+          currentRefHead: null,
+          base: {},
+          ours: {},
+          theirs: {},
+          merged: {},
+          conflicts: [
+            {
+              id: `sha256:${'d'.repeat(64)}`,
+              path,
+              scope: 'content',
+              kind: 'value',
+              base: side('base', 'Beach'),
+              ours: side('workspace_draft', 'Boat'),
+              theirs: side('branch', 'Hike'),
+            },
+          ],
+        }}
+        onResolve={() => {}}
+      />
+    );
+    expect(screen.getByRole('group', { name: `Choose ${name}` })).toBeInTheDocument();
+  });
+
   it('shows a compact Schema contract choice instead of raw JSON', () => {
     const snapshot = (name: string, version: string) => ({
       status: 'bound',
