@@ -1136,7 +1136,10 @@ it('edits an existing strict Schema through guarded YOps, adopts, prepares evide
   expect(save.status).toBe(200);
   const saved = (await save.json()).data.candidate;
   expect(saved.authoringDraft.base.kind).toBe('published_schema');
-  expect(saved.authoringDraft.effect.operations[0]).toHaveProperty('assert');
+  expect(saved.authoringDraft.effect.operations[0]).toMatchObject({
+    set: '/nodes',
+    was: expect.any(Object),
+  });
   const candidateRef = { candidateId: saved.candidateId, revision: saved.revision };
   const previewInput = {
     workspaceId: id,
