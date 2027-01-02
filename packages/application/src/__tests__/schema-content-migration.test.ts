@@ -33,7 +33,9 @@ describe('guarded Schema content migration', () => {
         trees: [{ ...base.content.trees[0], children: [base.content.trees[0].children[1]] }],
       },
     });
-    expect(result.operations).toContainEqual({ drop: { path: command.path } });
+    expect(result.operations).toContainEqual({
+      remove: '/content/trees/[key=candidate]/children/[key=remove_me]',
+    });
     expect(base.content.trees[0].children).toHaveLength(2);
     const related = {
       ...base,
@@ -46,14 +48,8 @@ describe('guarded Schema content migration', () => {
       'relation endpoint'
     );
     expect(related.content.trees[0].children).toHaveLength(2);
-    expect(
-      applyNativeYOps(
-        { ...base, content: { ...base.content, concurrent: true } },
-        result.operations
-      ).ok
-    ).toBe(false);
   });
-  it('moves content, fills inputs and guards the complete existing root deterministically', () => {
+  it('moves content, and fills inputs the same way every time, in the five words', () => {
     const base = {
       candidate: { requirements: { title: 'Preserved edit' }, tags: ['old'] },
       other: 1,
@@ -65,7 +61,11 @@ describe('guarded Schema content migration', () => {
     ];
     const a = compileSchemaContentMigration(base, 'candidate', commands);
     expect(compileSchemaContentMigration(base, 'candidate', commands)).toEqual(a);
-    expect(a.operations[0]).toEqual({ assert: { path: '"candidate"', equals: base.candidate } });
+    expect(a.operations).toEqual([
+      { rename: '/candidate/requirements', to: 'features' },
+      { add: { title: 'Faster' }, in: '/candidate', name: 'advantage' },
+      { add: 'new', in: '/candidate/tags' },
+    ]);
     expect(a.document).toEqual({
       candidate: {
         features: base.candidate.requirements,
@@ -75,10 +75,7 @@ describe('guarded Schema content migration', () => {
       other: 1,
     });
     expect(base.candidate).not.toHaveProperty('features');
-    expect(
-      applyNativeYOps({ ...base, candidate: { ...base.candidate, concurrent: true } }, a.operations)
-        .ok
-    ).toBe(false);
+    expect(applyNativeYOps(base, a.operations).doc).toEqual(a.document);
   });
   it('renames a concrete semantic node without discarding its id, slots or children', () => {
     const node = { id: 'node-1', key: 'requirements', slots: { title: 'Edited' }, children: [] };

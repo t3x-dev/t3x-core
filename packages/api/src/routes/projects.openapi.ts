@@ -284,9 +284,9 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
       tag_query,
       authority,
       namespace_id: namespace?.namespaceId,
-      // A connection to all projects reaches those its owner can connect an app to.
+      // A connection to all projects reaches those its owner can read today.
       ...(connected?.connection.all_projects
-        ? { required_action: 'project:guests:manage' as const }
+        ? { required_action: 'project:read' as const }
         : editable && status === 'active'
           ? { required_action: 'project:edit' as const }
           : {}),

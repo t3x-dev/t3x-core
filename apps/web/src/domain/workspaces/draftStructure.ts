@@ -1,3 +1,4 @@
+import type { Step } from '@t3x-dev/yops';
 import { semanticContentToPlain } from '@/domain/project/stateViewModel';
 
 export type DraftYValue =
@@ -8,35 +9,8 @@ export type DraftYValue =
   | DraftYValue[]
   | { [key: string]: DraftYValue };
 
-export type DraftYOp =
-  | { define: { path: string } }
-  | { drop: { path: string } }
-  | { rename: { path: string; to: string } }
-  | { set: { path: string; value: DraftYValue } }
-  | { unset: { path: string } }
-  | { populate: { path: string; values: Record<string, DraftYValue> } }
-  | { append: { path: string; value: DraftYValue } }
-  | { move: { from: string; to: string } }
-  | { clone: { from: string; to: string } }
-  | { nest: { path: string; keys: string[]; under: string } }
-  | { split: { path: string; into: Record<string, string[]> } }
-  | { fold: { path: string } }
-  | { merge: { path: string; keys: string[]; into: string } }
-  | { sort: { path: string; by?: string; order?: 'asc' | 'desc' } }
-  | { unique: { path: string; by?: string } }
-  | { pick: { path: string; keys: string[] } }
-  | { omit: { path: string; keys: string[] } }
-  | {
-      assert: {
-        path: string;
-        equals?: DraftYValue;
-        exists?: boolean;
-        type?: 'mapping' | 'sequence' | 'scalar';
-      };
-    };
-
-type OpName<Op> = Op extends unknown ? keyof Op & string : never;
-export type DraftYOpName = OpName<DraftYOp>;
+/** What a page writes: one of the five words. */
+export type DraftYOp = Step;
 
 export type DraftNodeKind = 'mapping' | 'sequence' | 'scalar' | 'tree';
 
@@ -52,6 +26,7 @@ export interface DraftStructureNode {
   expandable: boolean;
 }
 
+/** Names in records from before the five words. */
 export const DRAFT_YOP_NAMES = [
   'define',
   'drop',
@@ -71,7 +46,7 @@ export const DRAFT_YOP_NAMES = [
   'pick',
   'omit',
   'assert',
-] as const satisfies readonly DraftYOpName[];
+] as const;
 
 export function isSemanticEnvelope(value: unknown): value is {
   domain: string;
@@ -192,12 +167,6 @@ export function draftStructureRows(current: unknown): DraftStructureNode[] {
       )
     );
   return rows;
-}
-
-export function draftOpReason(op: DraftYOp) {
-  const name = Object.keys(op)[0] ?? 'edit';
-  const body = Object.values(op)[0] as { path?: string; from?: string };
-  return `${name} ${body.path ?? body.from ?? ''}`.trim();
 }
 
 export function nextAuthoringRequestId() {

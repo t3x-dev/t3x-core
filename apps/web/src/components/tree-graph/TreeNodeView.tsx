@@ -1,22 +1,18 @@
 'use client';
 
-import type { SlotValue } from '@t3x-dev/core';
 import type { NodeProps } from '@xyflow/react';
 import { Handle, Position } from '@xyflow/react';
 import { Box, Link as LinkIcon, Paperclip } from 'lucide-react';
-import { memo, useCallback, useRef, useState } from 'react';
+import { memo } from 'react';
 import { truncate } from '@/domain/format/truncate';
 import { cn } from '@/utils/cn';
 import type { TreeNodeData } from './treeGraphUtils';
 
-// ── Extended node data with delta state markers + edit callbacks ──
+// ── Extended node data with delta state markers ──
 
 interface TreeNodeDataWithState extends TreeNodeData {
   state?: 'added' | 'updated' | 'removed' | 'conflict';
   updatedSlots?: string[];
-  onSlotEdit?: (treeId: string, key: string, value: SlotValue) => void;
-  onTypeEdit?: (treeId: string, newType: string) => void;
-  onSlotDelete?: (treeId: string, key: string) => void;
 }
 
 type TreeNodeProps = NodeProps & { data: TreeNodeDataWithState };
@@ -31,97 +27,9 @@ function toTitleCase(s: string): string {
     .join(' ');
 }
 
-/** Convert a user-entered string back to snake_case */
-function toSnakeCase(s: string): string {
-  return s.trim().toLowerCase().replace(/\s+/g, '_');
-}
-
 /** Format a number with locale separators */
 function formatNumber(n: number): string {
   return n.toLocaleString();
-}
-
-/** Parse a string as a number if it looks numeric, otherwise return as string */
-function parseSlotValue(raw: string): SlotValue {
-  const trimmed = raw.trim();
-  if (trimmed === '') return trimmed;
-  const num = Number(trimmed);
-  if (!Number.isNaN(num) && trimmed !== '') return num;
-  return trimmed;
-}
-
-// ── Inline Editable Text ──
-
-function InlineEdit({
-  value,
-  onCommit,
-  className,
-  inputClassName,
-}: {
-  value: string;
-  onCommit: (newValue: string) => void;
-  className?: string;
-  inputClassName?: string;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const startEdit = useCallback(() => {
-    setDraft(value);
-    setEditing(true);
-    // Focus after React renders the input
-    requestAnimationFrame(() => inputRef.current?.focus());
-  }, [value]);
-
-  const commitEdit = useCallback(() => {
-    setEditing(false);
-    const trimmed = draft.trim();
-    if (trimmed && trimmed !== value) {
-      onCommit(trimmed);
-    }
-  }, [draft, value, onCommit]);
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        commitEdit();
-      } else if (e.key === 'Escape') {
-        setEditing(false);
-        setDraft(value);
-      }
-    },
-    [commitEdit, value]
-  );
-
-  if (editing) {
-    return (
-      <input
-        ref={inputRef}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commitEdit}
-        onKeyDown={handleKeyDown}
-        className={cn(
-          'bg-[var(--surface-card)] border border-[var(--action)] rounded px-1 py-0 text-xs outline-none w-full min-w-[60px]',
-          inputClassName
-        )}
-        // Prevent ReactFlow from capturing key events
-        onMouseDown={(e) => e.stopPropagation()}
-      />
-    );
-  }
-
-  return (
-    <span
-      className={cn('cursor-pointer hover:bg-[var(--hover-bg)] rounded px-0.5', className)}
-      onDoubleClick={startEdit}
-      title="Double-click to edit"
-    >
-      {value}
-    </span>
-  );
 }
 
 // ── Slot value renderer ──
@@ -202,42 +110,10 @@ function SlotValueDisplay({ value }: { value: unknown }) {
   return <span className="text-muted-foreground">{String(value)}</span>;
 }
 
-// ── Editable slot value ──
-
-function EditableSlotValue({
-  treeId,
-  slotKey,
-  value,
-  onSlotEdit,
-}: {
-  treeId: string;
-  slotKey: string;
-  value: unknown;
-  onSlotEdit?: (treeId: string, key: string, value: SlotValue) => void;
-}) {
-  // Only string and number values are inline-editable
-  const editable = onSlotEdit && (typeof value === 'string' || typeof value === 'number');
-
-  if (!editable) {
-    return <SlotValueDisplay value={value} />;
-  }
-
-  const displayStr = typeof value === 'string' ? value : String(value);
-
-  return (
-    <InlineEdit
-      value={displayStr}
-      onCommit={(newVal) => onSlotEdit(treeId, slotKey, parseSlotValue(newVal))}
-      className="text-foreground"
-    />
-  );
-}
-
 // ── TreeNodeView Component ──
 
-function TreeNodeComponent({ data, selected, id }: TreeNodeProps) {
-  const { treeType, slots, source, state, updatedSlots, onSlotEdit, onTypeEdit, onSlotDelete } =
-    data;
+function TreeNodeComponent({ data, selected }: TreeNodeProps) {
+  const { treeType, slots, source, state, updatedSlots } = data;
   const updatedSet = new Set(updatedSlots ?? []);
 
   // State-based container classes
@@ -263,16 +139,6 @@ function TreeNodeComponent({ data, selected, id }: TreeNodeProps) {
           animation: 'frameOriginPulse 2s ease-out forwards',
         }
       : undefined;
-
-  const handleTypeCommit = useCallback(
-    (newTitle: string) => {
-      const newType = toSnakeCase(newTitle);
-      if (newType && newType !== treeType) {
-        onTypeEdit?.(id, newType);
-      }
-    },
-    [id, treeType, onTypeEdit]
-  );
 
   return (
     <div className={stateClasses} style={addedGlowStyle}>
@@ -301,18 +167,9 @@ function TreeNodeComponent({ data, selected, id }: TreeNodeProps) {
       {/* Title bar */}
       <div className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--surface-app)] rounded-t-lg border-b border-[var(--stroke-divider)]">
         <Box className="h-3.5 w-3.5 text-[var(--text-tertiary)] shrink-0" />
-        {onTypeEdit ? (
-          <InlineEdit
-            value={toTitleCase(treeType)}
-            onCommit={handleTypeCommit}
-            className="text-sm font-medium text-[var(--text-primary)] truncate"
-            inputClassName="text-sm font-medium"
-          />
-        ) : (
-          <span className="text-sm font-medium text-[var(--text-primary)] truncate">
-            {toTitleCase(treeType)}
-          </span>
-        )}
+        <span className="text-sm font-medium text-[var(--text-primary)] truncate">
+          {toTitleCase(treeType)}
+        </span>
       </div>
 
       {/* Slots area */}
@@ -328,28 +185,8 @@ function TreeNodeComponent({ data, selected, id }: TreeNodeProps) {
             >
               <span className="text-[var(--text-tertiary)] shrink-0">{key}:</span>
               <div className="flex-1 min-w-0">
-                <EditableSlotValue
-                  treeId={id}
-                  slotKey={key}
-                  value={value}
-                  onSlotEdit={onSlotEdit}
-                />
+                <SlotValueDisplay value={value} />
               </div>
-              {onSlotDelete && (
-                <button
-                  type="button"
-                  aria-label={`Remove slot ${key}`}
-                  title="Remove slot"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSlotDelete(id, key);
-                  }}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  className="opacity-0 group-hover:opacity-100 shrink-0 text-[10px] leading-none text-[var(--status-error)] hover:bg-[var(--status-error)]/10 rounded px-1 py-0.5 transition-opacity"
-                >
-                  ✕
-                </button>
-              )}
             </div>
           ))}
         </div>

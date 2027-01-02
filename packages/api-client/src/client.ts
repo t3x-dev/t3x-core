@@ -1,4 +1,5 @@
 import { type ProposedPageDesign, ProposedPageDesignSchema } from './page-design';
+import type { ProjectIssueDetail, ProjectIssuePage } from './project-issue';
 import type {
   CreatePullRequestInput,
   MergePullRequestInput,
@@ -1346,6 +1347,37 @@ export class T3xClient {
 
   async listPullRequests(projectId: string): Promise<{ pull_requests: PullRequestSummary[] }> {
     return this.request('GET', this.pullRequests(projectId));
+  }
+
+  /** One page, newest first. `active` covers every pull request that is not merged or closed. */
+  async listPullRequestPage(
+    projectId: string,
+    query: {
+      status?: 'active' | 'merged' | 'all';
+      state?: 'merged' | 'closed';
+      limit?: number;
+      before?: number;
+    }
+  ): Promise<{
+    pull_requests: PullRequestSummary[];
+    page: {
+      next_before: number | null;
+      state_counts: { open: number; merged: number; closed: number };
+    };
+  }> {
+    return this.request('GET', this.pullRequests(projectId), undefined, { limit: 20, ...query });
+  }
+
+  async listIssues(
+    projectId: string,
+    query: { status?: 'open' | 'closed'; limit?: number; before?: number } = {}
+  ): Promise<ProjectIssuePage> {
+    const path = `/v1/projects/${encodeURIComponent(projectId)}/issues`;
+    return this.request('GET', path, undefined, query);
+  }
+
+  async getIssue(projectId: string, number: number): Promise<ProjectIssueDetail> {
+    return this.request('GET', `/v1/projects/${encodeURIComponent(projectId)}/issues/${number}`);
   }
 
   async getPullRequest(projectId: string, number: number): Promise<PullRequestDetail> {

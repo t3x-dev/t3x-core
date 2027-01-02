@@ -353,12 +353,12 @@ describe('Proposal generation posture provider', () => {
       id: 'audience',
       origin: 'source_backed',
       operationIndexes: [0],
-      paths: ['prd/audience'],
+      paths: ['prd'],
       values: [
         {
-          path: 'prd/audience',
+          path: 'prd',
           before: { availability: 'unavailable' },
-          after: { availability: 'available', value: 'enterprise operators' },
+          after: { availability: 'available', value: { audience: 'enterprise operators' } },
           changed: true,
         },
       ],

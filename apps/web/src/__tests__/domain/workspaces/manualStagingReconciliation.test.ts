@@ -14,9 +14,7 @@ function stage(current: unknown, operations: readonly DraftYOp[]) {
 }
 
 it('keeps ungrouped edits usable after unrelated branch updates and rejects overlapping updates', () => {
-  const staged = stage({ title: 'base', status: 'draft' }, [
-    { set: { path: 'title', value: 'local' } },
-  ]);
+  const staged = stage({ title: 'base', status: 'draft' }, [{ set: '/title', to: 'local' }]);
   expect(() =>
     assertStagedEditsCurrent({ title: 'base', status: 'live' }, staged.items)
   ).not.toThrow();
@@ -31,8 +29,8 @@ it('replays a dependent edit only on the confirmed first save and preserves it o
   const {
     items: [first, second],
   } = stage(initial, [
-    { set: { path: 'title', value: 'B' } },
-    { set: { path: 'title', value: 'C' } },
+    { set: '/title', to: 'B' },
+    { set: '/title', to: 'C' },
   ]);
   expect(() => assertStagedEditsCurrent(initial, [second!])).toThrow('title');
   const saved = assertStagedEditsCurrent(initial, [first!]);

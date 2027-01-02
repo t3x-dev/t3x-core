@@ -391,16 +391,41 @@ describe('repository OAuth consent and code exchange', () => {
     expect((await losing.approve(updated.previewVersion)).ok).toBe(true);
   });
 
-  it('rechecks delegation management authority when the previewed membership changes', async () => {
-    const hosted = fixture();
+  it('rechecks what the person may do when their role changes after the preview', async () => {
+    const hosted = fixture(true, [
+      'read-only',
+      'workspace',
+      'workspace:write',
+      'transitions',
+      'transitions:prepare',
+      'transitions:verify',
+      'schemas',
+      'decision:accept',
+      'commit',
+    ]);
+    hosted.params.set('scope', 'repository:commit repository:prepare repository:read');
     hosted.as(otherUserId);
-    const { previewVersion } = await (await hosted.preview()).json();
+    const allowed = await (await hosted.preview()).json();
+    expect(allowed.mode).toBe('commit');
     await database.sql`UPDATE namespace_memberships SET role='viewer' WHERE membership_id='oauth-test-admin'`;
     try {
-      expect((await hosted.approve(previewVersion)).status).toBe(404);
+      const write = { decision: 'approve', projectId, mode: 'commit', schemaWrite: true, days: 7 };
+      const target = { branch: 'main', branchOnly: true };
+      const old = await hosted.send({
+        ...write,
+        ...target,
+        previewVersion: allowed.previewVersion,
+      });
+      expect(old.status).toBe(409);
+      // Someone who can only read hands out reading, and the page says so.
+      expect(await (await hosted.preview()).json()).toMatchObject({
+        mode: 'read',
+        selected: { outcome: 'read_only' },
+      });
+      await database.sql`UPDATE namespace_memberships SET status='revoked', revoked_at=NOW() WHERE membership_id='oauth-test-admin'`;
       expect((await hosted.preview()).status).toBe(404);
     } finally {
-      await database.sql`UPDATE namespace_memberships SET role='admin' WHERE membership_id='oauth-test-admin'`;
+      await database.sql`UPDATE namespace_memberships SET role='admin', status='active', revoked_at=NULL WHERE membership_id='oauth-test-admin'`;
     }
     expect((await (await hosted.preview()).json()).status).toBe('pending');
   });

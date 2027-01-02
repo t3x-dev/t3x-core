@@ -1,4 +1,6 @@
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
+import { placeOfPath } from '@t3x-dev/yops';
+import { splitPlace } from './draftPlaces';
 import type { ProposalChange } from './proposalChanges';
 
 /**
@@ -11,8 +13,9 @@ export function undoOperation(
   const last = row.path.split('/').at(-1)!;
   if (row.beforePath !== undefined && row.beforePath !== row.path) return;
   if (/^\[/.test(last)) return;
-  if (row.kind === 'added') return { unset: { path: row.path } };
+  if (row.kind === 'added') return { remove: placeOfPath(row.path) };
   if (row.before === undefined) return;
-  if (row.kind === 'edited' || (row.kind === 'removed' && !row.path.includes('[')))
-    return { set: { path: row.path, value: row.before } };
+  if (row.kind === 'edited') return { set: placeOfPath(row.path), to: row.before };
+  if (row.kind === 'removed' && !row.path.includes('['))
+    return { add: row.before, ...splitPlace(row.path) };
 }

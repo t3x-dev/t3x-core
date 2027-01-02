@@ -51,7 +51,7 @@ export const proposeChangeDef: ToolDef = {
         minItems: 1,
         items: { type: 'object' },
         description:
-          'YOps in order, each an object with one operation name. Use the paths from t3x_read as they are. {"set":{"path","value"}} writes one value. {"append":{"path","value"}} adds to the end of a list, the only place for something new: when the person named another place, add it at the end and say so. A new item goes into the children path of its collection as {"key","slots","children":[]}. {"drop":{"path"}} removes a value or an item. {"rename":{"path","to"}} and {"move":{"from","to"}} keep the value. To put an item into another list, move it to the children path of that list. An item without a key is its number in brackets, starting at 0: trip/days/[2]/cost. Change only what the person decided, never set a whole list again.',
+          'The steps in order. A place is a path from t3x_read with "/" in front, such as /trip/days/2/cost. Items count from 0, and an item that has a key is [key=its key]. {"set":place,"to":value} changes what is there. {"add":value,"in":place,"name":field} puts in a field that is not there yet. {"add":value,"in":place} adds to the end of a list, or beside an item with "before" or "after": the place of that item. A new item goes into the children path of its collection as {"key","slots","children":[]}. {"remove":place} takes out a value or an item. {"rename":place,"to":name} and {"move":place,"in":place} keep the value and its history, and move with only "before" or "after" changes the order. Never remove something and add it again elsewhere. Change only what the person decided, never set a whole list again.',
       },
       quote: {
         type: 'string',

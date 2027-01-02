@@ -56,7 +56,8 @@ export async function replaceAppConnections(
 async function addProject(db: AnyDB, connection: StoredDelegation, projectId: string) {
   if (!connection.userId || !connection.expiresAt)
     throw new RepositoryDelegationError(409, 'Invalid stored connection');
-  await assertCanDelegate(db, { projectId, userId: connection.userId });
+  // The key may ask for more than the person has here. Each request is held to their current role.
+  await assertCanDelegate(db, { projectId, userId: connection.userId }, 'project:read');
   const key = await createApiKey(db, {
     name: connection.agentName,
     projectId,
