@@ -1609,7 +1609,10 @@ it('gives a draft that was only named its schema when a Schema is added to it', 
       schemaBindings: [],
     } as never,
   ];
-  render(<SchemaStudioExperience projectId="p" />);
+  // The branches can arrive before the page knows that this person may edit.
+  const page = render(<SchemaStudioExperience projectId="p" canEdit={false} />);
+  expect(mocks.initialize).not.toHaveBeenCalled();
+  page.rerender(<SchemaStudioExperience projectId="p" canEdit />);
   await waitFor(() => expect(mocks.initialize).toHaveBeenCalledTimes(1));
   expect(mocks.initialize).toHaveBeenCalledWith('p', 'named', expect.anything());
   expect(mocks.saveDraft).not.toHaveBeenCalled();
