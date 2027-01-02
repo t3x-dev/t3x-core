@@ -313,7 +313,9 @@ test('extract a compatibility proposal from one immutable Source turn through st
         actor: { kind: 'agent', id: `agent:api-key:${key.id}` },
         operations: expect.arrayContaining([
           expect.objectContaining({
-            populate: { path: 'device', values: { name: extractionQuote } },
+            add: extractionQuote,
+            in: '/device',
+            name: 'name',
             source: expect.objectContaining({
               turn_ref: { turn_hash: turn.turn_hash, quote: extractionQuote },
             }),

@@ -54,7 +54,7 @@ function governedDraft(input: string) {
     changes: [
       {
         id: 'source-title',
-        operations: [{ set: { path: 'prd/title', value: quotation } }],
+        operations: [{ set: '/prd/title', to: quotation }],
         claimedOrigin: 'source_backed',
         evidencePointers: [pointer],
         basisPointers: [],
