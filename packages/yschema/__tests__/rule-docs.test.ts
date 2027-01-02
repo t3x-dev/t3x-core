@@ -1,7 +1,7 @@
 import { load } from 'js-yaml';
 import { describe, expect, it } from 'vitest';
-import { ruleDocs, shortYaml } from '../src/rule-docs';
 import { normalizeYSchemaObject, validateTree, type YSchema } from '../src/index';
+import { ruleDocs, shortYaml } from '../src/rule-docs';
 
 /** What the two rules look at beside the values. */
 const beside: Record<string, object> = {
