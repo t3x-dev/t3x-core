@@ -67,7 +67,8 @@ function excerpts(projectId: string, value: unknown): SourceExcerpt[] {
     return source(projectId, evidence?.resource).map((resource) => ({ ...resource, ...exact }));
   });
 }
-export type Generated = Pick<WorkspaceAuthoringAction, 'generation' | 'words'>;
+export type Generated = Pick<WorkspaceAuthoringAction, 'generation'> &
+  Partial<Pick<WorkspaceAuthoringAction, 'words' | 'wordsRemoval'>>;
 
 const semantic = (path: string) => authoringSemanticPath(path) ?? path;
 /** The parts of the file that only hold what people write. */

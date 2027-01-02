@@ -27,6 +27,7 @@ import {
 import { diffYSchemas, normalizeYSchemaObject } from '@t3x-dev/yschema';
 import { type FieldOrder, orderSchema, readFieldOrder } from './field-order';
 import { savedActionMoves, shownDraftMoves } from './recorded-moves';
+import { canRemoveWords, type WordsRemover } from './request-note-removal';
 import { checkRequestNotes } from './request-notes';
 import { ledgerMakesEffect, withReportedSource } from './workspace-authoring';
 import {
@@ -35,15 +36,15 @@ import {
   unboundWorkspaceSchema,
 } from './workspace-schema-review';
 
-/** Read immutable Commit evidence and the sources reported with it. Never consult the live Workspace. */
-export async function readCommitChanges(
+type Committed = NonNullable<Awaited<ReturnType<typeof getVerifiedTransitionCommitGraph>>>;
+
+/** What was frozen with a commit, after a check that it belongs to it. */
+async function readCommitPreparation(
   db: AnyDB,
   projectId: string,
   commitDigest: string,
-  beforeSequence?: number
-): Promise<WorkspaceCommitChanges | null> {
-  const committed = await getVerifiedTransitionCommitGraph(db, projectId, commitDigest);
-  if (!committed) return null;
+  committed: Committed
+) {
   const receipt = await findTransitionCommitReceipt(db, projectId, commitDigest);
   const graph = receipt
     ? await resolveTransitionProposalGraph(db, projectId, receipt.transitionId, false)
@@ -61,6 +62,34 @@ export async function readCommitChanges(
       : null;
   if (ledger && !ledgerMakesEffect(ledger, committed.effect))
     throw new DraftAuthoringConflictError('Committed authoring manifest does not match its Effect');
+  return { receipt, graph, preparation, ledger };
+}
+
+/** The edits that a commit took in. */
+export async function readCommittedLedger(db: AnyDB, projectId: string, commitDigest: string) {
+  const committed = await getVerifiedTransitionCommitGraph(db, projectId, commitDigest);
+  return committed
+    ? (await readCommitPreparation(db, projectId, commitDigest, committed)).ledger
+    : null;
+}
+
+/** Read immutable Commit evidence and the sources reported with it. Never consult the live Workspace. */
+export async function readCommitChanges(
+  db: AnyDB,
+  projectId: string,
+  commitDigest: string,
+  beforeSequence?: number,
+  /** The person who reads, when they can remove words. */
+  remover?: WordsRemover
+): Promise<WorkspaceCommitChanges | null> {
+  const committed = await getVerifiedTransitionCommitGraph(db, projectId, commitDigest);
+  if (!committed) return null;
+  const { receipt, graph, preparation, ledger } = await readCommitPreparation(
+    db,
+    projectId,
+    commitDigest,
+    committed
+  );
   const actions = ledger
     ? listDraftActions(ledger)
         .filter((action) => beforeSequence === undefined || action.sequence < beforeSequence)
@@ -136,7 +165,12 @@ export async function readCommitChanges(
         ...(generations[index] ? { generation: generations[index] } : {}),
         operations: JSON.parse(JSON.stringify(action.operations)),
         ...withReportedSource(reported, action.actionId),
-        ...(words.has(action.actionId) ? { words: words.get(action.actionId) } : {}),
+        ...words.get(action.actionId),
+        ...(remover &&
+        ['same', 'changed'].includes(words.get(action.actionId)?.words ?? '') &&
+        canRemoveWords(action, remover)
+          ? { wordsRemovable: true }
+          : {}),
       },
       cards: [...selectedActionView(ledger!, action.actionId)!.cards],
       before: replayToRevision(ledger!, action.beforeRevision),

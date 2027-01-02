@@ -43,7 +43,7 @@ export function useWorkspaceCommitChanges(
           scope,
           loading: false,
           data:
-            page !== undefined && previous.scope === scope && previous.data
+            cursor?.scope === scope && previous.scope === scope && previous.data
               ? { ...data, actions: [...previous.data.actions, ...data.actions] }
               : data,
         }));
@@ -61,10 +61,15 @@ export function useWorkspaceCommitChanges(
       active = false;
       abort.abort();
     };
-  }, [projectId, hash, page, scope, attempt]);
+  }, [projectId, hash, page, cursor, scope, attempt]);
   return {
     ...(hash && state.scope === scope ? state : { scope, loading: !!hash }),
     retry: () => setAttempt((n) => n + 1),
+    /** Read again from the first page, after something was removed. */
+    reload: () => {
+      setCursor(undefined);
+      setAttempt((n) => n + 1);
+    },
     loadMore: () => {
       if (!state.loading && state.data?.nextBeforeSequence)
         setCursor({ scope, before: state.data.nextBeforeSequence });

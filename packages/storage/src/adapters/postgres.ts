@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 121;
+export const POSTGRES_SCHEMA_VERSION = 122;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -2868,6 +2868,18 @@ async function recordSchemaVersion(
       PRIMARY KEY (project_id, workspace_id, action_id)
     );
     CREATE INDEX IF NOT EXISTS idx_request_notes_digest ON request_notes(project_id, digest);
+  `);
+  // v122. A person can remove the words behind a commit. The digests stay.
+  await sql.unsafe(`
+    ALTER TABLE request_notes
+      ALTER COLUMN note DROP NOT NULL,
+      ADD COLUMN IF NOT EXISTS removed_by TEXT,
+      ADD COLUMN IF NOT EXISTS removed_at TIMESTAMPTZ(3);
+    ALTER TABLE request_notes DROP CONSTRAINT IF EXISTS request_notes_removal;
+    ALTER TABLE request_notes ADD CONSTRAINT request_notes_removal
+      CHECK ((note IS NULL) = (removed_at IS NOT NULL) AND (removed_at IS NULL) = (removed_by IS NULL));
+    ALTER TABLE transition_proposal_preparations ADD COLUMN IF NOT EXISTS reduced_digest TEXT;
+    ALTER TABLE transition_proposal_memberships ADD COLUMN IF NOT EXISTS reduced_request_digest TEXT;
   `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)

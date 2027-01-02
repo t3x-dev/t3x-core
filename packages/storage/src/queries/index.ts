@@ -325,6 +325,16 @@ export {
 export * from './repository-agent-delegations';
 export * from './repository-object-addresses';
 export * from './repository-paths';
+export {
+  findEditNotes,
+  findProposalsNaming,
+  lockDraftsNaming,
+  reduceProposalFacts,
+  removeRequestNote,
+  replaceCandidateProposal,
+  type SavedProposalFacts,
+  saveReducedDraft,
+} from './request-note-removal';
 export { findRequestNotes, keepRequestNotes, type SavedRequestNote } from './request-notes';
 export * from './schema-studio';
 // Demo workspace seed (fresh-install no-key replay)

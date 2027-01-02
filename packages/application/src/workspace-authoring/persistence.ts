@@ -1,5 +1,5 @@
 import { NativeYOpSchema as YOpSchema } from '@t3x-dev/core';
-import { recordDraftAction } from './commands';
+import { draftRequestDigest, recordDraftAction } from './commands';
 import { canonicalJson } from './document';
 import { createDraftActionLedger } from './replay';
 import {
@@ -112,5 +112,25 @@ export function draftLedgerAtRevision(
           entry.toRevision !== null && entry.toRevision > revision ? null : entry.toRevision,
       })),
     receipts: [],
+  });
+}
+
+/** The same ledger with other recorded generation facts for some edits. What they wrote stays. */
+export function withActionGenerations(
+  ledger: DraftActionLedger,
+  change: (action: DraftActionRecord) => DraftActionRecord['generation']
+): DraftActionLedger {
+  return parseDraftActionLedger({
+    ...ledger,
+    actions: ledger.actions.map((action) => {
+      const generation = change(action);
+      if (generation === action.generation) return action;
+      const { beforeRevision: expectedRevision, ...facts } = { ...action, generation };
+      return {
+        ...action,
+        generation,
+        requestDigest: draftRequestDigest({ ...facts, expectedRevision }),
+      };
+    }),
   });
 }

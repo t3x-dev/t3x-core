@@ -7,7 +7,11 @@ export {
 export { compileDraftComposition } from './compilation';
 export { operationPaths } from './lineage';
 export { actionMoves, type DraftMove, draftMoves, simplestMoves } from './moves';
-export { draftLedgerAtRevision, parseDraftActionLedger } from './persistence';
+export {
+  draftLedgerAtRevision,
+  parseDraftActionLedger,
+  withActionGenerations,
+} from './persistence';
 export {
   assertNoHiddenEdit,
   DraftPlacementError,

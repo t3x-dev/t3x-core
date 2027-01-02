@@ -11,11 +11,14 @@ import {
   upsertWorkspaceDraft,
 } from '@t3x-dev/storage';
 import { and, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { Hono } from 'hono';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { readCommitChanges } from '../lib/commit-changes';
 import { commitReadFields } from '../lib/commit-reading';
 import { readCommit } from '../lib/repository-reading';
+import { removeCommittedWords } from '../lib/request-note-removal';
 import { keepDraftRequestNotes } from '../lib/request-notes';
+import { localDevelopmentRequestPrincipal, setRequestPrincipal } from '../lib/request-principal';
 import {
   initializeWorkspaceAuthoring,
   publishWorkspaceAuthoringAction,
@@ -27,7 +30,12 @@ import {
   decideWorkspaceTransition,
   resolveWorkspaceTransitionContext,
 } from '../lib/workspace-transition';
+import { commitRoutes } from '../routes/commits.openapi';
+import { placesHolding } from './helpers/places-holding';
 import { setupTestDB } from './setup';
+
+const runtime = vi.hoisted(() => ({ db: null as unknown }));
+vi.mock('../lib/db', () => ({ getDB: async () => runtime.db }));
 
 const ann = { kind: 'human' as const, id: 'human:ann' };
 const app = { kind: 'agent' as const, id: 'agent:app', delegator: ann };
@@ -37,6 +45,7 @@ let sequence = 0;
 
 beforeAll(async () => {
   setup = await setupTestDB();
+  runtime.db = setup.db;
   projectId = (await insertProject(setup.db, { name: 'Request notes' })).projectId;
 });
 afterAll(async () => {
@@ -122,7 +131,7 @@ async function commit(workspaceId: string) {
     digests,
     notes: kept.map(({ actionId, note, digest }) => ({
       actionId,
-      note: readRequestNote(note, digest),
+      note: readRequestNote(note!, digest),
     })),
   };
 }
@@ -212,7 +221,7 @@ it('points to a chat message that was not quoted, without copying it', async () 
     references.map(({ digest }) => digest)
   );
   expect(kept!.actionId).toBe(actionId);
-  expect(readRequestNote(kept!.note, kept!.digest)!.sources).toEqual([
+  expect(readRequestNote(kept!.note!, kept!.digest)!.sources).toEqual([
     { uri: turn.uri, digest: 'sha256:1' },
     { text: 'Fee: 120', uri: page.uri, digest: 'sha256:2', check: 'found' },
   ]);
@@ -254,7 +263,7 @@ it('notices when the saved words no longer match the commit', async () => {
   const [kept] = await setup.db.select().from(requestNotes).where(note);
   await setup.db
     .update(requestNotes)
-    .set({ note: kept!.note.replace('4,500', '5,400') })
+    .set({ note: kept!.note!.replace('4,500', '5,400') })
     .where(note);
   expect((await words())[1]).toEqual([1, 'changed']);
   expect(await told()).toMatchObject({ asked: [{ words: 'changed' }] });
@@ -262,4 +271,85 @@ it('notices when the saved words no longer match the commit', async () => {
   await setup.db.delete(requestNotes).where(note);
   expect((await words())[1]).toEqual([1, 'missing']);
   expect(await told()).toMatchObject({ asked: [{ words: 'missing' }] });
+});
+
+it('removes the words of one edit for good, and the commit stays valid', async () => {
+  await openWorkspace('removed');
+  const secret = 'heron twenty-two';
+  const first = await edit('removed', [{ add: 22, in: '', name: 'seats' }], `Ask for ${secret}`);
+  await edit('removed', [{ add: 'Kyoto', in: '', name: 'city' }], 'Kyoto it is');
+  const { digests } = await commit('removed');
+  const { head } = await getTransitionRefHead(setup.db, { projectId, refName: 'removed' });
+  const remove = (actorId: string, owner = false, actionId = first) =>
+    removeCommittedWords(setup.db, { projectId, commit: head!, actionId }, { actorId, owner });
+  const read = async (actorId = ann.id, owner = false) =>
+    (await readCommitChanges(setup.db, projectId, head!, undefined, {
+      actorId,
+      owner,
+    }))!.actions.map(({ action }) => action);
+
+  expect(await placesHolding(setup.sql, secret)).not.toEqual([]);
+  // The app wrote it for Ann. Another person can only when they own the project.
+  expect((await read()).map(({ wordsRemovable }) => wordsRemovable)).toEqual([true, true]);
+  expect((await read('human:ben'))[1]!.wordsRemovable).toBeUndefined();
+  expect((await read('human:ben', true))[1]!.wordsRemovable).toBe(true);
+  expect(await remove('human:ben')).toBe('forbidden');
+  expect(await remove(ann.id, false, 'edit:unknown')).toBe('not_found');
+
+  expect(await remove(ann.id)).toBe('removed');
+  expect(await placesHolding(setup.sql, secret)).toEqual([]);
+  const [other, gone] = await read();
+  expect(other).toMatchObject({ words: 'same', wordsRemovable: true });
+  expect(gone).toMatchObject({
+    words: 'removed',
+    wordsRemoval: { actorId: ann.id, removedAt: expect.any(String) },
+    reportedSource: { quote: '', url: 'https://claude.ai/chat/1' },
+  });
+  expect(gone!.wordsRemovable).toBeUndefined();
+  const graph = await getVerifiedTransitionCommitGraph(setup.db, projectId, head!);
+  expect(requestNoteReferences(graph!.proposal).map(({ digest }) => digest)).toEqual(digests);
+  const told = await readCommit(setup.db, projectId, {
+    commit: head!,
+    from: 0,
+    by: () => 'a person',
+  });
+  expect(JSON.stringify(told)).not.toContain(secret);
+  expect((told as { asked: { words: string }[] }).asked.map(({ words }) => words).sort()).toEqual([
+    'removed',
+    'same',
+  ]);
+
+  // A second removal changes nothing, so the first person and time stay.
+  expect(await remove('human:ben', true)).toBe('removed');
+  expect((await read())[1]!.wordsRemoval).toEqual(gone!.wordsRemoval);
+});
+
+it('lets a person remove words, and never an app', async () => {
+  await openWorkspace('by_person');
+  const actionId = await edit('by_person', [{ add: 1, in: '', name: 'bags' }], 'One bag');
+  await commit('by_person');
+  const { head } = await getTransitionRefHead(setup.db, { projectId, refName: 'by_person' });
+  const path = `/v1/projects/${projectId}/commits/${head}`;
+  const removal = `${path}/actions/${encodeURIComponent(actionId)}/words-removal`;
+  const person = new Hono();
+  person.use('*', async (c, next) => {
+    setRequestPrincipal(c as never, localDevelopmentRequestPrincipal());
+    await next();
+  });
+  person.route('/', commitRoutes);
+  const words = async () => {
+    const response = await person.request(`${path}/changes`);
+    return (await response.json()).data.actions[0].action;
+  };
+
+  expect((await commitRoutes.request(removal, { method: 'POST' })).status).toBe(403);
+  expect(await words()).toMatchObject({ words: 'same', wordsRemovable: true });
+  expect((await person.request(removal, { method: 'POST' })).status).toBe(200);
+  expect(await words()).toMatchObject({
+    words: 'removed',
+    wordsRemoval: { actorId: 'human:local-user' },
+  });
+  expect(
+    (await person.request(removal.replace('edit%3A', 'other%3A'), { method: 'POST' })).status
+  ).toBe(404);
 });

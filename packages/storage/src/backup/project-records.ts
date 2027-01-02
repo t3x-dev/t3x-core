@@ -70,7 +70,9 @@ export type ChangeSourceEntry = Travelling<Insert<typeof changeSources>, 'confir
   confirmedBy: string | null;
 };
 export type DraftMovesEntry = Omit<typeof savedDraftMoves.$inferSelect, 'projectId'>;
-export type RequestNoteEntry = Omit<typeof requestNotes.$inferSelect, 'projectId'>;
+export type RequestNoteEntry = Omit<typeof requestNotes.$inferSelect, 'projectId' | 'removedAt'> & {
+  removedAt: string | null;
+};
 export interface VersionEntry {
   digest: string;
   mediaType: string;
@@ -82,7 +84,7 @@ export type DecisionEntry = Travelling<Insert<typeof transitionDecisionLedger>, 
   decidedBy: string;
 };
 export type ProposalEntry = Travelling<Insert<typeof transitionProposalMemberships>> & {
-  preparation: { canonicalJson: string; digest: string } | null;
+  preparation: { canonicalJson: string; digest: string; reducedDigest?: string | null } | null;
   statements: Travelling<Insert<typeof transitionStatementMemberships>, 'transitionId'>[];
   receipts: (Travelling<Insert<typeof transitionCommandReceipts>, 'transitionId' | 'actorId'> & {
     actor: string;
@@ -283,6 +285,7 @@ export async function collectProjectRecords(
           preparation: {
             canonicalJson: transitionProposalPreparations.canonicalJson,
             digest: transitionProposalPreparations.digest,
+            reducedDigest: transitionProposalPreparations.reducedDigest,
           },
         })
         .from(transitionProposalMemberships)
@@ -379,6 +382,7 @@ export async function collectProjectRecords(
     ...keptSources.flatMap((row) =>
       row.confirmedBy ? [{ kind: 'human', id: row.confirmedBy }] : []
     ),
+    ...noteRows.flatMap((row) => (row.removedBy ? [{ kind: 'human', id: row.removedBy }] : [])),
   ]);
   const saved = new Set(commits);
   const travels: Record<IdKind, Set<string>> = {
@@ -412,7 +416,14 @@ export async function collectProjectRecords(
       .map(({ workspaceId, actionId, moves }) => ({ workspaceId, actionId, moves })),
     requestNotes: noteRows
       .filter(isCommitted)
-      .map(({ workspaceId, actionId, digest, note }) => ({ workspaceId, actionId, digest, note })),
+      .map(({ workspaceId, actionId, digest, note, removedBy, removedAt }) => ({
+        workspaceId,
+        actionId,
+        digest,
+        note,
+        removedBy: removedBy && nameOf({ kind: 'human', id: removedBy }),
+        removedAt: removedAt && removedAt.toISOString(),
+      })),
     graph: [
       ...objects.values(),
       ...commits.map((digest) => ({ record: 'commit' as const, digest })),
@@ -1128,6 +1139,8 @@ async function writeRecords(
           ...row,
           projectId,
           workspaceId: ids.require('workspace', row.workspaceId),
+          removedBy: row.removedBy && importedActorId(row.removedBy),
+          removedAt: row.removedAt ? day(row.removedAt) : null,
         }))
       )
       .onConflictDoNothing();

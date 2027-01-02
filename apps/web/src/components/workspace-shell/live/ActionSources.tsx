@@ -1,5 +1,5 @@
-import type { KeptWords } from '@t3x-dev/api-client';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
+import { KeptWords } from '@/components/changes/KeptWords';
 import { SourceBox, SourceLink, SourceStatement } from '@/components/changes/SourceBox';
 import {
   actionSources,
@@ -75,7 +75,7 @@ function CommentSource({
 }: {
   pullRequest: number;
   quote?: string;
-  words?: KeptWords;
+  words?: ReactNode;
   projectId: string;
   note?: string;
   panel?: boolean;
@@ -102,18 +102,28 @@ function Reference({
   projectId,
   materials,
   note,
+  words,
 }: {
   source: SourceExcerpt;
   projectId: string;
   materials: readonly Material[];
   note?: string;
+  /** Said in place of the words, when a person removed them. */
+  words?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   if (source.pullRequest)
-    return <CommentSource pullRequest={source.pullRequest} projectId={projectId} note={note} />;
+    return (
+      <CommentSource
+        pullRequest={source.pullRequest}
+        projectId={projectId}
+        note={note}
+        words={words}
+      />
+    );
   if (source.hash)
     return (
-      <SourceBox kind="chat" name="Conversation in T3X" note={note}>
+      <SourceBox kind="chat" name="Conversation in T3X" note={note} words={words}>
         <details onToggle={(event) => setOpen(event.currentTarget.open)}>
           <summary>Original message</summary>
           {open && <OriginalMessage source={source} projectId={projectId} />}
@@ -126,8 +136,8 @@ function Reference({
   );
   if (file && page)
     return (
-      <SourceBox kind="web" name={file.title} note={note}>
-        <p>No exact words recorded.</p>
+      <SourceBox kind="web" name={file.title} note={note} words={words}>
+        {!words && <p>No exact words recorded.</p>}
         <SourceLink href={page}>Open page</SourceLink>
       </SourceBox>
     );
@@ -138,8 +148,9 @@ function Reference({
       kind="file"
       name={`${file?.filename || file?.title || 'File'}${at ? `, page ${at}` : ''}`}
       note={note}
+      words={words}
     >
-      <p>No exact words recorded.</p>
+      {!words && <p>No exact words recorded.</p>}
       {file?.source_type === 'document' && file.filename && (
         <SourceLink href={sourceFileHref(projectId, { materialId: file.id, page: at })}>
           {at ? `Open page ${at}` : 'Open file'}
@@ -159,7 +170,7 @@ function MaterialQuote({
   panel,
 }: {
   panel?: boolean;
-  words?: KeptWords;
+  words?: ReactNode;
   materialId: string;
   /** The page the AI read, when the same words are on several pages. */
   page?: number;
@@ -205,7 +216,7 @@ function Citation({
   panel,
 }: {
   panel?: boolean;
-  words?: KeptWords;
+  words?: ReactNode;
   materials: readonly Material[];
   source: SourceExcerpt;
   projectId: string;
@@ -215,7 +226,15 @@ function Citation({
 }) {
   const [open, setOpen] = useState(false);
   if (!source.quote)
-    return <Reference source={source} projectId={projectId} materials={materials} note={note} />;
+    return (
+      <Reference
+        source={source}
+        projectId={projectId}
+        materials={materials}
+        note={note}
+        words={words}
+      />
+    );
   if (source.pullRequest)
     return (
       <CommentSource
@@ -297,7 +316,7 @@ export function ActionSources({
                 source={source}
                 materials={materials}
                 note={i === 0 ? reason : undefined}
-                words={action.words}
+                words={action.words && <KeptWords action={action} projectId={projectId} />}
                 visible={open}
                 panel={panel}
               />

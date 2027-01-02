@@ -36,7 +36,7 @@ export interface WorkspaceAuthoringActor {
   delegator?: { kind: string; id: string };
 }
 /** How the words that T3X shows compare with the ones that were saved with the commit. */
-export type KeptWords = 'same' | 'changed' | 'missing';
+export type KeptWords = 'same' | 'changed' | 'missing' | 'removed';
 export interface WorkspaceAuthoringAction {
   actionId: string;
   sequence: number;
@@ -54,6 +54,9 @@ export interface WorkspaceAuthoringAction {
   reportedSource?: ReportedChangeSource;
   /** Only for a committed edit whose words T3X kept. An older server does not send it. */
   words?: KeptWords;
+  wordsRemoval?: { actorId: string; removedAt: string };
+  /** This person can remove the words for good. */
+  wordsRemovable?: boolean;
   /** What the author expected. Send it again to repeat this exact request. */
   precondition?: { workspaceRevision: number; refHead: string | null };
 }
