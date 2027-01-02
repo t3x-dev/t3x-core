@@ -8,8 +8,11 @@ import {
   parseNativeYOpsPath,
   REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
   REPOSITORY_SEMANTIC_CONTENT_VERSION,
+  yopsFieldStep,
+  yopsPathOfPlace,
 } from '@t3x-dev/core';
 import { isItemKey, type YSchema } from '@t3x-dev/yschema';
+import { type GeneratedEdit, readGeneratedEdit } from './proposal-operation-intent';
 import {
   generatedSemanticEnvelopeIssue,
   newSemanticLayoutIssues,
@@ -70,19 +73,10 @@ function trialOperations(
   return { ok: true, doc: result.doc, operations };
 }
 
-function itemKey(append: Record<string, unknown>): string | undefined {
-  // A malformed append can still name its intended item, e.g. key beside value.
-  const key = isRecord(append.value) ? append.value.key : append.key;
-  return isItemKey(key) ? key : undefined;
-}
-
-/** Single-target edits. A move or rename can write another path, too. */
-function fieldEditPayload(operation: unknown) {
-  if (!isRecord(operation) || Object.keys(operation).length !== 1) return;
-  const payload =
-    operation.set ?? operation.append ?? operation.define ?? operation.unset ?? operation.drop;
-  if (!isRecord(payload) || typeof payload.path !== 'string' || !payload.path) return;
-  return { path: payload.path, append: operation.append ? payload : undefined };
+/** The key of the stored item that a step adds to a list. */
+function addedKey(edit: GeneratedEdit): string | undefined {
+  const key = isRecord(edit.value) ? edit.value.key : undefined;
+  return edit.toList && isItemKey(key) ? key : undefined;
 }
 
 /** Check the compiled writes, including values carried inside a new tree.
@@ -103,6 +97,17 @@ export function outOfScopeOperation(
     if (!allowed.has(path) && !slots.some((slot) => path.startsWith(slot))) return false;
     writes.add(path);
     return true;
+  }
+  /** A new section is in scope when everything inside it is. */
+  function valueInScope(path: string, value: unknown): boolean {
+    if (inScope(path)) return true;
+    const fields = isRecord(value) ? Object.entries(value) : [];
+    return (
+      fields.length > 0 &&
+      fields.every(([name, item]) =>
+        valueInScope(`${path}/${yopsPathOfPlace(`/${yopsFieldStep(name)}`)}`, item)
+      )
+    );
   }
   function initialTree(parent: string, value: unknown): boolean {
     if (
@@ -133,13 +138,11 @@ export function outOfScopeOperation(
       return false;
     return [...writes].some((write) => write.startsWith(path + '/'));
   }
-  function initialWrite(operation: unknown) {
-    if (!initialLayout || !isRecord(operation)) return false;
-    if (isRecord(operation.append) && typeof operation.append.path === 'string')
-      return initialTree(operation.append.path, operation.append.value);
-    if (!isRecord(operation.set)) return false;
-    const { path, value } = operation.set;
-    if (typeof path !== 'string' || setup.has(path)) return false;
+  function initialWrite({ word, paths, toList, value }: GeneratedEdit) {
+    const path = paths[0]!;
+    if (!initialLayout || word !== 'add') return false;
+    if (toList) return initialTree(path, value);
+    if (setup.has(path)) return false;
     setup.add(path);
     if (path === 'domain') return value === REPOSITORY_SEMANTIC_CONTENT_DOMAIN;
     if (path === 'version') return value === REPOSITORY_SEMANTIC_CONTENT_VERSION;
@@ -153,36 +156,23 @@ export function outOfScopeOperation(
       value.trees.every((tree) => initialTree('content/trees', tree))
     );
   }
-  /** A move or rename writes two places. Both must be in scope. */
-  function relocation(operation: unknown) {
-    if (!isRecord(operation) || Object.keys(operation).length !== 1) return;
-    const { move, rename } = operation;
-    if (isRecord(move)) return [move.from, move.to];
-    if (!isRecord(rename) || typeof rename.path !== 'string' || typeof rename.to !== 'string')
-      return;
-    const parent = rename.path.slice(0, rename.path.lastIndexOf('/') + 1);
-    // A quoted name can hold a slash, which would cut the parent short.
-    if (/["/]/.test(rename.to) || rename.path.endsWith('"')) return;
-    return [rename.path, parent + rename.to];
-  }
   for (let index = operations.length - 1; index >= 0; index--) {
-    const op = operations[index];
-    const places = relocation(op);
-    if (places) {
-      if (places.every((path) => typeof path === 'string' && inScope(path))) continue;
-      return index;
-    }
-    const edit = fieldEditPayload(op);
-    if (!edit || (!inScope(edit.path) && !initialWrite(op))) return index;
+    const edit = readGeneratedEdit(operations[index]);
+    if (!edit) return index;
+    const { word, paths, toList, value } = edit;
+    // A move or a rename writes two places. Both must be in scope.
+    const allowed =
+      word === 'add' && !toList ? valueInScope(paths[0]!, value) : paths.every(inScope);
+    if (!allowed && !initialWrite(edit)) return index;
   }
   return writes.size ? -1 : 0;
 }
 
 /** Partial publication uses stable mapping keys and keyed tree nodes only. */
 function editScope(operation: unknown): Scope | undefined {
-  const edit = fieldEditPayload(operation);
-  if (!edit) return;
-  const segments = parseNativeYOpsPath(edit.path);
+  const edit = readGeneratedEdit(operation);
+  if (!edit || edit.paths.length !== 1) return;
+  const segments = parseNativeYOpsPath(edit.paths[0]!);
   const tail = segments.at(-1);
   if (
     !segments.length ||
@@ -193,11 +183,11 @@ function editScope(operation: unknown): Scope | undefined {
   )
     return;
   const scope = segments.map((segment) => JSON.stringify(segment));
-  if (edit.append) {
-    const key = itemKey(edit.append);
+  if (edit.toList) {
+    const key = addedKey(edit);
     if (key) scope.push(JSON.stringify({ type: 'match', key: 'key', value: key }));
-    // A rejected append with an undecodable value cannot modify an existing keyed item.
-    else if (!Object.hasOwn(edit.append, 'value')) scope.push('invalid append value');
+    // A rejected addition whose value could not be read cannot modify an existing item.
+    else if (!Object.hasOwn(edit, 'value')) scope.push('unread value');
   }
   return scope;
 }
@@ -206,26 +196,26 @@ function overlaps(left: Scope, right: Scope): boolean {
   return left.slice(0, Math.min(left.length, right.length)).every((part, i) => part === right[i]);
 }
 
-function repeatedItemAppend(
+function addsRepeatedItem(
   operation: unknown,
   collections: ReadonlySet<string>,
   layout: SemanticSchemaLayout
 ): boolean {
-  if (!isRecord(operation) || !isRecord(operation.append)) return false;
-  const append = operation.append;
+  const edit = readGeneratedEdit(operation);
+  const key = edit && addedKey(edit);
   if (
-    typeof append.path !== 'string' ||
-    !itemKey(append) ||
-    (isRecord(append.value) && Array.isArray(append.value.children) && append.value.children.length)
+    !key ||
+    (isRecord(edit.value) && Array.isArray(edit.value.children) && edit.value.children.length)
   )
     return false;
   // A bad collection path can still be isolated from valid siblings. Root and
   // schema-node creation live outside this leaf suffix.
+  const list = edit.paths[0]!;
   return (
-    collections.has(append.path) ||
-    (append.path.startsWith(`${layout.rootPath}/children/`) &&
-      append.path.endsWith('/children') &&
-      !layout.nodes.some((node) => node.path === `${append.path}/[key=${itemKey(append)}]`))
+    collections.has(list) ||
+    (list.startsWith(`${layout.rootPath}/children/`) &&
+      list.endsWith('/children') &&
+      !layout.nodes.some((node) => node.path === `${list}/[key=${key}]`))
   );
 }
 
@@ -242,15 +232,13 @@ function recoverChanges(
   );
   const first = draft.changes[0]!;
   const startsEmpty = isRecord(before) && Object.keys(before).length === 0;
-  const isItem = (operation: unknown) => repeatedItemAppend(operation, collections, layout);
-  const isRejectedItem = (operation: unknown) =>
-    isRecord(operation) &&
-    isRecord(operation.append) &&
-    typeof operation.append.path === 'string' &&
-    collections.has(operation.append.path) &&
-    !Object.hasOwn(operation.append, 'value');
+  const isItem = (operation: unknown) => addsRepeatedItem(operation, collections, layout);
+  const isRejectedItem = (operation: unknown) => {
+    const edit = readGeneratedEdit(operation);
+    return !!edit?.toList && collections.has(edit.paths[0]!) && !Object.hasOwn(edit, 'value');
+  };
   const firstItem = first.operations.findIndex(isItem);
-  const splitAppends =
+  const splitAdditions =
     !fullTrialOK &&
     !rejected.size &&
     draft.changes.length === 1 &&
@@ -262,7 +250,7 @@ function recoverChanges(
   const hasSetupGroup =
     !fullTrialOK &&
     !rejected.has(first.id) &&
-    !splitAppends &&
+    !splitAdditions &&
     startsEmpty &&
     draft.changes.length > 1 &&
     firstItem === -1 &&
@@ -273,12 +261,12 @@ function recoverChanges(
           (operation) => isItem(operation) || (rejected.has(change.id) && isRejectedItem(operation))
         )
       );
-  const setup = splitAppends
+  const setup = splitAdditions
     ? first.operations.slice(0, firstItem)
     : hasSetupGroup
       ? first.operations
       : [];
-  const changes = splitAppends
+  const changes = splitAdditions
     ? first.operations.slice(firstItem).map((operation, index) => ({
         ...first,
         id: `${first.id} operation ${firstItem + index + 1}`,
@@ -334,7 +322,7 @@ function recoverChanges(
   }
   const retained = changes.filter((_, index) => !skipped.has(index));
   if (!retained.length) return;
-  const survivingChanges = splitAppends
+  const survivingChanges = splitAdditions
     ? [
         {
           ...first,

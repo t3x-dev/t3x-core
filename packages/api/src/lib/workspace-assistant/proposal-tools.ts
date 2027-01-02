@@ -1,5 +1,5 @@
 import { AssistantSchemaSettingsProposalInputSchema } from '@t3x-dev/api-client';
-import { generationOperationPaths, type NativeYOp } from '@t3x-dev/core';
+import { generationOperationPaths, isYOpsStep, type NativeYOp } from '@t3x-dev/core';
 import { z } from 'zod';
 import type { MaterialPage } from '../material-pages';
 import {
@@ -18,6 +18,13 @@ import { type WrittenEdits, writtenEdits, writtenProposal } from './written-edit
 
 /** Where an edit writes. Two new items of one collection are two places. */
 function editedPlaces(operation: NativeYOp): string[] {
+  if (isYOpsStep(operation)) {
+    const [path] = generationOperationPaths(operation);
+    const item = 'add' in operation && operation.name === undefined ? operation.add : null;
+    return item && typeof item === 'object' && 'key' in item && typeof item.key === 'string'
+      ? [`${path}/[key=${item.key}]`]
+      : generationOperationPaths(operation);
+  }
   const { append } = operation as { append?: { path: string; value: unknown } };
   const item = append?.value as { key?: unknown } | undefined;
   return typeof item?.key === 'string'
@@ -198,7 +205,8 @@ export function createProposalTools(
           )
         );
         const missing = [...new Set(open.operations.flatMap(editedPlaces))].filter(
-          (place) => !written.has(place)
+          (place) =>
+            ![...written].some((edited) => place === edited || place.startsWith(`${edited}/`))
         );
         if (missing.length)
           throw new AssistantInputError(

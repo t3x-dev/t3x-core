@@ -306,7 +306,6 @@ export type {
   UnsetOp,
   ValidationTurn,
   YOp,
-  YOpCategory,
   YOpsError,
   YOpsResult,
 } from './t3x-yops';
@@ -316,14 +315,11 @@ export type {
 export {
   applySourcedYOps,
   applyYOps,
-  classifyYOp,
   extractOpsFromEntries,
   findNode,
-  formatYOpsLog,
   isHumanSource,
   isLLMSource,
   normalizeOpTurnHashes,
-  parseYOpsYaml,
   repairOpQuotes,
   replayYOps,
   SNAKE_CASE_KEY,
@@ -341,12 +337,24 @@ export * from './transition-adapters/schemaAuthoring';
 export {
   applyNativeYOps,
   canonicalNativeYValue,
-  compileNativeYOpsToPrimitives,
+  isYOpsStep,
   type NativeYOp,
   NativeYOpSchema,
   type NativeYValue,
   parseNativeYOpsPath,
+  readYOpsItemStep,
+  readYOpsPlace,
   resolveNativeYOpsPath,
+  tidyYOpsStep,
+  type YOpsStep,
+  yopsFieldStep,
+  yopsItemStep,
+  yopsPathOfPlace,
+  yopsPlaceOfPath,
+  yopsStepPaths,
+  yopsStepRelocation,
+  yopsStepsBetween,
+  yopsStepsFromOperations,
 } from './transition-adapters/yopsAuthoring';
 export * from './transition-commits';
 export * from './transition-decisions';

@@ -280,7 +280,7 @@ export async function copyIntoProject(
       actor,
       channel: 'import',
       operations: Object.entries(content).map(
-        ([path, value]) => ({ set: { path, value } }) as never
+        ([name, part]) => ({ add: part, in: '', name }) as never
       ),
       expectedRevision: compositionRevision,
       expectedWorkspaceRevision: workspaceRevision,

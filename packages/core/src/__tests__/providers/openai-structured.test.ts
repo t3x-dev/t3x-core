@@ -442,7 +442,7 @@ describe('OpenAIProvider.generateStructured', () => {
                       changes: [
                         {
                           id: 'audience',
-                          operations: [{ set: { path: 'product/audience', value: 'enterprise' } }],
+                          operations: [{ set: '/product/audience', to: 'enterprise' }],
                           claimedOrigin: 'inferred',
                           evidencePointers: [],
                           basisPointers: [],
@@ -490,7 +490,7 @@ describe('OpenAIProvider.generateStructured', () => {
         expect.objectContaining({
           type: 'object',
           properties: expect.objectContaining({
-            set: expect.objectContaining({ type: 'object' }),
+            set: expect.objectContaining({ type: 'string' }),
           }),
         }),
       ])

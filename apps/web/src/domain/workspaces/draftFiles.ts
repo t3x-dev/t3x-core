@@ -1,8 +1,10 @@
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
+import { stepsBetween, type YValue } from '@t3x-dev/yops';
 import { CORE_SCHEMA, loadAll, Type } from 'js-yaml';
 import { isConfigFileName } from '@/domain/project/stateDirectory';
 import { composeValuesEqual } from './composeObjectChanges';
-import { type DraftYOp, type DraftYValue, draftPathSegment } from './draftStructure';
+import { inSection, placeOf, stepsInside } from './draftPlaces';
+import type { DraftYOp, DraftYValue } from './draftStructure';
 
 export interface DroppedFile {
   /** Path inside the dropped folder, with the folder's own name first. */
@@ -52,7 +54,6 @@ const isMapping = (value: unknown): value is Mapping =>
 const equal = (left: unknown, right: unknown) =>
   composeValuesEqual(left as TransitionProtocolValue, right as TransitionProtocolValue);
 const written = (keys: readonly string[]) => keys.join('/');
-const address = (keys: readonly string[]) => keys.map(draftPathSegment).join('/');
 export const pathNames = (path: string) =>
   path
     .split('/')
@@ -103,26 +104,8 @@ function valueAt(document: unknown, keys: readonly string[]): unknown {
 }
 
 /** The smallest edits between two versions, so unchanged values keep their own history. */
-function valueChanges(path: string, before: unknown, after: DraftYValue): DraftYOp[] {
-  if (equal(before, after)) return [];
-  if (isMapping(before) && isMapping(after) && Object.keys(after).length)
-    return [
-      ...Object.keys(before)
-        .filter((key) => !Object.hasOwn(after, key))
-        .map((key) => ({ unset: { path: `${path}/${draftPathSegment(key)}` } })),
-      ...Object.entries(after).flatMap(([key, value]) =>
-        valueChanges(
-          `${path}/${draftPathSegment(key)}`,
-          Object.hasOwn(before, key) ? before[key] : undefined,
-          value
-        )
-      ),
-    ];
-  if (Array.isArray(before) && Array.isArray(after) && before.length === after.length)
-    return after.flatMap((value, index) =>
-      valueChanges(`${path}/[${index}]`, before[index], value)
-    );
-  return [{ set: { path, value: after } }];
+function valueChanges(keys: readonly string[], before: unknown, after: DraftYValue): DraftYOp[] {
+  return stepsInside(keys, stepsBetween(before as YValue, after));
 }
 
 function leaves(value: unknown, path = ''): string[] {
@@ -248,15 +231,13 @@ export function planFolder(input: {
   const sourceOf = new Map(confirmed.map(({ source, target }) => [target, source]));
 
   const moves = smallestMoves(document, confirmed);
-  const operations: DraftYOp[] = moves.map(({ from, to }) => ({
-    move: { from: address(from), to: address(to) },
-  }));
-  const gone = new Set(moves.map(({ from }) => address(from)));
+  const operations = moveSteps(document, moves);
+  const gone = new Set(moves.map(({ from }) => placeOf(from)));
   operations.push(
     ...emptiedFolders(document, confirmed)
-      .map(address)
-      .filter((path) => !gone.has(path))
-      .map((path) => ({ unset: { path } }))
+      .map(placeOf)
+      .filter((place) => !gone.has(place))
+      .map((place) => ({ remove: place }))
   );
 
   const added = dropped.filter((file) => isNew(file) && !sourceOf.has(file));
@@ -266,9 +247,9 @@ export function planFolder(input: {
   for (const file of dropped) {
     if (added.includes(file)) continue;
     const before = sourceOf.get(file)?.value ?? valueAt(document, file.keys);
-    const changes = valueChanges(address(file.keys), before, file.value);
+    const changes = valueChanges(file.keys, before, file.value);
     if (changes.length) {
-      const removed = changes.filter((change) => 'unset' in change).length;
+      const removed = changes.filter((change) => 'remove' in change).length;
       changed.push({ path: written(file.keys), values: changes.length - removed, removed });
       edits.push({ file, operations: changes });
     } else if (!sourceOf.has(file)) unchanged++;
@@ -278,7 +259,7 @@ export function planFolder(input: {
   const whole = operations.length + additions.length + editCount > OPERATION_LIMIT;
   operations.push(
     ...edits.flatMap((edit) =>
-      whole ? [{ set: { path: address(edit.file.keys), value: edit.file.value } }] : edit.operations
+      whole ? [{ set: placeOf(edit.file.keys), to: edit.file.value }] : edit.operations
     ),
     ...additions
   );
@@ -299,9 +280,13 @@ export function planFolder(input: {
 }
 
 /** The edits that turn one version of a value into another. What stays the same is not touched. */
-export function valueEdits(path: string, before: unknown, after: DraftYValue): DraftYOp[] {
-  const edits = valueChanges(path, before, after);
-  return edits.length > OPERATION_LIMIT ? [{ set: { path, value: after } }] : edits;
+export function valueEdits(
+  keys: readonly string[],
+  before: unknown,
+  after: DraftYValue
+): DraftYOp[] {
+  const edits = valueChanges(keys, before, after);
+  return edits.length > OPERATION_LIMIT ? [{ set: placeOf(keys), to: after }] : edits;
 }
 
 type Content = { document: unknown; rootKey: string };
@@ -346,7 +331,7 @@ function leftEmpty({ document, rootKey }: Content, from: string[], to?: string[]
 export function deleteFile(content: Content, from: string[]): Placed {
   const { document } = content;
   const gone = leftEmpty(content, from);
-  return { operations: [{ unset: { path: address(gone) } }], next: without(document, gone) };
+  return { operations: [{ remove: placeOf(gone) }], next: without(document, gone) };
 }
 
 /** Adds one field. A name with a slash makes the groups on the way. */
@@ -426,8 +411,8 @@ export function moveFile(
   const next = within(without(document, gone), to, value);
   return {
     operations: [
-      { move: { from: address(from), to: address(to) } },
-      ...(gone === from ? [] : [{ unset: { path: address(gone) } }]),
+      ...moveSteps(document, [{ from, to }]),
+      ...(gone === from ? [] : [{ remove: placeOf(gone) }]),
     ],
     next,
   };
@@ -436,28 +421,32 @@ export function moveFile(
 /** The server keeps the files of a project without a chosen Schema under this name. */
 export const FILES_ROOT = 'files';
 
-/** The same changes, inside the name that holds the files. */
-export function insideRoot(root: string, operations: readonly DraftYOp[]): DraftYOp[] {
-  const inside = (path: string) => `${draftPathSegment(root)}/${path}`;
-  return operations.map((operation) => {
-    const [[name, fields]] = Object.entries(operation) as [[string, Record<string, unknown>]];
-    const moved = Object.fromEntries(
-      Object.entries(fields).map(([key, value]) => [
-        key,
-        (key === 'path' || key === 'from' || key === 'to') && typeof value === 'string'
-          ? inside(value)
-          : value,
-      ])
-    );
-    return { [name]: moved } as DraftYOp;
-  });
-}
-
 export const tooManyFileChanges = (plan: FolderPlan) => plan.operations.length > OPERATION_LIMIT;
 
 function blocks(document: unknown, keys: string[]) {
   const value = valueAt(document, keys);
   return value !== undefined && !isMapping(value);
+}
+
+/** A new name in the same place is a rename. Folders on the way that are not there yet are added. */
+function moveSteps(
+  document: unknown,
+  moves: readonly { from: string[]; to: string[] }[]
+): DraftYOp[] {
+  const made = new Set<string>();
+  return moves.flatMap(({ from, to }): DraftYOp[] => {
+    const { in: folder, name } = inSection(to);
+    if (folder === inSection(from).in) return [{ rename: placeOf(from), to: name }];
+    const folders: DraftYOp[] = [];
+    for (let length = 1; length < to.length; length++) {
+      const keys = to.slice(0, length);
+      if (valueAt(document, keys) !== undefined || made.has(placeOf(keys))) continue;
+      made.add(placeOf(keys));
+      folders.push({ add: {}, ...inSection(keys) });
+    }
+    const kept = from.at(-1) === name;
+    return [...folders, { move: placeOf(from), in: folder, ...(kept ? {} : { name }) }];
+  });
 }
 
 /** Move a whole folder at once when everything in it went to the same new place. */
@@ -561,5 +550,5 @@ function addedFiles(
     }
     parent[rest.at(-1)!] = file.value;
   }
-  return [...created.values()].map(({ keys, value }) => ({ set: { path: address(keys), value } }));
+  return [...created.values()].map(({ keys, value }) => ({ add: value, ...inSection(keys) }));
 }

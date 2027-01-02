@@ -1,0 +1,225 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import type { YValue } from '../src/types';
+import { applySteps, STEP_ERRORS, type Step, stepsBetween } from '../src/v2';
+import { track } from '../src/v2/node';
+import { findPlace } from '../src/v2/place';
+import { sameValue } from '../src/v2/value';
+import { maker, placesOf, randomSteps, singles } from './v2.random';
+
+interface Case {
+  name: string;
+  document: YValue;
+  steps: Step[];
+  result?: YValue;
+  error?: string;
+  step?: number;
+}
+const spec = parse(readFileSync(join(__dirname, '..', 'yops-v2.yaml'), 'utf-8')) as {
+  words: Record<string, unknown>;
+  errors: Record<string, string>;
+  tests: Case[];
+};
+
+describe('yops-v2.yaml', () => {
+  it.each(spec.tests)('$name', ({ document, steps, result, error, step }) => {
+    const before = structuredClone(document);
+    const done = applySteps(document, steps);
+    expect(document).toEqual(before);
+    if (error) expect(done).toMatchObject({ ok: false, error: { code: error, step: step ?? 0 } });
+    else expect(done).toEqual({ ok: true, document: result });
+  });
+
+  it('describes the five words and every error', () => {
+    expect(Object.keys(spec.words)).toEqual(['set', 'add', 'remove', 'rename', 'move']);
+    expect(Object.keys(spec.errors)).toEqual([...STEP_ERRORS]);
+    const tested = new Set(spec.tests.map((test) => test.error));
+    // JSON and YAML files cannot hold such a value, so it is tested below.
+    expect(STEP_ERRORS.filter((code) => !tested.has(code))).toEqual([]);
+  });
+});
+
+describe('messages', () => {
+  const message = (document: YValue, step: unknown) => {
+    const done = applySteps(document, [step]);
+    return done.ok ? undefined : done.error.message;
+  };
+  it('helps with a spelling mistake and with a number written as text', () => {
+    expect(message({ trip: { budget: 1 } }, { remove: '/trip/bugdet' })).toContain(
+      'Did you mean "budget"?'
+    );
+    expect(message({ l: [{ id: '1' }] }, { remove: '/l/[id=1]' })).toContain(
+      'Did you mean [id="1"]?'
+    );
+  });
+});
+
+describe('values that cannot be saved', () => {
+  const loop: Record<string, unknown> = {};
+  loop.self = loop;
+  let deep: unknown = 1;
+  for (let level = 0; level < 300; level++) deep = [deep];
+  it.each([
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    new Date(),
+    () => 1,
+    undefined,
+    loop,
+    deep,
+    1n,
+  ])('refuses value %#', (value) => {
+    expect(applySteps({ a: 1 }, [{ set: '/a', to: { inside: value } }]).ok).toBe(false);
+    expect(applySteps({ a: value }, []).ok).toBe(false);
+  });
+  it('refuses a result that is too deep, built in several steps', () => {
+    let half: unknown = {};
+    for (let level = 0; level < 150; level++) half = { x: half };
+    const place = `/a${'/x'.repeat(150)}`;
+    const done = applySteps({ a: half, b: half }, [{ move: '/b', in: place }]);
+    expect(done).toMatchObject({ ok: false, error: { code: 'INVALID_VALUE' } });
+  });
+  it('treats __proto__ as an ordinary name', () => {
+    const document = JSON.parse('{"a":1}');
+    const done = applySteps(document, [
+      { add: { admin: true }, in: '', name: '__proto__' },
+      { rename: '/a', to: 'constructor' },
+    ]);
+    expect(JSON.stringify(done.ok && done.document)).toBe(
+      '{"constructor":1,"__proto__":{"admin":true}}'
+    );
+    expect(({} as { admin?: boolean }).admin).toBeUndefined();
+    expect(applySteps({}, [{ remove: '/toString' }]).ok).toBe(false);
+  });
+});
+
+const itemKey = () => undefined;
+
+describe('random documents', { timeout: 30_000 }, () => {
+  it('finds every place by its written name', () => {
+    for (let seed = 0; seed < 1500; seed++) {
+      const document = maker(seed).fields(3);
+      for (const place of placesOf(document)) {
+        const found = findPlace(track(document).root, place);
+        if ('code' in found) throw new Error(`${seed} ${place} ${found.message}`);
+      }
+    }
+  });
+
+  it('turns any two documents into steps that give exactly the second one', () => {
+    for (let seed = 0; seed < 1500; seed++) {
+      const make = maker(seed);
+      const before = make.fields(3);
+      // Half of the pairs are one document that was edited, and half have nothing in common.
+      const edited =
+        seed % 2
+          ? make.fields(3)
+          : randomSteps(seed, before, 4).reduce<YValue>((document, step) => {
+              const done = applySteps(document, [step]);
+              return done.ok ? done.document : document;
+            }, before);
+      for (const options of [{}, { itemKey: () => 'id' }, { itemKey }]) {
+        const steps = stepsBetween(before, edited, options);
+        const done = applySteps(before, steps);
+        if (!done.ok || !sameValue(done.document, edited))
+          throw new Error(JSON.stringify({ seed, before, edited, steps, done }));
+        if (!steps.length !== sameValue(before, edited)) throw new Error(`Empty: ${seed}`);
+      }
+    }
+  });
+
+  it('never loses, doubles or changes a value with move or rename of a field', () => {
+    const count = { move: 0, rename: 0 };
+    for (let seed = 0; seed < 3000; seed++) {
+      const document = maker(seed).fields(3);
+      for (const step of randomSteps(seed, document, 6)) {
+        const word = Object.keys(step)[0] as keyof typeof count;
+        if (!(word in count)) continue;
+        if ('rename' in step && step.rename.endsWith(']')) continue;
+        const done = applySteps(document, [step]);
+        if (!done.ok) continue;
+        count[word]++;
+        expect(singles(done.document)).toEqual(singles(document));
+      }
+    }
+    for (const times of Object.values(count)) expect(times).toBeGreaterThan(100);
+  });
+
+  it('does all steps or none, gives the same answer twice, and never changes its input', () => {
+    for (let seed = 0; seed < 1000; seed++) {
+      const document = maker(seed).fields(3);
+      const copy = structuredClone(document);
+      const steps = randomSteps(seed, document, 3);
+      const text = JSON.stringify(steps);
+      const all = applySteps(document, steps);
+      expect(applySteps(document, steps)).toEqual(all);
+      expect(document).toEqual(copy);
+      expect(JSON.stringify(steps)).toBe(text);
+      let one: YValue = document;
+      const failed = steps.findIndex((step) => {
+        const done = applySteps(one, [step]);
+        if (done.ok) one = done.document;
+        return !done.ok;
+      });
+      if (all.ok) expect([failed, one]).toEqual([-1, all.document]);
+      else expect(all.error.step).toBe(failed);
+    }
+  });
+
+  it('answers broken steps with an error and never throws', () => {
+    for (let seed = 0; seed < 2000; seed++) {
+      const { next, pick, value, fields } = maker(seed);
+      const words = ['set', 'add', 'remove', 'rename', 'move'];
+      const keys = ['to', 'was', 'in', 'name', 'before', 'after', 'x'];
+      const any = () =>
+        next() < 0.5 ? pick(['/a', '', '/', '/~', '/[', '/[=]', '/b/-1']) : value(1);
+      const step = Object.fromEntries(
+        [pick(words), ...keys.filter(() => next() < 0.3)].map((key) => [key, any()])
+      );
+      const done = applySteps(fields(2), [next() < 0.05 ? any() : step]);
+      if (!done.ok) expect(STEP_ERRORS).toContain(done.error.code);
+    }
+  });
+});
+
+describe('a file that was edited with another tool', () => {
+  const days = ['Kyoto', 'Nara', 'Osaka', 'Kobe'].map((city, index) => ({
+    date: `2027-04-1${index}`,
+    city,
+  }));
+  const byDate = { itemKey: (list: string) => (list === '/days' ? 'date' : undefined) };
+  it('writes one step for one moved, added or changed item', () => {
+    const [first, second, third, last] = days as [
+      (typeof days)[0],
+      (typeof days)[0],
+      (typeof days)[0],
+      (typeof days)[0],
+    ];
+    const steps = (after: YValue) => stepsBetween({ days }, { days: after }, byDate);
+    expect(steps([last, first, second, third])).toEqual([
+      { move: '/days/[date=2027-04-13]', before: '/days/[date=2027-04-10]' },
+    ]);
+    expect(steps([first, { date: 'x', city: 'Uji' }, second, third, last])).toEqual([
+      { add: { date: 'x', city: 'Uji' }, in: '/days', after: '/days/[date=2027-04-10]' },
+    ]);
+    expect(steps([...days, { date: 'x', city: 'Uji' }])).toEqual([
+      { add: { date: 'x', city: 'Uji' }, in: '/days' },
+    ]);
+    expect(steps([first, { ...second, city: 'Uji' }, third, last])).toEqual([
+      { set: '/days/[date=2027-04-11]/city', to: 'Uji', was: 'Nara' },
+    ]);
+  });
+  it('writes a sorted list as the fewest moves', () => {
+    expect(stepsBetween(['Osaka', 'Kyoto', 'Nara'], ['Kyoto', 'Nara', 'Osaka'])).toEqual([
+      { move: '/[=Osaka]', after: '/[=Nara]' },
+    ]);
+  });
+  it('does not guess a rename', () => {
+    expect(stepsBetween({ hotel: { price: 90 } }, { stay: { price: 90 } })).toEqual([
+      { remove: '/hotel' },
+      { add: { price: 90 }, in: '', name: 'stay' },
+    ]);
+  });
+});

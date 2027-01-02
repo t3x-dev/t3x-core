@@ -263,20 +263,6 @@ declare function canonicalJson(value: YValue): string;
 declare function compareYValues(a: YValue, b: YValue): number;
 
 /**
- * @yops-dev/core — Op Category Classification
- *
- * Classifies a YOp into one of four categories using the spec.
- * Initialized via initClassify() at bootstrap; falls back to 'dtl'.
- *
- * Op-key resolution is shared with the engine via `opShape.resolveOpName`
- * so a `source`-first op like `{ source, set: ... }` classifies as DML
- * (the engine applies it as `set`), not as DTL via the `source` literal.
- */
-
-type YOpCategory = 'ddl' | 'dml' | 'dtl' | 'dcl';
-declare function classifyYOp(op: YOp): YOpCategory;
-
-/**
  * @yops-dev/core — OpRegistry
  *
  * Maps op names to handler functions, validated against a YOpsSpec.
@@ -479,200 +465,6 @@ declare function parsePath(path: string): PathSegment[];
  * Returns undefined if any segment cannot be followed.
  */
 declare function resolvePath(doc: YValue, path: string): YValue | undefined;
-
-declare const YOPS_V1_SPEC_DIGEST_DOMAIN: "t3x-yops-driver-spec-v1";
-declare const YOPS_V1_SPEC_DIGEST: "sha256:2856688a25ab990f37019d10c0119a9967a0fb5f469c177d5f3e59ff1e508f37";
-declare const YOPS_OPS_V1_PROFILE_ID: "yops.ops.v1";
-declare const YOPS_PRIMITIVE_V2_CANDIDATE_PROFILE_ID: "yops.primitives.v2-candidate";
-declare const YOPS_V1_FROZEN_OPERATION_NAMES: readonly ["define", "drop", "rename", "set", "unset", "populate", "append", "move", "clone", "nest", "split", "fold", "merge", "sort", "unique", "pick", "omit", "assert"];
-declare const YOPS_PRIMITIVE_OPERATION_NAMES: readonly ["assert", "set", "unset"];
-type YOpsV1OperationName = (typeof YOPS_V1_FROZEN_OPERATION_NAMES)[number];
-type YOpsPrimitiveOperationName = (typeof YOPS_PRIMITIVE_OPERATION_NAMES)[number];
-type YOpsRecipeProfileId = typeof YOPS_OPS_V1_PROFILE_ID | typeof YOPS_PRIMITIVE_V2_CANDIDATE_PROFILE_ID;
-interface YOpsRecipeProfile {
-    readonly id: YOpsRecipeProfileId;
-    readonly status: 'frozen' | 'experimental';
-    readonly operationNames: readonly YOpsV1OperationName[];
-    readonly specDigestDomain: typeof YOPS_V1_SPEC_DIGEST_DOMAIN;
-    readonly specDigest: typeof YOPS_V1_SPEC_DIGEST;
-    readonly notes: readonly string[];
-}
-declare const YOPS_RECIPE_PROFILES: readonly [Readonly<{
-    id: "yops.ops.v1";
-    status: "frozen";
-    operationNames: readonly ["define", "drop", "rename", "set", "unset", "populate", "append", "move", "clone", "nest", "split", "fold", "merge", "sort", "unique", "pick", "omit", "assert"];
-    specDigestDomain: "t3x-yops-driver-spec-v1";
-    specDigest: "sha256:2856688a25ab990f37019d10c0119a9967a0fb5f469c177d5f3e59ff1e508f37";
-    notes: readonly string[];
-}>, Readonly<{
-    id: "yops.primitives.v2-candidate";
-    status: "experimental";
-    operationNames: readonly ["assert", "set", "unset"];
-    specDigestDomain: "t3x-yops-driver-spec-v1";
-    specDigest: "sha256:2856688a25ab990f37019d10c0119a9967a0fb5f469c177d5f3e59ff1e508f37";
-    notes: readonly string[];
-}>];
-declare const YOPS_RECIPE_REPLACE_PATH_ID: "yops.recipe.replace-path.v1";
-declare const YOPS_RECIPE_CLONE_PATH_ID: "yops.recipe.clone-path.v1";
-declare const YOPS_RECIPE_MOVE_PATH_ID: "yops.recipe.move-path.v1";
-declare const YOPS_RECIPE_RENAME_MAPPING_KEY_ID: "yops.recipe.rename-mapping-key.v1";
-declare const YOPS_RECIPE_APPEND_SEQUENCE_ITEM_ID: "yops.recipe.append-sequence-item.v1";
-declare const YOPS_RECIPE_PICK_MAPPING_KEYS_ID: "yops.recipe.pick-mapping-keys.v1";
-declare const YOPS_RECIPE_OMIT_MAPPING_KEYS_ID: "yops.recipe.omit-mapping-keys.v1";
-declare const YOPS_RECIPE_POPULATE_MAPPING_ID: "yops.recipe.populate-mapping.v1";
-declare const YOPS_RECIPE_NEST_MAPPING_KEYS_ID: "yops.recipe.nest-mapping-keys.v1";
-declare const YOPS_RECIPE_SPLIT_MAPPING_GROUPS_ID: "yops.recipe.split-mapping-groups.v1";
-declare const YOPS_RECIPE_FOLD_MAPPING_CHILD_ID: "yops.recipe.fold-mapping-child.v1";
-declare const YOPS_RECIPE_MERGE_MAPPING_KEYS_ID: "yops.recipe.merge-mapping-keys.v1";
-declare const YOPS_RECIPE_SORT_SEQUENCE_ID: "yops.recipe.sort-sequence.v1";
-declare const YOPS_RECIPE_UNIQUE_SEQUENCE_ID: "yops.recipe.unique-sequence.v1";
-declare const YOPS_RECIPE_INVOCATION_SCHEMA: "t3x.dev/yops-recipe-invocation/v1";
-declare const YOPS_RECIPE_EXPANSION_SCHEMA: "t3x.dev/yops-recipe-expansion/v1";
-interface YOpsPresentPathValue {
-    readonly state: 'present';
-    readonly value: YValue;
-}
-interface YOpsAbsentPathValue {
-    readonly state: 'absent';
-}
-type YOpsPathValue = YOpsPresentPathValue | YOpsAbsentPathValue;
-interface CompileYOpsPathReplacementInput {
-    readonly path: string;
-    readonly base: YOpsPathValue;
-    readonly target: YOpsPathValue;
-}
-interface CompileYOpsPathCloneInput {
-    readonly from: string;
-    readonly to: string;
-    readonly source: YOpsPresentPathValue;
-    readonly destination: YOpsAbsentPathValue;
-}
-interface CompileYOpsPathMoveInput extends CompileYOpsPathCloneInput {
-}
-interface CompileYOpsMappingKeyRenameInput {
-    readonly path: string;
-    readonly base: YOpsPresentPathValue;
-    readonly from: string;
-    readonly to: string;
-}
-interface CompileYOpsSequenceAppendInput {
-    readonly path: string;
-    readonly base: YOpsPresentPathValue;
-    readonly value: YValue;
-}
-interface CompileYOpsMappingKeyOmitInput {
-    readonly path: string;
-    readonly base: YOpsPresentPathValue;
-    readonly keys: readonly string[];
-}
-interface CompileYOpsMappingKeyPickInput extends CompileYOpsMappingKeyOmitInput {
-}
-interface CompileYOpsMappingPopulateInput {
-    readonly path: string;
-    readonly base: YOpsPresentPathValue;
-    readonly values: Readonly<Record<string, YValue>>;
-}
-interface CompileYOpsMappingNestInput {
-    readonly path: string;
-    readonly base: YOpsPresentPathValue;
-    readonly keys: readonly string[];
-    readonly under: string;
-}
-interface CompileYOpsMappingSplitInput {
-    readonly path: string;
-    readonly base: YOpsPresentPathValue;
-    readonly into: Readonly<Record<string, readonly string[]>>;
-}
-interface CompileYOpsMappingFoldInput {
-    readonly path: string;
-    readonly parentPath: string;
-    readonly parentBase: YOpsPresentPathValue;
-}
-interface CompileYOpsMappingMergeInput {
-    readonly path: string;
-    readonly base: YOpsPresentPathValue;
-    readonly keys: readonly string[];
-    readonly into: string;
-}
-interface CompileYOpsSequenceSortInput {
-    readonly path: string;
-    readonly base: YOpsPresentPathValue;
-    readonly by?: string;
-    readonly order?: 'asc' | 'desc';
-}
-interface CompileYOpsSequenceUniqueInput {
-    readonly path: string;
-    readonly base: YOpsPresentPathValue;
-    readonly by?: string;
-}
-type YOpsRecipeId = typeof YOPS_RECIPE_REPLACE_PATH_ID | typeof YOPS_RECIPE_CLONE_PATH_ID | typeof YOPS_RECIPE_MOVE_PATH_ID | typeof YOPS_RECIPE_RENAME_MAPPING_KEY_ID | typeof YOPS_RECIPE_APPEND_SEQUENCE_ITEM_ID | typeof YOPS_RECIPE_PICK_MAPPING_KEYS_ID | typeof YOPS_RECIPE_OMIT_MAPPING_KEYS_ID | typeof YOPS_RECIPE_POPULATE_MAPPING_ID | typeof YOPS_RECIPE_NEST_MAPPING_KEYS_ID | typeof YOPS_RECIPE_SPLIT_MAPPING_GROUPS_ID | typeof YOPS_RECIPE_FOLD_MAPPING_CHILD_ID | typeof YOPS_RECIPE_MERGE_MAPPING_KEYS_ID | typeof YOPS_RECIPE_SORT_SEQUENCE_ID | typeof YOPS_RECIPE_UNIQUE_SEQUENCE_ID;
-type YOpsRecipeInput = CompileYOpsPathReplacementInput | CompileYOpsPathCloneInput | CompileYOpsPathMoveInput | CompileYOpsMappingKeyRenameInput | CompileYOpsSequenceAppendInput | CompileYOpsMappingKeyOmitInput | CompileYOpsMappingKeyPickInput | CompileYOpsMappingPopulateInput | CompileYOpsMappingNestInput | CompileYOpsMappingSplitInput | CompileYOpsMappingFoldInput | CompileYOpsMappingMergeInput | CompileYOpsSequenceSortInput | CompileYOpsSequenceUniqueInput;
-interface YOpsRecipeCompiler {
-    readonly id: YOpsRecipeId;
-    readonly profile: typeof YOPS_PRIMITIVE_V2_CANDIDATE_PROFILE_ID;
-    readonly description: string;
-    readonly outputOperationNames: readonly YOpsPrimitiveOperationName[];
-    compile(input: YOpsRecipeInput): readonly YOp[];
-}
-interface YOpsRecipeInvocation {
-    readonly schema: typeof YOPS_RECIPE_INVOCATION_SCHEMA;
-    readonly recipeId: YOpsRecipeId;
-    readonly profile: typeof YOPS_PRIMITIVE_V2_CANDIDATE_PROFILE_ID;
-    readonly input: YOpsRecipeInput;
-    readonly why?: string;
-}
-interface YOpsRecipeExpansion {
-    readonly schema: typeof YOPS_RECIPE_EXPANSION_SCHEMA;
-    readonly recipeId: YOpsRecipeId;
-    readonly profile: typeof YOPS_PRIMITIVE_V2_CANDIDATE_PROFILE_ID;
-    readonly outputOperationNames: readonly YOpsPrimitiveOperationName[];
-    readonly operationCount: number;
-    readonly operations: readonly YOp[];
-}
-interface CompileYOpsRecipeInvocationResult {
-    readonly invocation: YOpsRecipeInvocation;
-    readonly invocationCanonicalJson: string;
-    readonly expansion: YOpsRecipeExpansion;
-    readonly expansionCanonicalJson: string;
-    readonly operations: readonly YOp[];
-}
-interface CompileYOpsRecipeInvocationsResult {
-    readonly expansions: readonly CompileYOpsRecipeInvocationResult[];
-    readonly operations: readonly YOp[];
-}
-interface CompileYOpsOperationsToPrimitiveProfileResult {
-    readonly expansions: readonly CompileYOpsRecipeInvocationResult[];
-    readonly operations: readonly YOp[];
-    readonly retainedOperationNames: readonly YOpsV1OperationName[];
-}
-declare function compileYOpsPathReplacement(input: CompileYOpsPathReplacementInput): readonly YOp[];
-declare function compileYOpsPathClone(input: CompileYOpsPathCloneInput): readonly YOp[];
-declare function compileYOpsPathMove(input: CompileYOpsPathMoveInput): readonly YOp[];
-declare function compileYOpsMappingKeyRename(input: CompileYOpsMappingKeyRenameInput): readonly YOp[];
-declare function compileYOpsMappingKeyPick(input: CompileYOpsMappingKeyPickInput): readonly YOp[];
-declare function compileYOpsSequenceAppend(input: CompileYOpsSequenceAppendInput): readonly YOp[];
-declare function compileYOpsMappingKeyOmit(input: CompileYOpsMappingKeyOmitInput): readonly YOp[];
-declare function compileYOpsMappingPopulate(input: CompileYOpsMappingPopulateInput): readonly YOp[];
-declare function compileYOpsMappingNest(input: CompileYOpsMappingNestInput): readonly YOp[];
-declare function compileYOpsMappingSplit(input: CompileYOpsMappingSplitInput): readonly YOp[];
-declare function compileYOpsMappingFold(input: CompileYOpsMappingFoldInput): readonly YOp[];
-declare function compileYOpsMappingMerge(input: CompileYOpsMappingMergeInput): readonly YOp[];
-declare function compileYOpsSequenceSort(input: CompileYOpsSequenceSortInput): readonly YOp[];
-declare function compileYOpsSequenceUnique(input: CompileYOpsSequenceUniqueInput): readonly YOp[];
-declare function listYOpsRecipeCompilers(): readonly YOpsRecipeCompiler[];
-declare function getYOpsRecipeCompiler(id: string): YOpsRecipeCompiler | undefined;
-declare function compileYOpsRecipe(id: YOpsRecipeId, input: YOpsRecipeInput): readonly YOp[];
-declare function createYOpsRecipeInvocation(recipeId: YOpsRecipeId, input: YOpsRecipeInput, options?: {
-    readonly why?: string;
-}): YOpsRecipeInvocation;
-declare function canonicalYOpsRecipeInvocation(invocation: YOpsRecipeInvocation): string;
-declare function canonicalYOpsRecipeExpansion(expansion: YOpsRecipeExpansion): string;
-declare function compileYOpsRecipeInvocation(invocation: YOpsRecipeInvocation): CompileYOpsRecipeInvocationResult;
-declare function compileYOpsRecipeInvocations(invocations: readonly YOpsRecipeInvocation[]): CompileYOpsRecipeInvocationsResult;
-declare function compileYOpsOperationsToPrimitiveProfile(input: {
-    readonly base: YValue;
-    readonly operations: readonly YOp[];
-}): CompileYOpsOperationsToPrimitiveProfileResult;
 
 /**
  * @yops-dev/core — Zod Schema Validation
@@ -1094,6 +886,129 @@ interface ValidationResult {
 }
 declare function validateOps(ops: unknown[]): ValidationResult;
 
+type Scalar = string | number | boolean | null;
+
+/**
+ * A place is a JSON Pointer (RFC 6901). Inside a list, a step may also name the item:
+ * `[date=2027-04-10]` is the item whose field `date` has that value, and `[=spring]` is that text.
+ */
+type Place = string;
+type PlaceProblem = {
+    code: 'INVALID_PLACE' | 'NOT_FOUND' | 'NOT_UNIQUE';
+    message: string;
+};
+interface ItemName {
+    /** The field that names the item. Empty when the item is a plain value and names itself. */
+    field: string | null;
+    value: Scalar;
+}
+declare const fieldStep: (name: string) => string;
+declare function itemStep({ field, value }: ItemName): string;
+/** Reads `[field=value]`. The step is already unescaped. */
+declare function readItemStep(step: string): ItemName | undefined;
+declare function readPlace(place: unknown): {
+    steps: string[];
+} | PlaceProblem;
+
+interface ItemKeys {
+    /** The field that names the items of the list at this place, from the schema. */
+    itemKey?: (list: Place) => string | undefined;
+}
+
+/** The five words. A change is a list of them, done in order: all of them, or none. */
+type Step = {
+    set: Place;
+    to: YValue;
+    was?: YValue;
+} | {
+    add: YValue;
+    in: Place;
+    name?: string;
+    before?: Place;
+    after?: Place;
+} | {
+    remove: Place;
+    was?: YValue;
+} | {
+    rename: Place;
+    to: Scalar;
+} | {
+    move: Place;
+    in?: Place;
+    name?: string;
+    before?: Place;
+    after?: Place;
+};
+declare const STEP_ERRORS: readonly ["INVALID_STEP", "INVALID_PLACE", "INVALID_VALUE", "NOT_FOUND", "NOT_UNIQUE", "ALREADY_EXISTS", "WRONG_KIND", "WAS_DIFFERENT", "INSIDE_ITSELF"];
+type StepErrorCode = (typeof STEP_ERRORS)[number];
+interface StepError {
+    code: StepErrorCode;
+    /** The number of the step that failed, from 0. Missing when the document itself is refused. */
+    step?: number;
+    message: string;
+}
+type StepsResult = {
+    ok: true;
+    document: YValue;
+} | {
+    ok: false;
+    error: StepError;
+};
+/** The words and the fields that each one needs or may have. */
+declare const STEP_WORDS: Readonly<Record<string, {
+    needs: string[];
+    may: string[];
+}>>;
+/** What is wrong with a step that no document can correct, such as a missing field. */
+declare function stepProblem(step: unknown): {
+    code: StepErrorCode;
+    message: string;
+} | undefined;
+/** Repeats the steps on a copy. The same document and steps always give the same answer. */
+declare function applySteps(document: unknown, steps: readonly unknown[]): StepsResult;
+
+/**
+ * Writes the difference between two documents as steps, for a file that was edited elsewhere.
+ * It never writes `rename`, because two documents cannot show what a person meant.
+ */
+declare function stepsBetween(before: YValue, after: YValue, { itemKey }?: ItemKeys): Step[];
+
+/** True for one of the five words. An operation of version 1 has an object behind its name. */
+declare function isStep(value: unknown): value is Step;
+type StepsFromOperations = {
+    ok: true;
+    steps: Step[];
+    document: YValue;
+} | {
+    ok: false;
+    index: number;
+    code: string;
+    message: string;
+};
+/**
+ * Writes operations of version 1 as the five words, with the same result. Renames and moves stay
+ * what they are. Everything else is written as the difference that it makes.
+ */
+declare function stepsFromOperations(document: YValue, operations: readonly (YOp | Step)[], options?: ItemKeys): StepsFromOperations;
+
+/**
+ * A place as a path of version 1, for pages and records that still name things that way. An item
+ * that such a path cannot name is shown by its list.
+ */
+declare function pathOfPlace(place: Place): string;
+/** A path of version 1 as a place. Its item names are text, as they are written in the path. */
+declare function placeOfPath(path: string): Place;
+/**
+ * Where a field was and is after a rename or a move. Nothing for other steps, and nothing for an
+ * item of a list, because its new number depends on the document.
+ */
+declare function relocationOfStep(step: Step): {
+    from: Place;
+    to: Place;
+} | undefined;
+/** The places that a step touches, as paths of version 1. */
+declare function pathsOfStep(step: Step): string[];
+
 /**
  * @yops-dev/core — YOps document validator
  *
@@ -1203,5 +1118,5 @@ declare const spec: YOpsSpec;
 /** The initialized op registry. */
 declare const registry: OpRegistry;
 
-export { type AppendOp, type AssertOp, type CloneOp, type CompileYOpsMappingFoldInput, type CompileYOpsMappingKeyOmitInput, type CompileYOpsMappingKeyPickInput, type CompileYOpsMappingKeyRenameInput, type CompileYOpsMappingMergeInput, type CompileYOpsMappingNestInput, type CompileYOpsMappingPopulateInput, type CompileYOpsMappingSplitInput, type CompileYOpsOperationsToPrimitiveProfileResult, type CompileYOpsPathCloneInput, type CompileYOpsPathMoveInput, type CompileYOpsPathReplacementInput, type CompileYOpsRecipeInvocationResult, type CompileYOpsRecipeInvocationsResult, type CompileYOpsSequenceAppendInput, type CompileYOpsSequenceSortInput, type CompileYOpsSequenceUniqueInput, type DefineOp, type DropOp, type FieldSpec, type FoldOp, type MergeOp, type MoveOp, type NestOp, type OmitOp, type OpHandler, OpRegistry, type OpResult, type OpSpec, type ParsePathResult, type ParseResult, type PathFields, type PathSegment, type PickOp, type PopulateOp, type RenameOp, type SetOp, type SortOp, type SplitOp, type StabilityStatus, type TestCase, type UniqueOp, type UnsetOp, type ValidationResult, type YDocument, YOPS_DIAGNOSTIC_CODES, YOPS_ERRORS, YOPS_OPS_V1_PROFILE_ID, YOPS_PRIMITIVE_OPERATION_NAMES, YOPS_PRIMITIVE_V2_CANDIDATE_PROFILE_ID, YOPS_RECIPE_APPEND_SEQUENCE_ITEM_ID, YOPS_RECIPE_CLONE_PATH_ID, YOPS_RECIPE_EXPANSION_SCHEMA, YOPS_RECIPE_FOLD_MAPPING_CHILD_ID, YOPS_RECIPE_INVOCATION_SCHEMA, YOPS_RECIPE_MERGE_MAPPING_KEYS_ID, YOPS_RECIPE_MOVE_PATH_ID, YOPS_RECIPE_NEST_MAPPING_KEYS_ID, YOPS_RECIPE_OMIT_MAPPING_KEYS_ID, YOPS_RECIPE_PICK_MAPPING_KEYS_ID, YOPS_RECIPE_POPULATE_MAPPING_ID, YOPS_RECIPE_PROFILES, YOPS_RECIPE_RENAME_MAPPING_KEY_ID, YOPS_RECIPE_REPLACE_PATH_ID, YOPS_RECIPE_SORT_SEQUENCE_ID, YOPS_RECIPE_SPLIT_MAPPING_GROUPS_ID, YOPS_RECIPE_UNIQUE_SEQUENCE_ID, YOPS_V1_FROZEN_OPERATION_NAMES, YOPS_V1_SPEC_DIGEST, YOPS_V1_SPEC_DIGEST_DOMAIN, type YOp, type YOpCategory, YOpSchema, type YOpsAbsentPathValue, type YOpsDiagnostic, type YOpsDiagnosticCode, type YOpsError, type YOpsErrorCode, type YOpsPathValue, type YOpsPresentPathValue, type YOpsPrimitiveOperationName, type YOpsRecipeCompiler, type YOpsRecipeExpansion, type YOpsRecipeId, type YOpsRecipeInput, type YOpsRecipeInvocation, type YOpsRecipeProfile, type YOpsRecipeProfileId, type YOpsResult, type YOpsSpec, type YOpsV1OperationName, type YOpsWarning, type YValue, applyYOps, canonicalJson, canonicalKey, canonicalYOpsRecipeExpansion, canonicalYOpsRecipeInvocation, classifyYOp, compareCodepoints, compareYValues, compileYOpsMappingFold, compileYOpsMappingKeyOmit, compileYOpsMappingKeyPick, compileYOpsMappingKeyRename, compileYOpsMappingMerge, compileYOpsMappingNest, compileYOpsMappingPopulate, compileYOpsMappingSplit, compileYOpsOperationsToPrimitiveProfile, compileYOpsPathClone, compileYOpsPathMove, compileYOpsPathReplacement, compileYOpsRecipe, compileYOpsRecipeInvocation, compileYOpsRecipeInvocations, compileYOpsSequenceAppend, compileYOpsSequenceSort, compileYOpsSequenceUnique, createEngine, createYOpsRecipeInvocation, formatYOps, getYOpsRecipeCompiler, listYOpsRecipeCompilers, parsePath, parseSpec, parseYOpsYaml, registerAllHandlers, registry, resolvePath, spec, tryParsePath, validateOps, validateYOpsOps, validateYOpsYaml };
+export { type AppendOp, type AssertOp, type CloneOp, type DefineOp, type DropOp, type FieldSpec, type FoldOp, type ItemKeys, type MergeOp, type MoveOp, type NestOp, type OmitOp, type OpHandler, OpRegistry, type OpResult, type OpSpec, type ParsePathResult, type ParseResult, type PathFields, type PathSegment, type PickOp, type Place, type PopulateOp, type RenameOp, STEP_ERRORS, STEP_WORDS, type SetOp, type SortOp, type SplitOp, type StabilityStatus, type Step, type StepError, type StepErrorCode, type StepsFromOperations, type StepsResult, type TestCase, type UniqueOp, type UnsetOp, type ValidationResult, type YDocument, YOPS_DIAGNOSTIC_CODES, YOPS_ERRORS, type YOp, YOpSchema, type YOpsDiagnostic, type YOpsDiagnosticCode, type YOpsError, type YOpsErrorCode, type YOpsResult, type YOpsSpec, type YOpsWarning, type YValue, applySteps, applyYOps, canonicalJson, canonicalKey, compareCodepoints, compareYValues, createEngine, fieldStep, formatYOps, isStep, itemStep, parsePath, parseSpec, parseYOpsYaml, pathOfPlace, pathsOfStep, placeOfPath, readItemStep, readPlace, registerAllHandlers, registry, relocationOfStep, resolvePath, spec, stepProblem, stepsBetween, stepsFromOperations, tryParsePath, validateOps, validateYOpsOps, validateYOpsYaml };
 ```
