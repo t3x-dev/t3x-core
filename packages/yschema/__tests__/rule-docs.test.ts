@@ -1,6 +1,6 @@
 import { load } from 'js-yaml';
 import { describe, expect, it } from 'vitest';
-import { ruleDocs, shortYaml } from '../src/docs';
+import { ruleDocs, shortYaml } from '../src/rule-docs';
 import { normalizeYSchemaObject, validateTree, type YSchema } from '../src/index';
 
 /** What the two rules look at beside the values. */
