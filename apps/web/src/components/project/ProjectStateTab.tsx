@@ -2389,6 +2389,7 @@ function StateFieldTracePanel({
         repositoryPath={repositoryPath}
         readParent={readParent}
         returnTo={returnTo}
+        drafted={drafted}
         rule={
           committedSchema && !committedSchema.loading
             ? {

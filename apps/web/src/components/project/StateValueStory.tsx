@@ -13,7 +13,10 @@ export function StateValueStory({
   onHistory,
   raiseHref,
   ...story
-}: Pick<ComponentProps<typeof ValueStory>, 'repositoryPath' | 'returnTo' | 'rule' | 'flush'> & {
+}: Pick<
+  ComponentProps<typeof ValueStory>,
+  'repositoryPath' | 'returnTo' | 'rule' | 'flush' | 'drafted'
+> & {
   head: ApiCommit;
   path: string;
   readParent: (hash: string, projectId: string) => Promise<ApiCommit>;
