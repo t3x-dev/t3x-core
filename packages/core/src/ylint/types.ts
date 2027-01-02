@@ -5,15 +5,12 @@
  * contract validation lives in @t3x-dev/yschema.
  */
 
-import type { YOp } from '@t3x-dev/yops';
-
 export interface LintWarning {
   form: 1 | 2 | 3 | 4;
   rule: string;
   path: string;
   message: string;
   severity: 'error' | 'warn' | 'info';
-  fix?: YOp[];
 }
 
 export interface LintResult {

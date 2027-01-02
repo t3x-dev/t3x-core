@@ -92,7 +92,7 @@ function isFlat(value: { [key: string]: Value }) {
 }
 
 export function versionLine(digest: string) {
-  return `Approved version ${digest.slice(7, 14)}`;
+  return `Version ${digest.slice(7, 14)}`;
 }
 
 // ---- Markdown ----

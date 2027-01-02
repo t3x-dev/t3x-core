@@ -55,6 +55,7 @@ import { commitDistances } from './commit-distances';
 import { isOwnProposal } from './own-proposal';
 import {
   followMoves,
+  lineUpMoves,
   movedApart,
   movesBetweenCommits,
   movesOfShared,
@@ -368,61 +369,41 @@ interface RepositoryMergeContext {
   target: VerifiedTransitionCommitGraph;
   mergeBaseState: State;
   mergeBaseDigest: string | null;
+  lined: { base: State; source: State; target: State };
   content: ReturnType<typeof mergeContentInputs>;
   prepared: MergeResult;
   validatePaths: ReturnType<typeof prepareCheckedMerge>['validatePaths'];
   schema: RepositoryMergedSchema | null;
 }
 
-/**
- * The pinned merge drivers compare fixed paths. If one branch moved an entry that the other branch
- * edited, they would leave part of it at the old path, so stop and say how to line the branches up.
- */
-function assertMergeKeepsMovedEntries(
+/** The versions as they are compared, with everything that one side moved at its new place. */
+function lineUpStates(
   stored: { base: State; source: State; target: State },
-  sourceMoves: readonly RecordedMove[],
-  targetMoves: readonly RecordedMove[]
-) {
-  if (!sourceMoves.length && !targetMoves.length) return;
-  const read = (state: State) => ({ value: writtenDocument(state.value as DraftDocument) });
-  const states = {
-    base: read(stored.base),
-    source: read(stored.source),
-    target: read(stored.target),
-  };
-  const apart = movedApart(
-    movesOfShared(states.base.value, sourceMoves),
-    movesOfShared(states.base.value, targetMoves)
-  );
+  source: readonly RecordedMove[],
+  target: readonly RecordedMove[]
+): { base: State; source: State; target: State } {
+  if (!source.length && !target.length) return stored;
+  const base = writtenDocument(stored.base.value as DraftDocument);
+  const apart = movedApart(movesOfShared(base, source), movesOfShared(base, target));
   if (apart)
     throw new RepositoryMergeInvalidError(
       `"${apart.from}" was moved to "${apart.left}" on the source branch and to "${apart.right}" on the target branch. Move it to the same path on both, then merge again.`
     );
-  const check = (
-    moves: readonly RecordedMove[],
-    other: { value: unknown },
-    moved: string,
-    edited: string
-  ) => {
-    for (const [index, move] of moves.entries()) {
-      const from = traceMoves(moves.slice(0, index), move.from);
-      const to = followMoves(moves, from);
-      const before = valueAtKeys(states.base.value, from);
-      const after = valueAtKeys(other.value, from);
-      if (
-        before === undefined ||
-        after === undefined ||
-        writtenMovePath(from) === writtenMovePath(to) ||
-        isDeepStrictEqual(before, after)
-      )
-        continue;
-      throw new RepositoryMergeInvalidError(
-        `"${writtenMovePath(from)}" was moved to "${writtenMovePath(to)}" on the ${moved} branch and edited at its old path on the ${edited} branch. Move it to the new path on the ${edited} branch too, then merge again.`
-      );
-    }
+  const values = {
+    base: stored.base.value,
+    source: stored.source.value,
+    target: stored.target.value,
   };
-  check(sourceMoves, states.target, 'source', 'target');
-  check(targetMoves, states.source, 'target', 'source');
+  const { versions, stuck } = lineUpMoves(values, { source, target });
+  if (stuck) {
+    const other = stuck.side === 'source' ? 'target' : 'source';
+    throw new RepositoryMergeInvalidError(
+      `"${stuck.from}" was moved to "${stuck.to}" on the ${stuck.side} branch and edited at its old path on the ${other} branch. Move it to the new path on the ${other} branch too, then merge again.`
+    );
+  }
+  const state = (side: 'base' | 'source' | 'target') =>
+    versions[side] === values[side] ? stored[side] : createYOpsState(versions[side] as never);
+  return { base: state('base'), source: state('source'), target: state('target') };
 }
 
 async function loadRepositoryMergeContext(input: {
@@ -456,7 +437,7 @@ async function loadRepositoryMergeContext(input: {
       movesSince(input.db, input.projectId, digest, mergeBaseDigest)
     )
   );
-  assertMergeKeepsMovedEntries(
+  const lined = lineUpStates(
     { base: mergeBaseState, source: source.state, target: target.state },
     sourceMoves!,
     targetMoves!
@@ -473,7 +454,7 @@ async function loadRepositoryMergeContext(input: {
     );
   let content: RepositoryMergeContext['content'];
   try {
-    content = mergeContentInputs(mergeBaseState, source.state, target.state);
+    content = mergeContentInputs(lined.base, lined.source, lined.target);
   } catch (error) {
     throw new RepositoryMergeInvalidError(
       error instanceof Error ? error.message : 'Incompatible merge inputs.'
@@ -504,6 +485,7 @@ async function loadRepositoryMergeContext(input: {
     target,
     mergeBaseState,
     mergeBaseDigest,
+    lined,
     content,
     prepared,
     validatePaths,
@@ -937,6 +919,7 @@ async function commitRepositoryYOpsMergeInTransaction(
     sourceState: context.source.state,
     targetState: context.target.state,
     mergeBaseState: context.mergeBaseState,
+    lined: context.lined,
     sourceCommit: context.source.commit,
     targetCommit: context.target.commit,
     decisions: input.decisions,

@@ -1,7 +1,9 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
 export const MCP_ACCESS_TOKEN_PREFIX = 't3x_mcp_oauth1.';
-const tokenPurpose = Buffer.from('T3X MCP OAuth access token v1', 'utf8');
+const accessPurpose = 'T3X MCP OAuth access token v1';
+const RENEWAL_TOKEN_PREFIX = 't3x_mcp_renewal1.';
+const renewalPurpose = 'T3X MCP OAuth renewal token v1';
 
 /** Effective end-to-end work mode for the tool groups exposed by one deployment. */
 export function repositoryModeForCapabilities(
@@ -67,7 +69,23 @@ export function mcpOAuthConfig(env: NodeJS.ProcessEnv = process.env): McpOAuthCo
 
 type AccessTokenClaims = { audience: string; expiresAt: number; apiKey: string };
 
-export function sealMcpAccessToken(claims: AccessTokenClaims, secret: string): string {
+type RenewalTokenClaims = AccessTokenClaims & { clientId: string; renewal: number };
+
+export const sealMcpAccessToken = (claims: AccessTokenClaims, secret: string) =>
+  MCP_ACCESS_TOKEN_PREFIX + seal(claims, accessPurpose, secret);
+
+/** Only the resource server unwraps its internal, separately revocable API credential. */
+export const openMcpAccessToken = (token: string, audience: string, secret: string) =>
+  open(token, MCP_ACCESS_TOKEN_PREFIX, accessPurpose, audience, secret)?.apiKey ?? null;
+
+/** Only the issuer reads it. The stored number decides whether it still works. */
+export const sealMcpRenewalToken = (claims: RenewalTokenClaims, secret: string) =>
+  RENEWAL_TOKEN_PREFIX + seal(claims, renewalPurpose, secret);
+
+export const openMcpRenewalToken = (token: string, audience: string, secret: string) =>
+  open<RenewalTokenClaims>(token, RENEWAL_TOKEN_PREFIX, renewalPurpose, audience, secret);
+
+function seal(claims: AccessTokenClaims, purpose: string, secret: string): string {
   if (
     !claims.audience ||
     !Number.isSafeInteger(claims.expiresAt) ||
@@ -77,24 +95,29 @@ export function sealMcpAccessToken(claims: AccessTokenClaims, secret: string): s
     throw new Error('Invalid MCP access token claims.');
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', encryptionKey(secret), iv);
-  cipher.setAAD(tokenPurpose);
+  cipher.setAAD(Buffer.from(purpose, 'utf8'));
   const ciphertext = Buffer.concat([cipher.update(JSON.stringify(claims), 'utf8'), cipher.final()]);
   const envelope = Buffer.concat([iv, cipher.getAuthTag(), ciphertext]);
-  return MCP_ACCESS_TOKEN_PREFIX + envelope.toString('base64url');
+  return envelope.toString('base64url');
 }
 
-/** Only the resource server unwraps its internal, separately revocable API credential. */
-export function openMcpAccessToken(token: string, audience: string, secret: string): string | null {
-  if (!token.startsWith(MCP_ACCESS_TOKEN_PREFIX) || token.length > 8192) return null;
+function open<T extends AccessTokenClaims>(
+  token: string,
+  prefix: string,
+  purpose: string,
+  audience: string,
+  secret: string
+): T | null {
+  if (!token.startsWith(prefix) || token.length > 8192) return null;
   try {
-    const encoded = token.slice(MCP_ACCESS_TOKEN_PREFIX.length);
+    const encoded = token.slice(prefix.length);
     const envelope = Buffer.from(encoded, 'base64url');
     if (envelope.length <= 28 || envelope.toString('base64url') !== encoded) return null;
     const cipher = createDecipheriv('aes-256-gcm', encryptionKey(secret), envelope.subarray(0, 12));
-    cipher.setAAD(tokenPurpose);
+    cipher.setAAD(Buffer.from(purpose, 'utf8'));
     cipher.setAuthTag(envelope.subarray(12, 28));
     const payload = Buffer.concat([cipher.update(envelope.subarray(28)), cipher.final()]);
-    const claims: AccessTokenClaims = JSON.parse(payload.toString('utf8'));
+    const claims: T = JSON.parse(payload.toString('utf8'));
     if (
       claims.audience !== audience ||
       !Number.isSafeInteger(claims.expiresAt) ||
@@ -103,7 +126,7 @@ export function openMcpAccessToken(token: string, audience: string, secret: stri
       !claims.apiKey
     )
       return null;
-    return claims.apiKey;
+    return claims;
   } catch {
     return null;
   }

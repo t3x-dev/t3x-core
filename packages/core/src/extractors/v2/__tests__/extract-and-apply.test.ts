@@ -58,6 +58,13 @@ describe('extractAndApply', () => {
     if (!result.ok) return;
 
     expect(result.compiled.ops.length).toBeGreaterThan(0);
+    const source = expect.objectContaining({
+      turn_ref: expect.objectContaining({ quote: 'Plan a Hangzhou trip' }),
+    });
+    expect(result.steps).toEqual([
+      { add: {}, in: '', name: 'trip_plan', source },
+      { add: 'Hangzhou', in: '/trip_plan', name: 'city', source },
+    ]);
     expect(result.snapshot.trees).toEqual([
       {
         key: 'trip_plan',

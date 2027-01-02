@@ -69,6 +69,23 @@ describe('PostgreSQL schema migrations', () => {
     expect(await merging()).toEqual(['new', 'on']);
   });
 
+  it('upgrades v119 so that connected apps can renew', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      ALTER TABLE repository_agent_delegations DROP COLUMN renewal, DROP COLUMN renewed_at;
+      UPDATE _schema_version SET version = 119;
+      INSERT INTO api_keys (id, name, key_prefix, key_hash, created_at)
+        VALUES ('ak_dlg_a', 'A', 'a', 'a', NOW());
+      INSERT INTO repository_agent_delegations (key_id, client_id, branch, branch_only, mode)
+        VALUES ('ak_dlg_a', 'claude', 'main', FALSE, 'commit');
+    `);
+    await migratePostgresStorage({ connectionString: setup.connectionString });
+    expect(await setup.sql`SELECT renewal, renewed_at FROM repository_agent_delegations`).toEqual([
+      { renewal: 0, renewed_at: null },
+    ]);
+  });
+
   it('upgrades v99 so only projects where an app can approve today keep that', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;

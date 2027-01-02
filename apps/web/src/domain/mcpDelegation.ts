@@ -42,7 +42,9 @@ export function accessLabel(access: AppAccess) {
   return names.length ? `Write ${names.join(' and ')}` : 'Read';
 }
 
-export type DelegationDays = 1 | 7 | 30;
+export type DelegationDays = 1 | 7 | 30 | 180;
+export const durationLabel = (days: number) =>
+  days === 180 ? '6 months' : `${days} ${days === 1 ? 'day' : 'days'}`;
 
 export const authorizationPage = '/settings/agent-access/authorize';
 export const connectAgentPage = '/settings/agent-access';
@@ -83,7 +85,7 @@ export interface DelegationConsent extends AppAccess {
   severalAllowed: boolean;
   /** Set instead of `selected` for all projects or more than one. */
   several: { all: boolean; projects: { id: string; name: string }[]; detail: string } | null;
-  repositories: { id: string; name: string }[];
+  repositories: { id: string; name: string; readOnly?: true }[];
   selected: {
     id: string;
     name: string;
@@ -102,7 +104,7 @@ export interface DelegationConsent extends AppAccess {
 export interface ConnectionChoices {
   resourceUrl?: string;
   clients: { id: string; name: string; cimd?: boolean; nativeLoopback?: boolean }[];
-  repositories: { id: string; name: string }[];
+  repositories: { id: string; name: string; readOnly?: true }[];
 }
 
 export function supportsCodex(client: ConnectionChoices['clients'][number]) {

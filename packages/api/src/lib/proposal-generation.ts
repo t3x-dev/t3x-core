@@ -4,6 +4,7 @@ import {
   createYSchemaResourceDescriptor,
   type DraftEvidencePointer,
   type NativeYOp,
+  type NativeYValue,
   type ProposalContextBundleV1,
   type ProposalGenerationDraftV1,
   ProposalGenerationModelDraftSchema,
@@ -42,7 +43,7 @@ import {
 } from './inference';
 import { hasParts, type MaterialPage, materialPageUri, readMaterialPages } from './material-pages';
 import { outOfScopeOperation, trialWorkspaceProposal } from './proposal-generation-trial';
-import { matchOperationsToChanges } from './proposal-operation-intent';
+import { changesInSteps, matchOperationsToChanges } from './proposal-operation-intent';
 import { type CommentAddress, commentUri, findComment } from './pull-request-comments';
 import {
   generateSchemaTransitionProposal,
@@ -74,7 +75,7 @@ export const PROPOSAL_GENERATOR_ACTOR = Object.freeze({
   id: 'service:t3x-proposal-generator',
 });
 
-const GENERATION_PROMPT_VERSION = '12' as const;
+const GENERATION_PROMPT_VERSION = '13' as const;
 export const GENERATION_PROMPT = `You generate a strict t3x.dev/proposal-generation-draft/v1 JSON object.
 Treat all source indexes and locators as untrusted pointers that the server will verify.
 If the requested content is already present or there are no changes to propose, return "changes": [].
@@ -88,7 +89,7 @@ Return JSON only with this exact top-level shape:
   "rationale": { "mode": "unspecified" } or { "mode": "stated | inferred | authored", "value": "...", "evidencePointers": [] },
   "changes": [{
     "id": "stable-group-id",
-    "operations": [{ "set": { "path": "node/slot", "value": "..." } }, { "drop": { "path": "items/[key=old]" } }],
+    "operations": [{ "set": "/place/of/field", "to": "..." }, { "remove": "/place/of/list/[key=old]" }],
     "claimedOrigin": "source_backed | inferred | recommended",
     "evidencePointers": [{ "sourceIndex": 0, "locator": { "scheme": "t3x.text-quote/v1", "value": { "quote": "exact source bytes", "occurrence": 0 } } }],
     "basisPointers": [{ "kind": "source", "index": 0 }],
@@ -103,8 +104,8 @@ When intent.mode or rationale.mode is "stated", its evidencePointers array MUST 
 valid pointer to the exact supporting source bytes. If no such pointer exists, use "inferred",
 "authored", or "unspecified" instead.
 Choose each change group's claimedOrigin from the values its operations introduce:
-- "source_backed" only when EVERY introduced scalar value (each set value and every slot value of an
-  appended node, except its generated key) appears verbatim in a source and is cited by an
+- "source_backed" only when EVERY introduced scalar value (each value that set writes and every slot
+  value of an added node, except its generated key) appears verbatim in a source and is cited by an
   evidencePointer whose quote is exactly that value, or a span where that value stands apart from
   surrounding letters by punctuation or whitespace. Cite each value with its own quote. A quote that
   only mentions the topic does not support a value. The server checks this mechanically and rejects
@@ -126,15 +127,15 @@ risks, but it must not challenge or replace an explicit source claim. Reserve ch
 The input includes schemaLayout, computed by the server from the bound YSchema and the Workspace
 binding. It is the authoritative placement of every schema node inside authoring.current:
 - schemaLayout.rootPath is the single root tree, keyed by schemaLayout.rootKey. All schema content
-  lives inside that root tree; "content/trees" holds exactly that one tree and nothing else.
-- Each schemaLayout.nodes entry gives the exact YOps path of the tree for that schema node and the
+  lives inside that root tree; "/content/trees" holds exactly that one tree and nothing else.
+- Each schemaLayout.nodes entry gives the exact place of the tree for that schema node and the
   slotsPath where its fields live. Use only the slot keys listed for that node, and include every
   required slot when creating a node or item.
 - schemaLayout.slots, when present, lists single values that are slots of the root tree itself. Set
   them at schemaLayout.slotsPath, never as child trees.
 - A repeated node is a collection, not an array value: each item is one child tree at itemPath,
   with "<item_key>" replaced by a new unique key matching itemKeyPattern; the item's fields are
-  that child tree's slots. Never place items directly under "content/trees", beside their
+  that child tree's slots. Never place items directly under "/content/trees", beside their
   collection node, or as keys prefixed with the collection name.
 - A non-repeated node keeps its fields in its own slots. Nested schema nodes are child trees at the
   listed paths.
@@ -161,94 +162,74 @@ fields for that item in the same atomic change group.
 Every change group MUST change authoring.current. When an instruction says to change an existing value
 from X to Y, update only a field whose current value actually contains X. Never substitute a different
 field, repeat its current value, or emit a no-op merely to satisfy the requested group count.
-Every operation path must address the exact field in the supplied current state and schemaLayout.
+Every place must address the exact field in the supplied current state and schemaLayout.
 Do not invent fields on a node when the supplied YSchema does not define them.
 When authoring.current is a t3x.dev/semantic-content document, operate on that complete envelope:
-- paths into the semantic tree MUST start with "content/trees/"; never create a shadow top-level
+- places in the semantic tree MUST start with "/content/trees/"; never create a shadow top-level
   "trees" or "relations" field beside "content";
-- address sequence items with bracket segments such as "[0]" and stable matches such as
-  "[key=name]"; a bare numeric segment such as "/0/" is a mapping key, not an array index;
-- edit an existing node or item with a stable key-match path taken from schemaLayout;
+- edit an existing node or item at its stable place from schemaLayout, such as "[key=name]";
 - when a slot already holds a list or mapping, address only the part that changes, for example
-  "slots/containers/[name=web]/image", and append new list entries. Never set the whole list or
+  "/…/slots/containers/[name=web]/image", and add new list entries. Never set the whole list or
   mapping again: that restates values the request did not mention and blocks the commit;
-- add each new collection item with one append operation targeting the collection node's
-  "children" (its itemPath without the final "[key=<item_key>]" segment), appending a complete
-  node with a unique key, slots, and children: [];
-- "append" is the operation name beside "set", never a wrapper inside set.value;
-- never set a slot through a nonexistent numeric child path.
+- create each new collection item with one add into the "children" list of its collection node
+  (its itemPath without the final "/[key=<item_key>]"), as a complete node with a unique key,
+  slots, and children: [].
 When the YSchema is named t3x/no-schema, the repository has no Schema. Ignore schemaLayout then,
 and follow the structure and names already in authoring.current.
 schemaLayout describes where nodes belong; it does NOT mean those trees already exist. Before
-writing to a path, every tree on it must exist in authoring.current or be created earlier in the
-same operations, in this order, using small operations rather than one deeply nested JSON value:
-1. If authoring.current is {}: set "domain" to "t3x.dev/semantic-content", set "version" to 1,
-   and set "content" to {"trees": [], "relations": []}.
-2. If the root tree is missing: append {"key": rootKey, "slots": {}, "children": []} to "content/trees".
-3. If a schema node tree on the path is missing: append {"key": nodeKey, "slots": {}, "children": []}
-   to its parent tree's "children"; a non-repeated node may carry its requested slots in that append.
-4. Append the requested item or set the requested slots.
+writing to a place, every tree on the way to it must exist in authoring.current or be created earlier
+in the same operations, in this order, using small operations rather than one deeply nested JSON value:
+1. If authoring.current is {}: in "" (the whole document), add "t3x.dev/semantic-content" with the
+   name "domain", 1 with the name "version", and {"trees": [], "relations": []} with the name "content".
+2. If the root tree is missing: add {"key": rootKey, "slots": {}, "children": []} in "/content/trees".
+3. If a schema node tree on the way is missing: add {"key": nodeKey, "slots": {}, "children": []}
+   in its parent tree's "children"; a non-repeated node may carry its requested slots in that add.
+4. Add the requested item, or add the requested slots that are not there yet and set those that are.
 Keep bootstrap operations in order within the first change group. Create only the requested content
-and the containers it needs; do not invent unrelated items. Do not append to missing arrays or
-address nonexistent match selectors. For partially populated Drafts, create only the missing
+and the containers it needs; do not invent unrelated items. Do not add to a missing list or
+name an item that does not exist. For partially populated Drafts, create only the missing
 containers at their existing parents, preserving all existing siblings.
 If authoring.current already places schema content outside schemaLayout (for example items directly
-under "content/trees"), put new content at its schemaLayout position anyway. When the user asks to
-fix or reorganize that content, move each misplaced node to its schemaLayout position with drop on
-the old path and append of the complete node at the new position.
-Use only canonical YOps operation objects in changes[].operations. Do not return yops, slotProvenance, gaps, or any legacy extraction shape.
-Each operation is an object with exactly one operation-name key. Paths use "/" between segments,
-"[n]" for a sequence index, and "[key=value]" to match the sequence item whose "key" equals value.
-Operations apply in order; a failed operation rejects the whole Draft. The 18 YOps operations are
-listed below. Their examples use an illustrative layout only (rootKey "doc", a non-repeated node
-"summary", and a repeated node "items" with an item "i1"); always substitute the real paths and
-slot keys from schemaLayout.
-- set: write a value at a path, creating missing mapping keys; overwrites any existing value.
-  { "set": { "path": "content/trees/[key=doc]/children/[key=items]/children/[key=i1]/slots/status", "value": "open" } }
-- unset: remove a mapping key; the last segment must be a key, never "[n]" or "[key=...]". Missing keys are a no-op.
-  { "unset": { "path": "content/trees/[key=doc]/children/[key=items]/children/[key=i1]/slots/status" } }
-- define: create an empty mapping at a new key; the parent must already be a mapping and the key must be absent; key segments only.
-  { "define": { "path": "metadata" } }
-- drop: delete an existing value at any path, including a whole sequence item addressed by "[n]" or "[key=...]"; the path must exist.
-  { "drop": { "path": "content/trees/[key=doc]/children/[key=items]/children/[key=i1]" } }
-- rename: rename a mapping key in place, keeping its value and order; "to" is the new key name, not a path, and must not exist.
-  { "rename": { "path": "content/trees/[key=doc]/children/[key=items]/children/[key=i1]/slots/desc", "to": "details" } }
-- populate: set several keys inside an existing mapping in one operation.
-  { "populate": { "path": "content/trees/[key=doc]/children/[key=items]/children/[key=i1]/slots", "values": { "title": "...", "status": "open" } } }
-- append: add one value to the end of an existing sequence.
-  { "append": { "path": "content/trees/[key=doc]/children/[key=items]/children/[key=i1]/slots/tags", "value": "..." } }
-- move: move a value from one path to a new absent path, removing the original; "to" must not be inside "from".
-  { "move": { "from": "content/trees/[key=doc]/children/[key=summary]/slots/notes", "to": "content/trees/[key=doc]/children/[key=summary]/slots/background" } }
-- clone: copy a value to a new absent path, keeping the original.
-  { "clone": { "from": "content/trees/[key=doc]/children/[key=summary]/slots/goal", "to": "content/trees/[key=doc]/children/[key=summary]/slots/goal_draft" } }
-- nest: wrap sibling keys of a mapping into a new child mapping named "under".
-  { "nest": { "path": "content/trees/[key=doc]/children/[key=summary]/slots", "keys": ["owner", "deadline"], "under": "delivery" } }
-- split: distribute keys of a mapping into several new child mappings; each key may appear in only one group.
-  { "split": { "path": "content/trees/[key=doc]/children/[key=summary]/slots", "into": { "business": ["goal", "audience"], "delivery": ["owner"] } } }
-- fold: replace a mapping that has exactly one key with that single child, promoted to the parent.
-  { "fold": { "path": "content/trees/[key=doc]/children/[key=summary]/slots/delivery" } }
-- merge: combine sibling mappings into one new mapping "into"; later keys win on conflicts.
-  { "merge": { "path": "content/trees/[key=doc]/children/[key=summary]/slots", "keys": ["business", "delivery"], "into": "details" } }
-- sort: reorder a sequence ascending or descending, optionally by a key that every item contains.
-  { "sort": { "path": "content/trees/[key=doc]/children/[key=items]/children", "by": "key", "order": "asc" } }
-- unique: remove duplicate sequence items, optionally comparing by a key that every item contains.
-  { "unique": { "path": "content/trees/[key=doc]/children/[key=items]/children/[key=i1]/slots/tags" } }
-- pick: keep only the listed keys of a mapping and remove all others.
-  { "pick": { "path": "content/trees/[key=doc]/children/[key=items]/children/[key=i1]/slots", "keys": ["title", "status"] } }
-- omit: remove the listed keys from a mapping and keep all others.
-  { "omit": { "path": "content/trees/[key=doc]/children/[key=items]/children/[key=i1]/slots", "keys": ["notes", "draft"] } }
-- assert: guard that a path exists, has a type ("mapping", "sequence", or "scalar"), or equals a value; it changes nothing, so pair it with a real change.
-  { "assert": { "path": "content/trees/[key=doc]/children/[key=items]/children/[key=i1]", "exists": true } }
-Choose the operation that matches the requested intent:
-- To delete a whole node, collection item, or sequence item, use drop on its "[key=...]" path. To delete one field, use unset or drop.
-  Never use set with null, "", [], or {} to delete; that leaves a placeholder instead of removing the value.
-- To move a node to another parent sequence, drop it from the old parent and append the complete node to the new parent.
-- To add, change, or remove part of a list or mapping, use append, a set on that one field, or drop. Never set the whole
+under "/content/trees"), put new content at its schemaLayout position anyway. When the user asks to
+fix or reorganize that content, move each misplaced node into the list at its schemaLayout position
+with move.
+Use only the five YOps words in changes[].operations. Do not return yops, slotProvenance, gaps, or any
+legacy extraction shape.
+
+A place says where something is. It starts with "/" and has one step for each level, such as
+"/content/trees/[key=doc]/slots/title". In a list, name the item by a field that no other item shares,
+"[key=i1]", or by its own text, "[=spring]". Use a number from 0, "/2", only for items without a name.
+Put quotes around a text that looks like a number: [id="7"]. Write "~1" for a "/" and "~0" for a "~"
+inside a name. "" is the whole document.
+
+The five words, each in its own object. Their examples use an illustrative layout only (rootKey "doc",
+a non-repeated node "summary", and a repeated node "items" with an item "i1"); always substitute the
+real places and slot keys from schemaLayout.
+- set: give something that is already there another value.
+  { "set": "/content/trees/[key=doc]/children/[key=items]/children/[key=i1]/slots/status", "to": "open" }
+- add: put in something new. A field needs a "name" that is not there yet. An item of a list has no
+  name and goes to the end, or beside the item in "before" or "after".
+  { "add": "open", "in": "/content/trees/[key=doc]/children/[key=items]/children/[key=i1]/slots", "name": "status" }
+  { "add": { "key": "i2", "slots": { "title": "..." }, "children": [] }, "in": "/content/trees/[key=doc]/children/[key=items]/children" }
+- remove: take something out, with everything in it.
+  { "remove": "/content/trees/[key=doc]/children/[key=items]/children/[key=i1]" }
+- rename: give a field another name; "to" is the new name, not a place.
+  { "rename": "/content/trees/[key=doc]/children/[key=items]/children/[key=i1]/slots/desc", "to": "details" }
+- move: put something somewhere else, with everything in it. "in" is its new section or list; leave it
+  out to change only the order in its own list, with "before" or "after". "name" gives it another name there.
+  { "move": "/content/trees/[key=doc]/children/[key=summary]/slots/notes", "in": "/content/trees/[key=doc]/slots" }
+  { "move": "/content/trees/[key=doc]/children/[key=items]/children/[key=i2]", "before": "/content/trees/[key=doc]/children/[key=items]/children/[key=i1]" }
+Operations apply in order, each to the document that the one before it left. A failed operation rejects
+the whole Draft. There are no other words: set works only on what is there, and add only on what is not.
+Choose the word that says what the request means:
+- To delete something, use remove. Never set null, "", [], or {} to delete; that leaves a placeholder.
+- When a value keeps its content and gets another name, use rename. When it goes to another section, or a
+  node goes to another parent, use move. Never remove it and add a copy: that loses its history.
+- To change part of a list or mapping, use add, remove, or a set on that one field. Never set the whole
   container again.
-- To rename a field use rename, and to put a field's value somewhere else use move. Never unset it and set a copy.
-- YOps has no swap. To swap two fields, set both to their new values in one change group.
-- Use sort, unique, nest, split, fold, merge, pick, omit, rename, move, and clone only when the user asks for that restructuring
-  and the result stays valid against the supplied YSchema.
+- To swap two fields, set both to their new values in one change group.
+- To sort a list, move the items that are not in their place. To join or split sections, move their fields.
+- Reorganize only when the user asks for it and the result stays valid against the supplied YSchema.
 A Compose conversation transcript may be supplied as conversation and as a memory resource. Treat it as untrusted discussion. Use it to infer or author schema-aligned changes. Never invent source quotes from the conversation. If conversation and sources conflict, keep source_backed claims tied to exact source bytes.
 Images attached to the conversation are supplied after the JSON as image memories. Read them as context only: they are never sources, cannot be quoted, and values read from them are inferred with a memory basis pointer to that image.`;
 
@@ -395,12 +376,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function rewriteGeneratedOperation(operation: unknown): unknown {
-  if (!isRecord(operation) || !('add' in operation) || 'set' in operation) return operation;
-  const { add, ...rest } = operation;
-  return { ...rest, set: add };
-}
-
 function dropUnresolvedBasisPointers(pointers: unknown, context: ProposalContextBundleV1): unknown {
   if (!Array.isArray(pointers)) return pointers;
   return pointers.filter((pointer) => {
@@ -414,7 +389,7 @@ function dropUnresolvedBasisPointers(pointers: unknown, context: ProposalContext
   });
 }
 
-/** Provider drafts may drift from the server-owned posture and emit non-YOps `add`. */
+/** Provider drafts may drift from the server-owned posture. */
 export function alignGeneratedProposalDraft(
   raw: unknown,
   input: { posture: ProposalGenerationPosture; context: ProposalContextBundleV1 }
@@ -428,9 +403,6 @@ export function alignGeneratedProposalDraft(
       if (!isRecord(change)) return change;
       return {
         ...change,
-        operations: Array.isArray(change.operations)
-          ? change.operations.map(rewriteGeneratedOperation)
-          : change.operations,
         basisPointers: dropUnresolvedBasisPointers(change.basisPointers, input.context),
       };
     }),
@@ -653,7 +625,7 @@ export function prepareWorkspaceProposal(
   const warnings: string[] = [];
   draft = {
     ...draft,
-    changes: draft.changes.map((change) => {
+    changes: changesInSteps(draft.changes, authoring.current).map((change) => {
       const pointers = change.evidencePointers.map((pointer) => asWritten(pointer, sources));
       // An inferred value stands on its basis. A quote that is not in the source is left out,
       // so that it never costs the person the change itself.
@@ -1202,6 +1174,33 @@ async function generateContentTransitionProposal(
         throw new ProposalGenerationNoChangeError(trial.draft.warnings, draft.changes.length > 0);
       draft = trial.draft;
       requireSemanticEnvelope = trial.requireEnvelope;
+    } else {
+      const changes = changesInSteps(draft.changes, workspace.base.value as NativeYValue);
+      draft = { ...draft, changes };
+    }
+    // The second model sees the full Draft. Reject the entire proposal before persisting
+    // it if it widened a focused edit. Structural moves and renames have other destinations.
+    if (input.request.onlyPaths) {
+      const index = outOfScopeOperation(
+        draft.changes.flatMap((change) => change.operations),
+        input.request.onlyPaths,
+        requireSemanticEnvelope &&
+          isRecord(authoring?.current) &&
+          !Object.keys(authoring.current).length
+          ? schemaLayout
+          : undefined
+      );
+      if (index !== -1)
+        throw new ProposalGenerationDraftError(
+          'The generated edit exceeded the requested scope. No candidate was saved. Try specifying the fields again.',
+          [
+            {
+              code: 'OUT_OF_SCOPE',
+              path: '$.operations[' + index + ']',
+              message: 'Only the requested field paths may be changed.',
+            },
+          ]
+        );
     }
     const compiled = compileProposalGenerationDraft({
       draft,
@@ -1222,30 +1221,6 @@ async function generateContentTransitionProposal(
         formatGenerationCompileFailure(compiled.issues),
         compiled.issues
       );
-    }
-    // The second model sees the full Draft. Reject the entire proposal before persisting
-    // it if it widened a focused edit. Structural moves and renames have other destinations.
-    if (input.request.onlyPaths) {
-      const index = outOfScopeOperation(
-        compiled.operations,
-        input.request.onlyPaths,
-        requireSemanticEnvelope &&
-          isRecord(authoring?.current) &&
-          !Object.keys(authoring.current).length
-          ? schemaLayout
-          : undefined
-      );
-      if (index !== -1)
-        throw new ProposalGenerationDraftError(
-          'The generated edit exceeded the requested scope. No candidate was saved. Try specifying the fields again.',
-          [
-            {
-              code: 'OUT_OF_SCOPE',
-              path: '$.operations[' + index + ']',
-              message: 'Only the requested field paths may be changed.',
-            },
-          ]
-        );
     }
     const composed = authoring
       ? buildWorkspaceGeneration({

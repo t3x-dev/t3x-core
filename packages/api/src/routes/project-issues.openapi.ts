@@ -4,7 +4,7 @@ import { ProjectIssueDetailSchema, ProjectIssuePageSchema } from '@t3x-dev/api-c
 import type { Context } from 'hono';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
-import { assertProjectReadWithEditPermission } from '../lib/project-access';
+import { assertProjectReadWithEditPermission, evaluateProjectAccess } from '../lib/project-access';
 import {
   changeIssue,
   type IssueEventResult,
@@ -12,7 +12,7 @@ import {
   readIssue,
   readIssuePage,
 } from '../lib/project-issues';
-import { requestPersonId } from '../lib/request-person';
+import { requestAuthor } from '../lib/request-person';
 import { failureResponse, SuccessResponseSchema } from '../schemas/common';
 
 export const projectIssueRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
@@ -57,17 +57,39 @@ async function reader(c: Context, projectId: string) {
   const db = await getDB();
   const access = await assertProjectReadWithEditPermission(c, db, projectId);
   if (access instanceof Response) return access;
-  return { db, person: { personId: requestPersonId(c), canEdit: !!access.canEdit } };
+  const author = requestAuthor(c);
+  // The key of an app can edit. What counts is what its person may do here today.
+  const canEdit =
+    !!access.canEdit &&
+    (author === null ||
+      author.actorId === author.personId ||
+      (
+        await evaluateProjectAccess(
+          db,
+          projectId,
+          {
+            userId: author.personId.slice('user:'.length),
+            projectId: null,
+            principalKind: 'human',
+          },
+          'project:edit'
+        )
+      ).allowed);
+  return { db, person: { personId: null, ...author, canEdit } };
 }
 
-/** Everyone in the project can take part, as on GitHub. An app cannot write in an issue yet. */
+/** Everyone in the project can take part, as on GitHub, and the app of a person too. */
 async function writer(c: Context, projectId: string) {
   const access = await reader(c, projectId);
   if (access instanceof Response) return access;
   const { db, person } = access;
   return person.personId
     ? { db, person: { ...person, personId: person.personId } }
-    : errorResponse(c, 'FORBIDDEN', 'Only a person can write in an issue.');
+    : errorResponse(
+        c,
+        'FORBIDDEN',
+        'Only a person, or an app that a person connected, can write in an issue.'
+      );
 }
 
 /** Why an answer, a close or a reopen was not saved. */
@@ -140,7 +162,12 @@ projectIssueRoutes.openapi(createIssueRoute, async (c) => {
   const access = await writer(c, projectId);
   if (access instanceof Response) return access;
   const { db, person } = access;
-  const created = await raiseIssue(db, projectId, person.personId, c.req.valid('json'));
+  const created = await raiseIssue(
+    db,
+    projectId,
+    person.actorId ?? person.personId,
+    c.req.valid('json')
+  );
   if ('missing' in created) return errorResponse(c, 'NOT_FOUND', created.missing);
   const data = (await readIssue(db, projectId, created.number, person))!;
   return c.json({ success: true as const, data }, 201);

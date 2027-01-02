@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: compact API contract assertions */
 
 import {
-  applyYOps,
+  applyNativeYOps,
   diffCommits,
   executeMerge,
   flattenTrees,
@@ -34,7 +34,7 @@ import { setupTestDB, testData } from './setup';
 import { commitSemanticFixture } from './transition-fixture';
 
 type ApiResponse = any;
-type YOps = Parameters<typeof applyYOps>[1];
+type YOps = Parameters<typeof applyNativeYOps>[1];
 
 let mockDB: AnyDB;
 
@@ -367,9 +367,9 @@ const BASE_CONTENT: SemanticContent = {
 };
 
 function applyDocument(ops: YOps): SemanticContent {
-  const applied = applyYOps(structuredClone(BASE_CONTENT), ops);
+  const applied = applyNativeYOps(structuredClone(BASE_DOCUMENT), ops);
   if (!applied.ok) throw new Error(applied.error?.message ?? 'YOps apply failed');
-  return { trees: applied.trees, relations: applied.relations };
+  return { trees: yvalueToTrees(applied.doc), relations: [] };
 }
 
 function frameSlots(content: SemanticContent) {

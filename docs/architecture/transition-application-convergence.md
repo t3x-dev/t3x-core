@@ -103,7 +103,8 @@ concurrent or offline editing requirements justify it.
 - Do not add a fifth public protocol noun.
 - Do not make `@t3x-dev/transition` depend on application, storage, transports,
   UI, clocks, randomness, LLM clients, or network clients.
-- Do not shrink or rewrite the frozen YOps v1 operation union.
+- Write new Effects with the five words of YOps version 2. Keep the version 1
+  driver and its spec digest unchanged, so that every saved Effect still replays.
 - Do not rewrite historical Effect, Statement, CommitV2, draft, PR, or YOps
   evidence.
 - Rejected Decisions remain auditable and cannot advance repository refs.

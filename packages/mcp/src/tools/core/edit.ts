@@ -75,7 +75,8 @@ export const editDef: ToolDef = {
       operations: {
         type: 'array',
         items: { type: 'object' },
-        description: 'Non-empty canonical YOps operation array.',
+        description:
+          'The steps in order. Each is one of five steps: {"set":place,"to":value}, {"add":value,"in":place,"name"?,"before"?,"after"?}, {"remove":place}, {"rename":place,"to":name}, {"move":place,"in"?,"name"?,"before"?,"after"?}. A place is a JSON Pointer such as /trip/days/[id=3]/city.',
       },
       why: { type: 'string', description: 'Optional concise rationale.' },
       source: {

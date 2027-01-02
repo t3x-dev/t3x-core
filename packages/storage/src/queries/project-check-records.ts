@@ -39,7 +39,7 @@ function reviewCheckSummary(kind: 'replay' | 'validation' | 'runner') {
 
 // A Workspace field and its raw YOps path must both be searchable. Shorten only
 // unambiguous key selectors, leaving quoted keys, indices and other paths alone.
-const operationPath = sql`op.value->>'path'`;
+const operationPath = sql`op.path`;
 const operationLocation = sql`CASE
   WHEN ${operationPath} ~ '^content/trees/\\[key=candidate\\]/(children/\\[key=[a-zA-Z0-9_.-]+\\]/)+(children|slots/[a-zA-Z0-9_.-]+)$'
   THEN replace(replace(replace(replace(${operationPath}, 'content/trees/[key=candidate]/', ''),
@@ -52,16 +52,28 @@ END`;
 const operations = sql`s.snapshot #> '{transition,change,operations}'`;
 const operationCount = sql`jsonb_array_length(${operations})`;
 function firstOperation(projection: ReturnType<typeof sql>) {
+  const first = sql`(${operations})->0`;
   return sql`CASE
   WHEN s.snapshot #>> '{transition,change,driver,protocol}' = 't3x.dev/yops'
-    AND s.snapshot #>> '{transition,change,driver,protocolVersion}' = '1'
     AND jsonb_typeof(${operations}) = 'array'
-    AND jsonb_typeof((${operations})->0) = 'object'
+    AND jsonb_typeof(${first}) = 'object'
   THEN (
     SELECT ${projection}
-    FROM jsonb_each((${operations})->0) AS op
-    WHERE jsonb_typeof(op.value->'path') = 'string'
-      AND length(${operationPath}) BETWEEN 1 AND 320
+    FROM (
+      SELECT one.key, one.value->>'path' AS path
+      FROM jsonb_each(${first}) AS one
+      WHERE s.snapshot #>> '{transition,change,driver,protocolVersion}' = '1'
+        AND jsonb_typeof(one.value->'path') = 'string'
+      UNION ALL
+      SELECT word.key, substr(CASE WHEN word.key = 'add'
+        THEN (${first}->>'in') || COALESCE('/' || (${first}->>'name'), '')
+        ELSE ${first}->>word.key END, 2) AS path
+      FROM (VALUES ('set'), ('add'), ('remove'), ('rename'), ('move')) AS word(key)
+      WHERE s.snapshot #>> '{transition,change,driver,protocolVersion}' = '2'
+        AND ${first}->word.key IS NOT NULL
+        AND jsonb_typeof(${first}->(CASE WHEN word.key = 'add' THEN 'in' ELSE word.key END)) = 'string'
+    ) AS op
+    WHERE length(${operationPath}) BETWEEN 1 AND 320
       AND length(op.key) BETWEEN 1 AND 32
     LIMIT 1
   )

@@ -113,7 +113,10 @@ test('Cloud sync workflow prepares a branch without creating a PR or deploying',
   assert.doesNotMatch(source, /ref: main/);
   assert.match(source, /compare\/dev\.\.\./);
   assert.match(source, /corepack pnpm recovery:check/);
-  assert.match(source, /corepack pnpm core:database:check/);
+  assert.match(
+    source,
+    /T3X_CORE_ROOT="\$GITHUB_WORKSPACE\/t3x-core" corepack pnpm core:database:check/
+  );
   assert.match(source, /git add apps database recovery package\.json pnpm-lock\.yaml vendor\/t3x/);
   assert.match(source, /git push origin/);
   assert.doesNotMatch(source, /gh pr create|pulls\.create|vercel deploy|railway up/i);

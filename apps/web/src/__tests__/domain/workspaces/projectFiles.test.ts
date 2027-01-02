@@ -1,5 +1,5 @@
 import { createRepositorySemanticState, yvalueToTrees } from '@t3x-dev/core';
-import { applyYOps } from '@t3x-dev/yops';
+import { applySteps } from '@t3x-dev/yops';
 import { expect, it } from 'vitest';
 import { planFolder } from '@/domain/workspaces/draftFiles';
 import { readProjectFiles } from '@/domain/workspaces/projectFiles';
@@ -25,9 +25,9 @@ function add(files: Record<string, string>) {
     folder: shown.rootKey,
   });
   // The server places the same paths where the project stores them.
-  const result = applyYOps(project as never, shown.toDraft(plan.operations) as never);
-  expect(result.error).toBeUndefined();
-  return { plan, project: result.doc as unknown as typeof project };
+  const result = applySteps(project, shown.toDraft(plan.operations));
+  if (!result.ok) throw new Error(result.error.message);
+  return { plan, project: result.document as unknown as typeof project };
 }
 
 it('adds and changes files in a project that started from a template', () => {
@@ -78,22 +78,18 @@ it('adds a file beside the names a project already has', () => {
     relations: [],
   }).value;
   const { toDraft } = readProjectFiles(several, 'app');
-  const known = { set: { path: 'web/b', value: 3 } };
-  expect(toDraft([known, { set: { path: 'docs/x.yaml', value: { c: 3 } } }])).toEqual([
+  const known = { set: '/web/b', to: 3 };
+  expect(toDraft([known, { add: { 'x.yaml': { c: 3 } }, in: '', name: 'docs' }])).toEqual([
     known,
-    {
-      append: { path: 'content/trees', value: yvalueToTrees({ docs: { 'x.yaml': { c: 3 } } })[0] },
-    },
+    { add: yvalueToTrees({ docs: { 'x.yaml': { c: 3 } } })[0], in: '/content/trees' },
   ]);
-  expect(() => toDraft([{ set: { path: 'list.yaml', value: [1] } }])).toThrow('into a folder');
+  expect(() => toDraft([{ add: [1], in: '', name: 'list.yaml' }])).toThrow('into a folder');
 });
 
 it('leaves out the name that holds plain files, and only that name', () => {
   const files = readProjectFiles({ files: { 'a.yaml': 1 } }, '');
   expect(files.document).toEqual({ 'a.yaml': 1 });
-  expect(files.toDraft([{ unset: { path: 'a.yaml' } }])).toEqual([
-    { unset: { path: 'files/a.yaml' } },
-  ]);
+  expect(files.toDraft([{ remove: '/a.yaml' }])).toEqual([{ remove: '/files/a.yaml' }]);
   expect(readProjectFiles({ app: { a: 1 } }, 'app')).toMatchObject({
     document: { app: { a: 1 } },
     rootKey: 'app',

@@ -27,7 +27,7 @@ import {
   RepositoryStateDomainUnsupportedError,
   reviewRepositoryYOpsMerge,
 } from '../lib/repository-state-transition';
-import { requestPersonId } from '../lib/request-person';
+import { requestAuthor } from '../lib/request-person';
 import { failureResponse, SuccessResponseSchema } from '../schemas/common';
 import { issueParam, issueProjectParam } from './project-issues.openapi';
 
@@ -103,7 +103,7 @@ async function readDetail(c: Context, db: AnyDB, project: Project, row: PullRequ
       resolved: comment.resolved && { ...comment.resolved, by: name(comment.resolved.by) },
       answered: comment.answered && { ...comment.answered, by: name(comment.answered.by) },
     })),
-    can_comment: project.publicIssues === 'everyone' && requestPersonId(c) !== null,
+    can_comment: project.publicIssues === 'everyone' && requestAuthor(c) !== null,
   };
 }
 
@@ -219,17 +219,18 @@ publicPullRequestRoutes.openapi(visitorCommentRoute, async (c) => {
   const access = await openPublicProject(c, projectId, sharesAll);
   if (access instanceof Response) return access as never;
   const { db, project } = access;
-  const personId = requireVisitor(c, project);
-  if (personId instanceof Response) return personId as never;
+  const author = requireVisitor(c, project);
+  if (author instanceof Response) return author as never;
+  const { actorId } = author;
   const row = await findPullRequestByNumber(db, projectId, number);
   if (!row) return errorResponse(c, 'NOT_FOUND', `Pull request #${number} was not found.`);
   const updated = await db.transaction(async (tx) => {
     await addPullRequestActivity(tx, row.pullRequestId, {
-      actorId: personId,
+      actorId,
       type: 'commented',
       message: body,
       // The mark keeps a stranger's words out of the list that an AI works from.
-      details: { actor: { kind: 'human', id: personId }, visitor: true },
+      details: { actor: { kind: actorId.split(':')[0], id: actorId }, visitor: true },
     });
     return updatePullRequest(tx, row.pullRequestId, {});
   });

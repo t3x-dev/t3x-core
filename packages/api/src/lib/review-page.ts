@@ -1,4 +1,5 @@
 import { type DraftActionLedger, operationPaths } from '@t3x-dev/application';
+import { isYOpsStep } from '@t3x-dev/core';
 import type { ChangeSource } from '@t3x-dev/storage';
 
 /** The Web origin is deployment configuration. Never infer it from a request header. */
@@ -83,6 +84,13 @@ function requestedIn(projectId: string, action: DraftActionLedger['actions'][num
 
 /** Name what an operation wrote. Adding to a list or an object must not claim its other parts. */
 function editedPaths(operation: DraftActionLedger['actions'][number]['operations'][number]) {
+  if (isYOpsStep(operation)) {
+    const paths = operationPaths([operation]);
+    if (!('add' in operation) || operation.name !== undefined) return paths;
+    const { add } = operation;
+    const key = add && typeof add === 'object' && !Array.isArray(add) && add.key;
+    return typeof key === 'string' ? [`${paths[0]}/[key=${JSON.stringify(key)}]`] : paths;
+  }
   if ('clone' in operation) return [operation.clone.to];
   if ('populate' in operation) {
     const { path, values } = operation.populate;

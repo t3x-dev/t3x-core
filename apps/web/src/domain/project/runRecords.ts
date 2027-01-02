@@ -120,7 +120,7 @@ export function operationHeading(preview: unknown) {
   const { name, path, location, total } = object(preview);
   if (
     typeof name !== 'string' ||
-    !DRAFT_YOP_NAMES.some((op) => op === name) ||
+    ![...DRAFT_YOP_NAMES, 'add', 'remove'].some((op) => op === name) ||
     typeof path !== 'string' ||
     !path ||
     typeof total !== 'number' ||

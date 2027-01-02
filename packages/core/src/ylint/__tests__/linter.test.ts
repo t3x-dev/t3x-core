@@ -33,7 +33,6 @@ describe('ylint', () => {
       expect(w).toBeDefined();
       expect(w!.form).toBe(1);
       expect(w!.severity).toBe('warn');
-      expect(w!.fix).toBeUndefined(); // needs domain knowledge
     });
 
     it('warns key-contains-verb when key has a verb', () => {
@@ -123,14 +122,11 @@ describe('ylint', () => {
       expect(f3Warnings).toHaveLength(0);
     });
 
-    it('warns list-single-item with fix to unwrap', () => {
+    it('warns list-single-item', () => {
       const result = ylint(sc(node('fruits', { items: ['apple'] })));
       const w = result.warnings.find((w) => w.rule === 'list-single-item');
       expect(w).toBeDefined();
       expect(w!.severity).toBe('info');
-      // Should have a fix: set the slot to the single value (unwrap list)
-      expect(w!.fix).toBeDefined();
-      expect(w!.fix).toEqual([{ set: { path: 'fruits/items', value: 'apple' } }]);
     });
 
     it('warns list-looks-like-map for item containing ":"', () => {
@@ -177,15 +173,12 @@ describe('ylint', () => {
       expect(w!.path).toBe('a.b.c.d.e.f.g');
     });
 
-    it('warns single-child-chain with fold fix', () => {
+    it('warns single-child-chain', () => {
       const tree = node('a', {}, [node('b', {}, [node('c')])]);
       const result = ylint(sc(tree));
       const w = result.warnings.find((w) => w.rule === 'single-child-chain');
       expect(w).toBeDefined();
       expect(w!.path).toBe('a');
-      // Should have a fold fix
-      expect(w!.fix).toBeDefined();
-      expect(w!.fix).toEqual([{ fold: { path: 'a' } }]);
     });
 
     it('does NOT warn single-child-chain when node has siblings', () => {
@@ -262,42 +255,6 @@ describe('ylint', () => {
       const result = ylint({ trees: [], relations: [] });
       expect(result.valid).toBe(true);
       expect(result.warnings).toHaveLength(0);
-    });
-  });
-
-  // ── Fix Output Tests ──
-
-  describe('Fix output', () => {
-    it('single-child-chain emits fold fix with correct YOps path', () => {
-      const tree = node('config', {}, [node('wrapper', {}, [node('actual')])]);
-      const result = ylint(sc(tree));
-      const fixes = result.warnings.filter((w) => w.fix !== undefined);
-      expect(fixes.length).toBeGreaterThan(0);
-      // First single-child-chain should fold 'config'
-      const chainFix = fixes.find((w) => w.rule === 'single-child-chain');
-      expect(chainFix!.fix).toEqual([{ fold: { path: 'config' } }]);
-    });
-
-    it('list-single-item emits set fix to unwrap', () => {
-      const tree = node('prefs', { colors: [42] });
-      const result = ylint(sc(tree));
-      const w = result.warnings.find((w) => w.rule === 'list-single-item');
-      expect(w!.fix).toEqual([{ set: { path: 'prefs/colors', value: 42 } }]);
-    });
-
-    it('nested path converts dots to slashes for YOps', () => {
-      // a -> b (single child chain)
-      const tree = node('a', {}, [node('b')]);
-      const result = ylint(sc(tree));
-      const w = result.warnings.find((w) => w.rule === 'single-child-chain');
-      expect(w!.fix![0]).toEqual({ fold: { path: 'a' } });
-    });
-
-    it('warnings without fix have fix: undefined', () => {
-      const result = ylint(sc(node('get_data')));
-      const w = result.warnings.find((w) => w.rule === 'key-contains-verb');
-      expect(w).toBeDefined();
-      expect(w!.fix).toBeUndefined();
     });
   });
 

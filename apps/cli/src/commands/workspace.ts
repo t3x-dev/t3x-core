@@ -116,7 +116,10 @@ export function registerWorkspaceCommands(program: Command): void {
       .command('edit <workspace-id>')
       .description('Append one immutable YOps action to the current Draft')
       .requiredOption('-p, --project <id>', 'Project ID')
-      .requiredOption('--operations-json <json>', 'Canonical YOps operation array')
+      .requiredOption(
+        '--operations-json <json>',
+        'JSON array of steps: set, add, remove, rename or move'
+      )
       .option('--why <text>', 'Concise rationale')
       .option('--json', 'Output JSON')
   ).action(

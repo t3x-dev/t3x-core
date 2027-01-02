@@ -24,8 +24,8 @@ const current = { rollout: { allocation: 25, channel: 'stable' } };
 describe('manualStaging', () => {
   it('applies each staged op locally and keeps a card per op', () => {
     const staged = stage(current, [
-      { set: { path: 'rollout/allocation', value: 30 } },
-      { set: { path: 'rollout/regions', value: 'us' } },
+      { set: '/rollout/allocation', to: 30 },
+      { add: 'us', in: '/rollout', name: 'regions' },
     ]);
     expect(staged.current).toEqual({
       rollout: { allocation: 30, channel: 'stable', regions: 'us' },
@@ -41,8 +41,8 @@ describe('manualStaging', () => {
 
   it('describes single edits and combined batches', () => {
     const staged = stage(current, [
-      { set: { path: 'rollout/allocation', value: 30 } },
-      { unset: { path: 'rollout/channel' } },
+      { set: '/rollout/allocation', to: 30 },
+      { remove: '/rollout/channel' },
     ]);
     expect(stagedManualReason(staged.items)).toBe('Manual edits (2)');
     expect(stagedManualReason(staged.items.slice(0, 1))).toBe('set rollout/allocation');
@@ -54,12 +54,8 @@ describe('manualStaging', () => {
   });
 
   it('records rename before and after paths', () => {
-    const next = applyDraftOpsToCurrent(current, [
-      { rename: { path: 'rollout/channel', to: 'lane' } },
-    ]);
-    expect(
-      cardFromDraftOp(current, next, { rename: { path: 'rollout/channel', to: 'lane' } })
-    ).toEqual({
+    const next = applyDraftOpsToCurrent(current, [{ rename: '/rollout/channel', to: 'lane' }]);
+    expect(cardFromDraftOp(current, next, { rename: '/rollout/channel', to: 'lane' })).toEqual({
       nodeId: 'rollout/lane',
       path: 'rollout/lane',
       beforePath: 'rollout/channel',
@@ -75,11 +71,11 @@ describe('manualStaging', () => {
       },
     };
     const [byIndex] = stage(document, [
-      { set: { path: 'content/trees/[0]/slots/priority', value: 'must' } },
+      { set: '/content/trees/0/slots/priority', to: 'must' },
     ]).items;
     expect(byIndex?.card).toMatchObject({ before: 'mu', after: 'must' });
     const [byKey] = stage(document, [
-      { set: { path: 'content/trees/[key=candidate]/slots/priority', value: 'should' } },
+      { set: '/content/trees/[key="candidate"]/slots/priority', to: 'should' },
     ]).items;
     expect(byKey?.card).toMatchObject({ before: 'mu', after: 'should' });
   });
@@ -88,8 +84,7 @@ describe('manualStaging', () => {
 it('keeps every written comment when several edits are saved together', () => {
   const edits = (reasons: (string | undefined)[]) =>
     reasons.map(
-      (reason, index) =>
-        stageDraftOp({}, { set: { path: `field${index}`, value: 'x' } }, reason).item
+      (reason, index) => stageDraftOp({}, { add: 'x', in: '', name: `field${index}` }, reason).item
     );
   expect(stagedManualReason(edits(['Agreed on Monday', undefined, 'Shorter name']))).toBe(
     'Agreed on Monday\nShorter name'

@@ -1913,9 +1913,7 @@ describe('live Workspace Shell replies', () => {
     click('Add to draft');
     await waitFor(() => expect(title()).toHaveTextContent('Draft'));
     expect(api.publish).toHaveBeenCalledTimes(1);
-    expect(api.publish.mock.calls[0][2].operations).toEqual([
-      { set: { path: 'network/timeout', value: 120 } },
-    ]);
+    expect(api.publish.mock.calls[0][2].operations).toEqual([{ set: '/network/timeout', to: 120 }]);
   });
   it('saves only the selected edit, keeps the other local and guards leaving the workspace', async () => {
     const current = { network: { timeout: 60, retry: 3 } };
@@ -1945,7 +1943,7 @@ describe('live Workspace Shell replies', () => {
         expected_revision: 2,
         expected_workspace_revision: 7,
         expected_ref_head: null,
-        operations: [{ set: { path: 'network/timeout', value: 120 } }],
+        operations: [{ set: '/network/timeout', to: 120 }],
       })
     );
     expect(screen.getAllByRole('checkbox')).toHaveLength(1);

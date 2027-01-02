@@ -77,8 +77,8 @@ function generatedEvidence(action: DraftActionRecord, operation?: number): Prove
     : { origin: 'ai_paraphrase_approved', approved: true, turnHash };
 }
 
-/** The operations that write a value given with them. Others only move or remove what exists. */
-const WRITES = ['set', 'populate', 'append'];
+/** The words that write a value given with them. Others only move or remove what exists. */
+const WRITES = ['set', 'add', 'populate', 'append'];
 
 /** A value that a person typed in T3X is their own decision, so they are its source. */
 const FROM_PERSON: ProvenanceRef = { origin: 'user_evidence', approved: true };
@@ -139,7 +139,7 @@ function ledgerEvidence(
           recordTyped(
             current,
             next,
-            WRITES.some((kind) => Object.hasOwn(operation as object, kind))
+            WRITES.some((word) => Object.hasOwn(operation as object, word))
           );
         else record(current, next, generatedEvidence(action, index));
         current = next;

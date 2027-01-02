@@ -68,6 +68,7 @@ import {
   commitRepositoryYOpsState,
   createRepositoryYOpsStateFromSemanticContent,
 } from '../lib/repository-state-transition';
+import { getRequestPrincipal } from '../lib/request-principal';
 import { StudioError } from '../lib/studio-error';
 import {
   resolveCompatibilityTransitionWriteAuthority,
@@ -284,9 +285,9 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
       tag_query,
       authority,
       namespace_id: namespace?.namespaceId,
-      // A connection to all projects reaches those its owner can connect an app to.
+      // A connection to all projects reaches those its owner can read today.
       ...(connected?.connection.all_projects
-        ? { required_action: 'project:guests:manage' as const }
+        ? { required_action: 'project:read' as const }
         : editable && status === 'active'
           ? { required_action: 'project:edit' as const }
           : {}),
@@ -452,6 +453,12 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
     return errorResponse(c, 'INVALID_REQUEST', 'Choose one thing to start from.');
   const visibility = body.visibility ?? 'private';
   if (visibility === 'public') {
+    if (getRequestPrincipal(c)?.credential.kind === 'mcp')
+      return errorResponse(
+        c,
+        'FORBIDDEN',
+        'An app creates private projects. A person makes a project public in its settings.'
+      );
     if (!body.confirm_publication)
       return errorResponse(
         c,

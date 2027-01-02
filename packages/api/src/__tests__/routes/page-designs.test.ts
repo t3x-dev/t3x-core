@@ -112,7 +112,7 @@ it('lets an app propose and only a person approve the exact design', async () =>
     different: [],
     links: expect.anything(),
   });
-  expect(waiting.proposed.page).toContain('Approved by a person');
+  expect(waiting.proposed.page).toContain('Committed by a person');
   expect(waiting.proposed.page).not.toContain('See the change');
   await propose('<h2>{{price}}</h2>');
   expect((await send('POST', `${base()}/approve`, { digest })).status).toBe(409);
