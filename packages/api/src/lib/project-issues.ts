@@ -5,6 +5,7 @@ import {
   addProjectIssueEvent,
   countProjectIssues,
   createProjectIssue,
+  findAppOwner,
   findProjectIssue,
   getTransitionRefHead,
   listFixingPullRequests,
@@ -16,9 +17,11 @@ import {
 } from '@t3x-dev/storage';
 import { locateEntry } from './recorded-moves';
 
-/** Who asks. An app has no personId, so it reads only. */
+/** Who asks. A key of a machine that no person connected has no personId, so it reads only. */
 export interface IssuePerson {
   personId: string | null;
+  /** Who is written down. The person, or the app that works for this person. */
+  actorId?: string;
   canEdit: boolean;
 }
 
@@ -67,12 +70,20 @@ async function aboutNow(db: AnyDB, { projectId, about }: ProjectIssue) {
 }
 
 /** People who can edit decide on every issue. Anyone else closes and reopens only their own. */
-function mayChangeStatus(row: ProjectIssue, events: ProjectIssueEvent[], person: IssuePerson) {
+async function mayChangeStatus(
+  db: AnyDB,
+  row: ProjectIssue,
+  events: ProjectIssueEvent[],
+  person: IssuePerson
+) {
   if (!person.personId) return false;
   if (person.canEdit) return true;
-  if (row.authorId !== person.personId) return false;
+  // What an app wrote belongs to the person it worked for.
+  const ownerOf = async (actorId: string) => (await findAppOwner(db, actorId)) ?? actorId;
+  if ((await ownerOf(row.authorId)) !== person.personId) return false;
+  if (row.status === 'open') return true;
   const closed = events.filter(({ kind }) => kind === 'closed').at(-1);
-  return row.status === 'open' || closed?.actorId === person.personId;
+  return !!closed && (await ownerOf(closed.actorId)) === person.personId;
 }
 
 export async function readIssue(
@@ -101,7 +112,7 @@ export async function readIssue(
     })),
     fixed_by: fixedBy,
     can_answer: !!person.personId,
-    can_change_status: mayChangeStatus(row, events, person),
+    can_change_status: await mayChangeStatus(db, row, events, person),
   };
 }
 
@@ -161,7 +172,7 @@ export async function changeIssue(
     if ((kind === 'closed') !== (before.status === 'open')) return 'unchanged';
     if (!before.can_change_status) return 'denied';
   }
-  const actorId = person.personId;
+  const actorId = person.actorId ?? person.personId;
   if (!(await addProjectIssueEvent(db, { projectId, number, kind, body, actorId })))
     return 'unchanged';
   return (await readIssue(db, projectId, number, person)) ?? 'missing';

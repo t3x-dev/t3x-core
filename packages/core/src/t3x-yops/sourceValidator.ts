@@ -1,5 +1,5 @@
 /**
- * Deterministic source validator for T3X YOps.
+ * Deterministic check of the sources of extracted edits.
  *
  * Contract: every op must carry Source.
  *  - LLMSource: turn_ref.turn_hash must exist in provided turns; turn_ref.quote
@@ -26,7 +26,7 @@ export type FailureReason =
   | 'invalid_structure';
 
 export interface FailingOp {
-  op: SourcedYOp;
+  op: unknown;
   opIndex: number;
   reason: FailureReason;
   detail?: string;
@@ -370,7 +370,7 @@ export function repairOpQuotes(ops: SourcedYOp[], turns: readonly ValidationTurn
 }
 
 export function validateSource(
-  ops: readonly SourcedYOp[],
+  ops: readonly unknown[],
   turns: readonly ValidationTurn[]
 ): ValidationResult {
   const turnMap = new Map(turns.map((t) => [t.turn_hash, t.content]));

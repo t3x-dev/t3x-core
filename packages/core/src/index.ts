@@ -64,6 +64,7 @@ export {
   type ProviderExtractionDraft,
   ProviderExtractionDraftSchema,
   runExtractionV2Pipeline,
+  type SourcedStep,
 } from './extractors';
 // Extraction Style Config
 export {
@@ -293,16 +294,12 @@ export type {
   MoveOp,
   NestOp,
   PopulateOp,
-  RelateOp,
   RenameOp,
-  ReplayInput,
-  ReplayResult,
   SetOp,
   Source,
   SourcedYOp,
   SplitOp,
   TurnRef,
-  UnrelateOp,
   UnsetOp,
   ValidationTurn,
   YOp,
@@ -313,20 +310,15 @@ export type {
 // YOps — YAML Operations for Knowledge Trees
 // ═══════════════════════════════════════════════════════════════════════════
 export {
-  applySourcedYOps,
-  applyYOps,
-  extractOpsFromEntries,
   findNode,
   isHumanSource,
   isLLMSource,
   normalizeOpTurnHashes,
   repairOpQuotes,
-  replayYOps,
   SNAKE_CASE_KEY,
   treesToYValue,
   validateSource,
   YOPS_ERRORS,
-  YOpSchema,
   yvalueToTrees,
 } from './t3x-yops';
 // ═══════════════════════════════════════════════════════════════════════════

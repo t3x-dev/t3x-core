@@ -154,8 +154,8 @@ export function registerYopsCommands(program: Command): void {
         for (const entry of entries) {
           console.log(`\n— ${entry.source} (${entry.created_at}) [${entry.lifecycle.status}]`);
           for (const op of normalizeYOps(entry.yops)) {
-            const name = Object.keys(op)[0] ?? 'unknown';
-            console.log(`  ${name}: ${summarizeOp(op)}`);
+            const { name, place } = summarizeOp(op);
+            console.log(`  ${name}: ${place}`);
           }
         }
       } catch (e: unknown) {
@@ -199,12 +199,15 @@ function parseYOps(yamlText: string): unknown[] | null {
   }
 }
 
-function summarizeOp(op: Record<string, unknown>): string {
-  const [name] = Object.keys(op);
-  const data = op[name];
-  if (!data || typeof data !== 'object') return '';
-  const d = data as Record<string, unknown>;
-  if (d.path) return String(d.path);
-  if (d.key) return `${d.parent ?? '(root)'}/${d.key}`;
-  return '';
+const WORDS = ['add', 'set', 'remove', 'rename', 'move'];
+
+/** What an edit does and where. Older entries hold an object behind the name of the operation. */
+function summarizeOp(op: Record<string, unknown>): { name: string; place: string } {
+  if (Object.hasOwn(op, 'add') && typeof op.in === 'string')
+    return { name: 'add', place: [op.in, op.name].filter((part) => part !== undefined).join('/') };
+  const word = WORDS.find((name) => typeof op[name] === 'string');
+  if (word) return { name: word, place: String(op[word]) || '(the document)' };
+  const [name = 'unknown', body] = Object.entries(op).find(([key]) => key !== 'source') ?? [];
+  const path = (body as { path?: unknown } | undefined)?.path;
+  return { name, place: typeof path === 'string' ? path : '' };
 }

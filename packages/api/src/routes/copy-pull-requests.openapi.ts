@@ -1,7 +1,7 @@
 /** Sends the changes of a person's own copy to the public project that it came from. */
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { branchNameProblem, ProjectOriginalSchema, SentChangesSchema } from '@t3x-dev/api-client';
-import { validateTree } from '@t3x-dev/core';
+import { createYOpsState, validateTree } from '@t3x-dev/core';
 import {
   type AnyDB,
   addPullRequestActivity,
@@ -9,6 +9,7 @@ import {
   findBranchLike,
   findLastChangesFromCopy,
   findProjectOrigin,
+  getVerifiedTransitionCommitGraph,
   insertBranch,
   type Project,
   resolveRepositoryProjectWithAddress,
@@ -21,7 +22,11 @@ import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectEditAndRead } from '../lib/project-access';
 import { requireVisitor } from '../lib/public-access';
 import { sharesAll } from '../lib/public-repository';
-import { loadRepositoryCommit, summarizeBranchChanges } from '../lib/pull-request-comparison';
+import {
+  loadRepositoryCommit,
+  type RepositoryCommitView,
+  summarizeBranchChanges,
+} from '../lib/pull-request-comparison';
 import {
   commitRepositoryYOpsState,
   createRepositoryYOpsStateFromSemanticContent,
@@ -122,6 +127,23 @@ async function planSending(
   };
 }
 
+/** What the original holds after the change, in its own form. Null when the two do not fit. */
+async function contentForOriginal(
+  db: AnyDB,
+  copyId: string,
+  head: RepositoryCommitView,
+  start: RepositoryCommitView
+) {
+  if (head.format !== start.format) return null;
+  if (head.format === 'document') {
+    const graph = await getVerifiedTransitionCommitGraph(db, copyId, head.hash);
+    return graph && createYOpsState(graph.state.value as Parameters<typeof createYOpsState>[0]);
+  }
+  // The copy never got the relations, so leaving them out is not a change that it made.
+  const content = { trees: head.content.trees, relations: start.content.relations };
+  return validateTree(content).valid ? createRepositoryYOpsStateFromSemanticContent(content) : null;
+}
+
 async function freeBranchName(db: AnyDB, projectId: string, base: string) {
   for (let n = 1; ; n++) {
     const name = n === 1 ? base : `${base}-${n}`;
@@ -141,8 +163,8 @@ copyPullRequestRoutes.openapi(readRoute, async (c) => {
   const access = await openCopy(c, projectId);
   if (access instanceof Response) return access as never;
   const { db, copy, original } = access;
-  const personId = original && requireVisitor(c, original.project);
-  if (!original || typeof personId !== 'string')
+  const author = original && requireVisitor(c, original.project);
+  if (!original || !author || author instanceof Response)
     return c.json({ success: true as const, data: null }, 200);
   const { branch } = c.req.valid('query');
   const plan = await planSending(db, projectId, branch, original);
@@ -216,8 +238,8 @@ copyPullRequestRoutes.openapi(sendRoute, async (c) => {
   const { db, copy, original } = access;
   if (!original)
     return errorResponse(c, 'NOT_FOUND', 'The original does not take changes from a copy.');
-  const personId = requireVisitor(c, original.project);
-  if (personId instanceof Response) return personId as never;
+  const author = requireVisitor(c, original.project);
+  if (author instanceof Response) return author as never;
   const plan = await planSending(db, copyId, branch, original);
   if (plan && plan.head.hash !== expected_commit)
     return errorResponse(c, 'CONFLICT', 'The branch has newer commits. Look at the changes again.');
@@ -227,10 +249,12 @@ copyPullRequestRoutes.openapi(sendRoute, async (c) => {
     return errorResponse(c, 'INVALID_REQUEST', 'The open pull request already has these changes.');
   const { start } = original;
   const { projectId } = original.project;
-  const actor: ActorRef = { kind: 'human', id: personId };
-  // The copy never got the relations, so leaving them out is not a change that it made.
-  const content = { trees: plan.head.content.trees, relations: start.content.relations };
-  if (plan.head.format !== start.format || !validateTree(content).valid)
+  const actor: ActorRef = {
+    kind: author.actorId === author.personId ? 'human' : 'agent',
+    id: author.actorId,
+  };
+  const changed = await contentForOriginal(db, copyId, plan.head, start);
+  if (!changed)
     return errorResponse(c, 'INVALID_REQUEST', 'These changes do not fit the original any more.');
   if (!plan.branch && new_branch !== undefined) {
     const taken = await findBranchLike(db, projectId, new_branch);
@@ -259,7 +283,7 @@ copyPullRequestRoutes.openapi(sendRoute, async (c) => {
         projectId,
         refName: into.name,
         expectedHead: into.head,
-        target: createRepositoryYOpsStateFromSemanticContent(content),
+        target: changed,
         actor,
         intent: title,
       });
@@ -281,7 +305,7 @@ copyPullRequestRoutes.openapi(sendRoute, async (c) => {
         });
       }
       await addPullRequestActivity(tx, pullRequest.pullRequestId, {
-        actorId: personId,
+        actorId: actor.id,
         type: 'copy_sent',
         message: `Sent changes from a copy: ${title}`,
         details: {

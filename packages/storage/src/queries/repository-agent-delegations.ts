@@ -2,7 +2,8 @@ import type { TransitionScope } from '@t3x-dev/core';
 import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { projects } from '../schema';
-import { apiKeys, projectGrants, repositoryAgentDelegations } from '../schema-trees';
+import { apiKeys, projectGrants, repositoryAgentDelegations, users } from '../schema-trees';
+import { revokeApiKey } from './api-keys';
 import { findUserProfilesByIds } from './users';
 
 export type DelegationMode = 'read' | 'prepare' | 'commit';
@@ -165,7 +166,8 @@ export async function listProjectMachineActors(db: AnyDB, projectId: string, key
     .where(
       and(
         inArray(apiKeys.id, keyIds),
-        eq(apiKeys.projectId, projectId),
+        // An app of a visitor has no key for this project. Whoever asks knows its id from a record.
+        or(eq(apiKeys.projectId, projectId), eq(apiKeys.credentialKind, 'mcp')),
         ne(apiKeys.principalKind, 'human')
       )
     );
@@ -176,6 +178,57 @@ export async function listProjectMachineActors(db: AnyDB, projectId: string, key
     ...key,
     delegator: people.find((person) => person.id === delegatorUserId) ?? null,
   }));
+}
+
+/** The person that an app works or worked for, as a recorded actor. Null for anyone else. */
+export async function findAppOwner(db: AnyDB, actorId: string) {
+  const [, keyId] = actorId.match(/^agent:api-key:(.+)$/) ?? [];
+  if (!keyId) return null;
+  const [key] = await db
+    .select({ owner: apiKeys.delegatorUserId })
+    .from(apiKeys)
+    .where(eq(apiKeys.id, keyId));
+  return key?.owner ? `user:${key.owner}` : null;
+}
+
+/** An answer can get lost, and several windows of an app can renew at the same moment. */
+const RENEWAL_GRACE = 10 * 60_000;
+
+/**
+ * Use up a renewal token. Gives the number of the next one, or null when this one is no longer
+ * good. A token that comes back long after it was used may be stolen, so that ends the access.
+ */
+export async function renewAgentDelegation(db: AnyDB, keyId: string, renewal: number) {
+  const mine = eq(repositoryAgentDelegations.keyId, keyId);
+  const [next] = await db
+    .update(repositoryAgentDelegations)
+    .set({ renewal: renewal + 1, renewedAt: new Date() })
+    .where(and(mine, eq(repositoryAgentDelegations.renewal, renewal)))
+    .returning({ renewal: repositoryAgentDelegations.renewal });
+  if (next) return next.renewal;
+  const [now] = await db
+    .select({
+      renewal: repositoryAgentDelegations.renewal,
+      renewedAt: repositoryAgentDelegations.renewedAt,
+    })
+    .from(repositoryAgentDelegations)
+    .where(mine);
+  if (!now?.renewedAt) return null;
+  if (Date.now() - now.renewedAt.getTime() > RENEWAL_GRACE) {
+    await revokeApiKey(db, keyId, 'renewal_reused');
+    return null;
+  }
+  return now.renewal === renewal + 1 ? now.renewal : null;
+}
+
+/** What apps are called, and for whom they work. Apps without a person are left out. */
+export async function findAppNames(db: AnyDB, keyIds: string[]) {
+  if (!keyIds.length) return [];
+  return db
+    .select({ id: apiKeys.id, name: apiKeys.name, username: users.username })
+    .from(apiKeys)
+    .innerJoin(users, eq(users.id, apiKeys.delegatorUserId))
+    .where(and(inArray(apiKeys.id, keyIds), eq(apiKeys.credentialKind, 'mcp')));
 }
 
 /** Serialize rotation, revocation and permission edits for one client and delegator. */

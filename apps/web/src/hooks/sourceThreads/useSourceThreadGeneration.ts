@@ -7,7 +7,6 @@ import {
 } from '@/domain/conversationTitle';
 import { formatUserFacingError } from '@/domain/format/errors';
 import type { WorkspaceAssistantActivity } from '@/domain/workspaces/assistantRun';
-import { syncSavedTurnIntoWorkspace } from '@/hooks/conversations/syncSavedTurnIntoWorkspace';
 import { type ChatMessage, useChatHistory } from '@/hooks/conversations/useChatHistory';
 import {
   type UseChatStreamStateReturn,
@@ -20,7 +19,6 @@ import { sourceThreadApi } from '@/infrastructure/sourceThreads';
 import type { WorkspaceAssistantContext } from '@/infrastructure/workspaceAssistant';
 import { useChatSessionStore } from '@/store/chatSessionStore';
 import { useChatStore } from '@/store/chatStore';
-import { useCommitStore } from '@/store/commitStore';
 import {
   bindCreatedConversation,
   sessionValue,
@@ -103,7 +101,6 @@ function syncConversationTitle(title: string) {
   const chatStore = useChatStore.getState();
   chatStore.setConversationTitle(title);
   chatStore.refreshSidebar();
-  useCommitStore.getState().setConversationTitle(title);
 }
 
 async function generateConversationTitleFromFirstMessage(
@@ -331,11 +328,6 @@ export function useSourceThreadGeneration({
           onConversationCreated?.(currentConversationId);
           useChatStore.getState().refreshSidebar();
         }
-        syncSavedTurnIntoWorkspace(currentConversationId, {
-          ...receipt,
-          role: 'user',
-          content: pending.text,
-        });
         history.setMessages((messages) => {
           // A lost acknowledgement can race with history hydration.
           if (messages.some((msg) => msg.id === savedUserTurnHash && msg.id !== pending.localId))

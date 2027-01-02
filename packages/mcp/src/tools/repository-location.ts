@@ -4,6 +4,8 @@ import { apiToolError, fail, ok, type ToolDef, type ToolHandler } from './types.
 
 const BRANCH_PAGE_SIZE = 100;
 
+export const REPOSITORY = { type: 'string', description: 'Repository address, owner/name.' };
+
 export const repositoryLocationDef: ToolDef = {
   name: 't3x_resolve_repository',
   description:
@@ -58,6 +60,41 @@ export const repositoryLocationHandler: ToolHandler = async ({ repository, ref }
   }
 };
 
+export function repositoryAddress(repository: unknown): [owner: string, name: string] {
+  const parts =
+    typeof repository === 'string' ? repository.match(/^\/?([^/\s]+)\/([^/\s]+)$/) : null;
+  if (!parts || parts.slice(1).some((part) => part === '.' || part === '..'))
+    throw new T3xApiError('INVALID_ARGUMENT', 'repository must be an owner/name address.', 400);
+  return [parts[1]!, parts[2]!];
+}
+
+/** The project behind an owner/name address. */
+export async function repositoryProject(client: T3xClient, repository: unknown) {
+  return (await client.resolveRepository(...repositoryAddress(repository))).project_id;
+}
+
+/** The same, also where the person is only a visitor of a public project. */
+export async function repositoryOrPublic(
+  client: T3xClient,
+  repository: unknown
+): Promise<{ projectId: string; visitor: boolean }> {
+  const [owner, name] = repositoryAddress(repository);
+  try {
+    return {
+      projectId: (await client.resolveRepository(owner, name)).project_id,
+      visitor: false,
+    };
+  } catch (error) {
+    if (!(error instanceof T3xApiError) || ![403, 404].includes(error.status)) throw error;
+    const found = await client
+      .readPublicRepository(owner, name, { values: 'false' })
+      .catch((missing: unknown) => {
+        throw missing instanceof T3xApiError && missing.status === 404 ? error : missing;
+      });
+    return { projectId: found.project.projectId, visitor: true };
+  }
+}
+
 /** One branch of an owner/name address. */
 export async function repositoryBranch(
   client: T3xClient,
@@ -65,13 +102,9 @@ export async function repositoryBranch(
   ref: unknown,
   options?: Parameters<ToolHandler>[1]
 ) {
-  const parts =
-    typeof repository === 'string' ? repository.match(/^\/?([^/\s]+)\/([^/\s]+)$/) : null;
-  if (!parts || parts.slice(1).some((part) => part === '.' || part === '..'))
-    throw new T3xApiError('INVALID_ARGUMENT', 'repository must be an owner/name address.', 400);
+  const projectId = await repositoryProject(client, repository);
   if (typeof ref !== 'string' || !ref.trim())
     throw new T3xApiError('INVALID_ARGUMENT', 'ref must be a branch name.', 400);
-  const { project_id: projectId } = await client.resolveRepository(parts[1], parts[2]);
   const branch = await findApiBranch(client, projectId, ref, options?.skipMainBranchInitialization);
   if (!branch) throw new T3xApiError('BRANCH_NOT_FOUND', `Branch ${ref} not found.`, 404);
   return { projectId, branch };

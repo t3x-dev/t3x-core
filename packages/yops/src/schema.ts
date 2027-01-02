@@ -1,7 +1,7 @@
 /**
  * @yops-dev/core — Zod Schema Validation
  *
- * Provides Zod schemas for all 18 YOp types and a validateOps() helper.
+ * Provides Zod schemas for all 18 YOp types.
  */
 
 import { z } from 'zod';
@@ -202,28 +202,3 @@ export const YOpSchema = z.union([
   OmitOpSchema,
   AssertOpSchema,
 ]);
-
-// ── Validation helper ──
-
-export interface ValidationResult {
-  valid: boolean;
-  errors?: Array<{ message: string; op_index: number }>;
-}
-
-export function validateOps(ops: unknown[]): ValidationResult {
-  const errors: Array<{ message: string; op_index: number }> = [];
-
-  for (let i = 0; i < ops.length; i++) {
-    const result = YOpSchema.safeParse(ops[i]);
-    if (!result.success) {
-      for (const issue of result.error.issues) {
-        errors.push({ message: issue.message, op_index: i });
-      }
-    }
-  }
-
-  if (errors.length === 0) {
-    return { valid: true };
-  }
-  return { valid: false, errors };
-}

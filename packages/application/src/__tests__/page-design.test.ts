@@ -69,7 +69,7 @@ it('fills values, lists and the project name from the committed version', () => 
 <ul><li>1. Family room and a single <b>3</b></li><li>2. Ryokan <b>4</b></li></ul>
 <i>Temples;</i><i>Food market;</i>`);
   expect(page.html).toContain('<title>Kyoto trip</title>');
-  expect(page.html).toContain(`Approved version ${page.commitDigest.slice(7, 14)}`);
+  expect(page.html).toContain(`Version ${page.commitDigest.slice(7, 14)}`);
   expect(page).toMatchObject({ missing: [], notShown: ['ready'], copied: [] });
 });
 
@@ -252,7 +252,7 @@ it('writes a note for a value, safely, and never inside a drawing', () => {
     [
       '["people"]',
       {
-        lines: ['people', 'Approved by <Mia>'],
+        lines: ['people', 'Committed by <Mia>'],
         quote: 'Make it <b>7</b>',
         links: [{ href: '/mia/trip/history?commit="x"', text: 'See the change' }],
       },
@@ -265,7 +265,7 @@ it('writes a note for a value, safely, and never inside a drawing', () => {
     notes
   );
   expect(page.body.match(/class="t3x-fact"/g)).toHaveLength(1);
-  expect(page.body).toContain('Approved by &lt;Mia&gt;');
+  expect(page.body).toContain('Committed by &lt;Mia&gt;');
   expect(page.body).toContain('“Make it &lt;b&gt;7&lt;/b&gt;”');
   expect(page.body).toContain('commit=&quot;x&quot;"');
   expect(page.body).toContain('<svg><g>7</g></svg>');

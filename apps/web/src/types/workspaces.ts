@@ -1,4 +1,4 @@
-import type { SourcedYOp } from '@t3x-dev/core';
+import type { SourcedStep } from '@t3x-dev/core';
 import type { SchemaCompositionDraft } from './schemaModules';
 import type { WorkspaceYOpsValue } from './workspaceYops';
 
@@ -112,7 +112,7 @@ export interface WorkspaceExtractionProposal {
   sourceSelectorDigest: string;
   baseCommitHash: string | null;
   mode: 'bootstrap' | 'incremental';
-  operations: SourcedYOp[];
+  operations: SourcedStep[];
   actor: { kind: 'human' | 'agent' | 'service'; id: string };
   createdAt: string;
 }

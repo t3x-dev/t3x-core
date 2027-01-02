@@ -6,6 +6,7 @@ export {
   type ExtractAndApplyInput,
   type ExtractAndApplyResult,
   extractAndApply,
+  type SourcedStep,
 } from './v2/extract-and-apply';
 export {
   createExtractionFailure,

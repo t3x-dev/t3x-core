@@ -14,6 +14,7 @@ import {
   compileProposalGenerationDraft,
   generationOperationIntroducedScalars,
   generationOperationPaths,
+  generationPathChanged,
   generationValueAtPath,
   type ProposalGenerationCompilationResult,
 } from '../generationCompiler';
@@ -311,6 +312,14 @@ describe('Proposal Generation compiler and preparation contract', () => {
     expect(generationValueAtPath(value, 'users/[name=alice]/role')).toBe('viewer');
     expect(generationValueAtPath(value, 'config/"db/prod"/host')).toBe('localhost');
     expect(generationValueAtPath(value, '$')).toEqual(value);
+  });
+
+  it('sees that a named item has another position', () => {
+    const days = { days: [{ city: 'Paris' }, { city: 'Nice' }] };
+    const moved = { days: [{ city: 'Nice' }, { city: 'Paris' }] };
+    expect(generationPathChanged(days, moved, 'days/[city=Nice]')).toBe(true);
+    expect(generationPathChanged(days, days, 'days/[city=Nice]')).toBe(false);
+    expect(generationPathChanged(days, moved, 'other')).toBe(false);
   });
 
   it('excludes declared path fields without exempting nested data keys with path-like names', () => {

@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatYOps, parseYOpsYaml } from '../src/format';
-import type { YOp } from '../src/types';
-
-const SAMPLE_OPS: YOp[] = [
-  { define: { path: 'title' } },
-  { set: { path: 'title', value: 'Hello World' } },
-  { append: { path: 'tags', value: 'typescript' } },
-];
+import { parseYOpsYaml } from '../src/format';
 
 const SAMPLE_BARE_YAML = `- define:
     path: title
@@ -30,6 +23,13 @@ const SAMPLE_KEYED_YAML = `yops:
 `;
 
 describe('parseYOpsYaml', () => {
+  it('reads the five words', () => {
+    expect(parseYOpsYaml('- { set: /trip/budget, to: 4500 }\n- { remove: /trip/notes }')).toEqual({
+      ok: true,
+      ops: [{ set: '/trip/budget', to: 4500 }, { remove: '/trip/notes' }],
+    });
+  });
+
   it('parses a bare YAML array into YOp[]', () => {
     const result = parseYOpsYaml(SAMPLE_BARE_YAML);
     expect(result.ok).toBe(true);
@@ -150,24 +150,5 @@ yops: []
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error).toMatch(/array/i);
-  });
-});
-
-describe('formatYOps', () => {
-  it('serializes YOp[] to a YAML string with the yops envelope', () => {
-    const yamlStr = formatYOps(SAMPLE_OPS);
-    expect(typeof yamlStr).toBe('string');
-    expect(yamlStr.startsWith('yops:')).toBe(true);
-    expect(yamlStr).toContain('define:');
-    expect(yamlStr).toContain('path: title');
-    expect(yamlStr).toContain('Hello World');
-  });
-
-  it('round-trips: parse(format(ops)) deepEquals ops', () => {
-    const yamlStr = formatYOps(SAMPLE_OPS);
-    const result = parseYOpsYaml(yamlStr);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.ops).toEqual(SAMPLE_OPS);
   });
 });

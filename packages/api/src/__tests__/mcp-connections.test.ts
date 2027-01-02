@@ -1,6 +1,7 @@
 import { createYOpsState } from '@t3x-dev/core';
 import {
   type AnyDB,
+  changeProjectVisibility,
   createSession,
   createUser,
   ensureMainBranch,
@@ -71,6 +72,9 @@ describe('App connections to several projects', () => {
       await disconnectApp(setup.db, userId, app.id);
   });
 
+  /** As an app writes it: a plain document, with a value beside the sections. */
+  const trip = (hotel: string) =>
+    createYOpsState({ trip: { hotel }, days: { quiet: true }, year: 2027 } as never);
   const connect = (
     projects: 'all' | string[],
     mode: 'read' | 'prepare' | 'commit' = 'prepare',
@@ -375,7 +379,7 @@ describe('App connections to several projects', () => {
       setup.sql`UPDATE project_grants SET role=${to} WHERE grant_id='pgr_shared'`;
     try {
       const { credential } = await connect('all', 'commit');
-      const { app, get, open, list } = await using(credential);
+      const { get, open, list } = await using(credential);
       expect((await list()).map((item) => item.project_id)).toContain(foreign);
       expect(await get(`projects/${foreign}/issues`)).toBe(200);
       expect(await open(foreign)).toBe(200);
@@ -386,10 +390,6 @@ describe('App connections to several projects', () => {
         body: JSON.stringify({ projectId: foreign, allowed: false }),
       });
       expect(change.status).toBe(403);
-      // An app never writes an issue.
-      const issue = await app.request(`/api/v1/projects/${foreign}/issues`, { method: 'POST' });
-      expect(issue.status).toBe(403);
-
       await role('viewer');
       expect(await get(`projects/${foreign}`)).toBe(200);
       expect(await open(foreign)).toBe(403);
@@ -413,6 +413,250 @@ describe('App connections to several projects', () => {
     } finally {
       await setup.sql`DELETE FROM project_grants WHERE grant_id='pgr_shared'`;
     }
+  });
+
+  /** Sends JSON as the app does, and returns what it gets back. */
+  async function sending(credential: string) {
+    const { app } = await using(credential);
+    return async (method: string, path: string, body?: unknown) => {
+      const response = await app.request('/api/v1/' + path, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      const { data, error } = await response.json();
+      return { status: response.status, data, error };
+    };
+  }
+
+  it('writes issues for its person, with the rights of that person', async () => {
+    const [{ namespace_id: namespace }] = await setup.sql<{ namespace_id: string }[]>`
+      SELECT namespace_id FROM projects WHERE project_id=${foreign}`;
+    await setup.sql`INSERT INTO project_grants
+      (grant_id, project_id, namespace_id, principal_kind, principal_id, role, status)
+      VALUES ('pgr_issues', ${foreign}, ${namespace}, 'human', ${userId}, 'viewer', 'active')`;
+    const issues = `projects/${foreign}/issues`;
+    try {
+      const send = await sending((await connect('all', 'commit')).credential);
+      const mine = await send('POST', issues, { title: 'Is this right?' });
+      expect(mine).toMatchObject({
+        status: 201,
+        data: { author_id: expect.stringMatching(/^agent:/), can_change_status: true },
+      });
+      const [{ number: others }] = await setup.sql<{ number: number }[]>`
+        INSERT INTO project_issues (project_id, number, title, author_id, created_at, updated_at)
+        VALUES (${foreign}, 50, 'Theirs', ${`user:${strangerId}`}, NOW(), NOW()) RETURNING number`;
+      const close = { kind: 'closed', body: 'Done' };
+      expect((await send('POST', `${issues}/${others}/events`, close)).status).toBe(403);
+      const answer = { kind: 'answer', body: 'I looked at it.' };
+      expect((await send('POST', `${issues}/${others}/events`, answer)).status).toBe(200);
+      // What the app raised belongs to its person, also in a newer connection or in the browser.
+      const again = await sending((await connect('all', 'commit')).credential);
+      expect((await again('POST', `${issues}/${mine.data.number}/events`, close)).status).toBe(200);
+      const reopened = await (await person()).request(
+        `/api/v1/${issues}/${mine.data.number}/events`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: 'reopened' }),
+        }
+      );
+      expect(reopened.status).toBe(200);
+      // Who can edit the project decides on every issue.
+      await setup.sql`UPDATE project_grants SET role='editor' WHERE grant_id='pgr_issues'`;
+      expect((await again('POST', `${issues}/${others}/events`, close)).status).toBe(200);
+      const reading = await sending((await connect('all', 'read')).credential);
+      expect((await reading('POST', issues, { title: 'No' })).status).toBe(403);
+    } finally {
+      await setup.sql`DELETE FROM project_grants WHERE grant_id='pgr_issues'`;
+    }
+  });
+
+  it('comments on, edits, closes and reopens a pull request, and deletes its branch', async () => {
+    const projectId = await project('Whole life', userId);
+    const commit = (ref: string, text: string, head: string | null) =>
+      commitRepositoryYOpsState({
+        db: setup.db,
+        projectId,
+        refName: ref,
+        expectedHead: head,
+        target: createYOpsState({ note: text } as never),
+        actor: { kind: 'human', id: `user:${userId}` },
+        intent: text,
+      });
+    const base = (await commit('main', 'Before', null)).commitDigest;
+    await insertBranch(setup.db, {
+      projectId,
+      name: 'fix/note',
+      parentBranch: 'main',
+      headCommitHash: base,
+    });
+    const head = (await commit('fix/note', 'After', base)).commitDigest;
+    const send = await sending((await connect([projectId], 'commit')).credential);
+    const pulls = `projects/${projectId}/pull-requests`;
+    const opened = await send('POST', pulls, {
+      title: 'Note',
+      source_branch: 'fix/note',
+      target_branch: 'main',
+      expected_source_commit_id: head,
+      expected_target_commit_id: base,
+    });
+    expect(opened.status).toBe(201);
+    const one = `${pulls}/${opened.data.number}`;
+    const said = await send('POST', `${one}/comments`, { body: 'I checked the note.' });
+    expect(said).toMatchObject({ status: 201, data: { comments: [{ from_app: true }] } });
+    // An app does not get the words of an app as a request.
+    const waiting = await send(
+      'GET',
+      `projects/${projectId}/pull-request-comments?branch=fix/note`
+    );
+    expect(waiting.data.comments).toEqual([]);
+    const id = said.data.comments[0].id;
+    expect(
+      (await send('POST', `${one}/comments/${id}/resolution`, { resolved: true })).status
+    ).toBe(200);
+    expect((await send('PATCH', one, { title: 'Better note' })).data.title).toBe('Better note');
+
+    const remove = (extra = {}) =>
+      send('DELETE', 'branches', {
+        project_id: projectId,
+        name: 'fix/note',
+        expected_head: head,
+        ...extra,
+      });
+    expect((await remove()).status).toBe(409);
+    expect((await send('POST', `${one}/close`)).data.status).toBe('closed');
+    // The commit is on no other branch. Only a person gives it up.
+    expect((await remove()).status).toBe(409);
+    expect((await remove({ unmerged: true })).status).toBe(403);
+    expect((await send('POST', `${one}/reopen`)).status).toBe(200);
+
+    const prepares = await sending((await connect([projectId], 'prepare')).credential);
+    expect((await prepares('POST', `${one}/close`)).status).toBe(403);
+    expect((await prepares('POST', `${one}/comments`, { body: 'x' })).status).toBe(403);
+    await permanentDeleteProject(setup.db, projectId);
+  });
+
+  it('creates a private project for its person, only with access to all projects', async () => {
+    const create = { name: 'japan-trip' };
+    for (const [projects, mode] of [
+      [[one], 'commit'],
+      ['all', 'prepare'],
+    ] as const) {
+      const send = await sending((await connect(projects as 'all', mode)).credential);
+      expect((await send('POST', 'projects', create)).status).toBe(403);
+    }
+    const send = await sending((await connect('all', 'commit')).credential);
+    const open = { ...create, visibility: 'public', confirm_publication: true };
+    expect((await send('POST', 'projects', open)).status).toBe(403);
+    const created = await send('POST', 'projects', create);
+    expect(created).toMatchObject({ status: 201, data: { visibility: 'private' } });
+    const id = created.data.project_id;
+    const [{ owner_id: owner }] = await setup.sql<{ owner_id: string }[]>`
+      SELECT owner_id FROM projects WHERE project_id=${id}`;
+    expect(owner).toBe(userId);
+    expect((await send('GET', `projects/${id}`)).status).toBe(200);
+    // Nobody else's account, and no other right of the person.
+    const [{ slug }] = await setup.sql<{ slug: string }[]>`
+      SELECT n.slug FROM namespaces n JOIN projects p USING (namespace_id)
+      WHERE p.project_id=${foreign}`;
+    expect((await send('POST', 'projects', { ...create, namespace: slug })).status).toBe(403);
+    expect((await send('DELETE', `projects/${id}`)).status).toBe(403);
+    await permanentDeleteProject(setup.db, id);
+  });
+
+  it('does in a public project what its person can do there as a visitor', async () => {
+    const shared = await project('Shared', strangerId);
+    const [{ namespace_id: namespaceId }] = await setup.sql<{ namespace_id: string }[]>`
+      SELECT namespace_id FROM projects WHERE project_id=${shared}`;
+    await commitRepositoryYOpsState({
+      db: setup.db,
+      projectId: shared,
+      refName: 'main',
+      expectedHead: null,
+      target: trip('Near Gion'),
+      actor: { kind: 'human', id: `user:${strangerId}` },
+      intent: 'Start',
+    });
+    const issue = { title: 'Too far?' };
+    const at = `explore/projects/${shared}`;
+    const all = await sending((await connect('all', 'commit')).credential);
+    expect((await all('POST', `${at}/issues`, issue)).status).toBe(404);
+    await changeProjectVisibility(setup.db, {
+      projectId: shared,
+      namespaceId,
+      visibility: 'public',
+      publicReading: 'all',
+      publicIssues: 'everyone',
+      actor: { kind: 'human', id: strangerId },
+      publicationConfirmed: true,
+    });
+    const raised = await all('POST', `${at}/issues`, issue);
+    expect(raised).toMatchObject({ status: 201, data: { can_change_status: true } });
+    expect(raised.data.author_id).toMatch(/^(Claude for @|An app$)/);
+    const close = { kind: 'closed', body: 'It is fine.' };
+    expect((await all('POST', `${at}/issues/${raised.data.number}/events`, close)).status).toBe(
+      200
+    );
+    // A visitor is no member: no edit, no pull request of their own in there, no merge.
+    for (const path of ['issues', 'pull-requests', 'workspaces'])
+      expect((await all('POST', `projects/${shared}/${path}`, issue)).status).toBe(403);
+
+    // Changes come from a copy in the person's own account, and only for an app that may commit.
+    const copied = await all('POST', 'projects', {
+      name: 'my-shared',
+      copy: { project_id: shared, with_content: true },
+    });
+    expect(copied.status).toBe(201);
+    const copy = copied.data.project_id as string;
+    const branch = await all('POST', 'branches', {
+      project_id: copy,
+      name: 'fix/hotel',
+      parent_branch: 'main',
+    });
+    const { commitDigest } = await commitRepositoryYOpsState({
+      db: setup.db,
+      projectId: copy,
+      refName: 'fix/hotel',
+      expectedHead: branch.data.head_commit_hash,
+      target: trip('At the station'),
+      actor: { kind: 'human', id: `user:${userId}` },
+      intent: 'Hotel',
+    });
+    const original = `projects/${copy}/original`;
+    const plan = await all('GET', `${original}?branch=fix/hotel`);
+    expect(plan.data).toMatchObject({ changes: 1, branch: 'fix/hotel' });
+    const sent = await all('POST', `${original}/pull-requests`, {
+      branch: 'fix/hotel',
+      expected_commit: commitDigest,
+      title: 'A closer hotel',
+    });
+    expect(sent.status).toBe(201);
+    const [pull] = await setup.sql<{ author_id: string; merged: boolean }[]>`
+      SELECT author_id, merged_at IS NOT NULL AS merged FROM pull_requests
+      WHERE project_id=${shared} AND number=${sent.data.number}`;
+    expect(pull).toMatchObject({ author_id: expect.stringMatching(/^agent:/), merged: false });
+    const branchNow = await all('GET', `${at}/pull-requests/${sent.data.number}`);
+    // Only what the copy changed. Its own form fits the original.
+    expect(JSON.stringify(branchNow.data.review.changes)).toContain('At the station');
+    expect(JSON.stringify(branchNow.data.review.changes)).not.toContain('quiet');
+    const words = { body: 'I checked the address.' };
+    const said = await all('POST', `${at}/pull-requests/${sent.data.number}/comments`, words);
+    expect(said.status).toBe(201);
+    expect(said.data.comments[0]).toMatchObject({ from_visitor: true, from_app: true });
+
+    // An app that was kept to chosen projects, or that only reads, writes nowhere else.
+    for (const [projects, mode] of [
+      [[one, copy], 'commit'],
+      ['all', 'read'],
+    ] as const) {
+      const narrow = await sending((await connect(projects as 'all', mode)).credential);
+      expect((await narrow('POST', `${at}/issues`, issue)).status).toBe(403);
+      const again = { branch: 'fix/hotel', expected_commit: commitDigest, title: 'Again' };
+      expect((await narrow('POST', `${original}/pull-requests`, again)).status).toBe(403);
+      expect((await narrow('GET', `${at}/issues/${raised.data.number}`)).status).toBe(200);
+    }
+    for (const id of [copy, shared]) await permanentDeleteProject(setup.db, id);
   });
 
   it('stops everywhere at once when disconnected or expired', async () => {
