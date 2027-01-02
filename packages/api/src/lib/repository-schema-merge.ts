@@ -342,6 +342,8 @@ export async function prepareRepositorySchemaMerge(input: {
     unresolved: merged.unresolved,
     definitionError: merged.definitionError,
     definition,
+    /** What each branch has by itself. */
+    sides: { source: source?.schema ?? null, target: target?.schema ?? null },
     changes: diffYSchemas(
       target?.schema ?? normalizeYSchemaObject({ yschema: '0.1', name: 'Unbound', nodes: {} }),
       definition

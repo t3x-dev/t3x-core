@@ -53,7 +53,15 @@ export interface ApiPullRequestMergeReview {
     definition_error?: string | null;
     before?: unknown;
     after?: unknown;
-    issues?: Array<{ path: string; message: string }>;
+    issues?: Array<{
+      path: string;
+      message: string;
+      /** The place in names, such as the date of a day. */
+      names: string[];
+      /** Ids of the changes on both branches that the rule reads. */
+      changes: string[];
+      rule_from?: 'source' | 'target';
+    }>;
   };
   draft_id: string;
   decision_revision: number;

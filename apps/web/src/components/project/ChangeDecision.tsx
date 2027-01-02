@@ -104,6 +104,7 @@ function OwnValue({
   return (
     <textarea
       ref={field}
+      data-own-value=""
       aria-label={`My own value for ${change.name}`}
       rows={2}
       value={current ? text : formatSlotValue(change.after)}

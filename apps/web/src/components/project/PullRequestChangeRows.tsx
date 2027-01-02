@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { StatusLabel } from '@/components/page/PageLayout';
 import { Key } from '@/components/shared/Key';
-import type { PullRequestChange } from '@/domain/project/pullRequestChanges';
+import { type PullRequestChange, reasonWords } from '@/domain/project/pullRequestChanges';
 import type {
   ApiPullRequestMergeReview,
   MergeChoice,
@@ -77,7 +77,12 @@ export function PullRequestChangeRows({
           status={
             terminal
               ? row.decision === 'kept' && <span className={styles.note}>Not used</span>
-              : row.decision === 'open' && <StatusLabel status="Needs decision" />
+              : row.conflict && (
+                  <>
+                    {row.decision === 'open' && <StatusLabel status="Needs decision" />}
+                    <span className={styles.note}>{reasonWords(row, pullRequest)}</span>
+                  </>
+                )
           }
           aside={
             deciding && (

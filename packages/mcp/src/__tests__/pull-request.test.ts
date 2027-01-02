@@ -88,6 +88,83 @@ it('reads the changes, the checks and the version to say yes to', async () => {
   expect(read.next_step).toContain('Can I merge?');
 });
 
+it('says why two branches do not fit, what each has, and what was chosen', async () => {
+  api.getPullRequest.mockResolvedValue({ ...pull, status: 'blocked' });
+  const day = { ...change, path: '/days', from: 'both', conflict: true };
+  const conflicted = {
+    ...review,
+    choices: { c: 'target' },
+    changes: [
+      { ...change, conflict: true, reason: 'changed', base: 3000, target: 3200, source: 3900 },
+      { ...day, id: 'd', item: '2 March', reason: 'removed', base: 'Beach', source: 'Boat' },
+    ],
+  };
+  api.getPullRequestMergeReview.mockResolvedValue(conflicted);
+  const read = await call(readPullRequestHandler);
+  expect(read.conflicts).toEqual([
+    {
+      path: 'trip/budget',
+      why: 'both branches set another value',
+      before: 3000,
+      values: { main: 3200, hotels: 3900 },
+      chosen: 'main',
+    },
+    {
+      path: 'trip/days/2 March',
+      why: 'one branch removed it and the other changed it',
+      before: 'Beach',
+      values: { main: null, hotels: 'Boat' },
+    },
+  ]);
+  expect(read.next_step).toContain('The person chooses');
+  // Every question has its answer, so something else stops the merge.
+  api.getPullRequestMergeReview.mockResolvedValue({
+    ...conflicted,
+    choices: { c: 'target', d: 'source' },
+  });
+  expect((await call(readPullRequestHandler)).next_step).toContain('A check stops the merge');
+});
+
+it('says which rule both branches break together, and what each of them did', async () => {
+  api.getPullRequest.mockResolvedValue({ ...pull, status: 'blocked' });
+  api.getPullRequestMergeReview.mockResolvedValue({
+    ...review,
+    changes: [
+      { ...change, id: 'end', path: '/end', base: '9 March', target: '9 March', source: '4 March' },
+      {
+        ...change,
+        id: 'start',
+        path: '/start',
+        from: 'target',
+        base: '1 March',
+        target: '5 March',
+      },
+    ],
+    schema_merge: {
+      issues: [
+        {
+          path: 'trip/end',
+          message: 'end must be on or after start.',
+          names: ['trip', 'end'],
+          changes: ['end', 'start'],
+        },
+      ],
+    },
+  });
+  const read = await call(readPullRequestHandler);
+  expect(read.broken_rules).toEqual([
+    {
+      path: 'trip/end',
+      rule: 'end must be on or after start.',
+      led_to_it: [
+        { branch: 'hotels', path: 'trip/end', before: '9 March', after: '4 March' },
+        { branch: 'main', path: 'trip/start', before: '1 March', after: '5 March' },
+      ],
+    },
+  ]);
+  expect(read.next_step).toContain('offer to fix it on hotels');
+});
+
 it('merges the version that the person saw, and nothing newer', async () => {
   const { version } = await call(readPullRequestHandler);
   for (const [newer, newerReview] of [

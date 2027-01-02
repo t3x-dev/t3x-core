@@ -6,6 +6,12 @@ import type { FlatNode, MergeDecision, MergeResult, SemanticContent, TreeNode } 
 type Maybe = MergeValue | undefined;
 type Side = 'source' | 'target';
 
+/**
+ * Why T3X cannot decide a change by itself: both sides set another value, one side removed what the
+ * other changed, both added it, both sorted the list, or the items of a list have no names.
+ */
+export type MergeConflictReason = 'changed' | 'removed' | 'added' | 'order' | 'unnamed';
+
 /** One thing that a person can take or leave in a merge. */
 export interface MergeChange {
   /** Names this change in a choice. It is only valid for the same three versions. */
@@ -19,6 +25,8 @@ export interface MergeChange {
   from: Side | 'both';
   /** Both sides changed it differently, so somebody has to choose. */
   conflict: boolean;
+  /** Set for a conflict. */
+  reason?: MergeConflictReason;
   base?: unknown;
   source?: unknown;
   target?: unknown;
@@ -46,8 +54,10 @@ interface Location {
   item?: string;
 }
 type From = MergeChange['from'];
+/** Why a list is one change as a whole. */
+type WholeList = { reason: 'order'; from: From } | { reason: 'unnamed' };
 interface Rules {
-  decide(at: Location, versions: Versions, reorderedBy?: From): Maybe;
+  decide(at: Location, versions: Versions, list?: WholeList): Maybe;
   itemField?: ItemField;
 }
 
@@ -76,8 +86,12 @@ function sameOrder(left: string[], right: string[]) {
 
 type Lists = Record<'base' | Side, MergeValue[]>;
 
-/** Merges a list item by item. Nothing when its items have no names that hold in every version. */
-function decideList(at: Location, lists: Lists, rules: Rules): MergeValue[] | undefined {
+/** Merges a list item by item. `unnamed` when its items have no names that hold in every version. */
+function decideList(
+  at: Location,
+  lists: Lists,
+  rules: Rules
+): MergeValue[] | 'unnamed' | undefined {
   const named = (field: string) => {
     const base = itemNames(lists.base, field);
     const source = itemNames(lists.source, field);
@@ -86,7 +100,7 @@ function decideList(at: Location, lists: Lists, rules: Rules): MergeValue[] | un
   };
   const field = rules.itemField?.(at.node, at.path);
   const names = (field !== undefined && named(field)) || named('key');
-  if (!names) return undefined;
+  if (!names) return 'unnamed';
   const inBase = new Set(names.base);
   const inSource = new Set(names.source);
   const inTarget = new Set(names.target);
@@ -118,7 +132,7 @@ function decideList(at: Location, lists: Lists, rules: Rules): MergeValue[] | un
         : lists.base.length && sameOrder(names.base, names.target)
           ? 'source'
           : 'both';
-    const chosen = rules.decide(at, versions, from);
+    const chosen = rules.decide(at, versions, { reason: 'order', from });
     const side = (['target', 'source', 'base'] as const).find((name) =>
       equalValues(versions[name], chosen)
     );
@@ -168,6 +182,7 @@ function decideValue(at: Location, versions: Versions, rules: Rules): Maybe {
     (base === undefined || Array.isArray(base))
   ) {
     const merged = decideList(at, { base: base ?? [], source, target }, rules);
+    if (merged === 'unnamed') return rules.decide(at, versions, { reason: merged });
     if (merged) return merged;
   }
   return rules.decide(at, versions);
@@ -225,6 +240,11 @@ function kindOf({ base, source, target }: Versions, from: MergeChange['from']) {
   return next === undefined || (from === 'both' && target === undefined) ? 'removed' : 'updated';
 }
 
+function reasonOf({ base, source, target }: Versions): MergeConflictReason {
+  if (source === undefined || target === undefined) return 'removed';
+  return base === undefined ? 'added' : 'changed';
+}
+
 /** What a person chose for one change. An empty answer leaves the value out. */
 interface Answer {
   value?: MergeValue;
@@ -238,22 +258,24 @@ function recordChanges(
 ) {
   const changes: MergeChange[] = [];
   const unresolved: MergeChange[] = [];
-  const decide: Rules['decide'] = (at, versions, reorderedBy) => {
+  const decide: Rules['decide'] = (at, versions, list) => {
     const from =
-      reorderedBy ??
-      (equalValues(versions.source, versions.base)
-        ? 'target'
-        : equalValues(versions.target, versions.base)
-          ? 'source'
-          : 'both');
+      list?.reason === 'order'
+        ? list.from
+        : equalValues(versions.source, versions.base)
+          ? 'target'
+          : equalValues(versions.target, versions.base)
+            ? 'source'
+            : 'both';
     const name = at.item === undefined ? undefined : JSON.parse(at.item);
     const change: MergeChange = {
       id: JSON.stringify([at.node, at.path, ...(at.item === undefined ? [] : [at.item])]),
       node: at.node,
       path: at.path,
-      kind: reorderedBy ? 'reordered' : kindOf(versions, from),
+      kind: list?.reason === 'order' ? 'reordered' : kindOf(versions, from),
       from,
       conflict: from === 'both',
+      ...(from === 'both' && { reason: list?.reason ?? reasonOf(versions) }),
       ...(versions.base !== undefined && { base: versions.base }),
       ...(versions.source !== undefined && { source: versions.source }),
       ...(versions.target !== undefined && { target: versions.target }),

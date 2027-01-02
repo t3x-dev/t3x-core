@@ -1,0 +1,40 @@
+/* Above the changes, because the merge waits for it. Spacing uses 4, 8, 12, 16 and 24. */
+.rules {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--stroke-divider);
+  list-style: none;
+}
+
+.rules > li + li {
+  border-top: 1px solid var(--stroke-default);
+}
+
+.rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 12px 16px;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.rule strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rule a {
+  margin-left: auto;
+  font-size: 14px;
+}
+
+.message {
+  overflow-wrap: anywhere;
+}
+
+.from {
+  color: var(--text-secondary);
+  font-size: 13px;
+}

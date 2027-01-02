@@ -343,12 +343,11 @@ export function PullRequestMergeReviewPanel({
       ...(schema?.conflicts ?? []).map((field) => field.path),
     ]),
   ].filter((path) => !Object.hasOwn(schemaResolution.choices, path));
-  const schemaAttention = Boolean(
-    schema?.definition_error || schema?.issues?.length || pendingSchema.length
-  );
+  const schemaProblems = Boolean(schema?.definition_error || schema?.issues?.length);
   // A pull request that leaves the schema alone does not talk about it.
   const showSchema = Boolean(
-    schemaAttention ||
+    schemaProblems ||
+      pendingSchema.length ||
       !schemaInputValid ||
       schema?.changes.length ||
       schema?.conflicts?.length ||
@@ -361,6 +360,8 @@ export function PullRequestMergeReviewPanel({
   const needsRecheck = Boolean(
     schema && !readOnly && (localChanges || !schemaInputValid || savedAfterCheck)
   );
+  // The problems are about the answers that were checked. New answers wait for their own check.
+  const schemaAttention = pendingSchema.length > 0 || (schemaProblems && !needsRecheck);
   const schemaChecked =
     !needsRecheck &&
     !schemaAttention &&

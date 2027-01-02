@@ -1565,7 +1565,21 @@ const MergeReviewSchema = z.object({
       definition_error: z.string().nullable(),
       before: z.unknown().nullable(),
       after: z.unknown().nullable(),
-      issues: z.array(z.object({ path: z.string(), message: z.string() })),
+      issues: z.array(
+        z.object({
+          path: z.string(),
+          message: z.string(),
+          names: z.array(z.string()).openapi({
+            description: 'The place in names, such as the date of a day and not its position.',
+          }),
+          changes: z.array(z.string()).openapi({
+            description: 'Ids of the changes on both branches that the rule reads.',
+          }),
+          rule_from: z.enum(['source', 'target']).optional().openapi({
+            description: 'The branch whose schema brought the rule, when only one has it.',
+          }),
+        })
+      ),
       changes: z.array(
         z.object({
           kind: z.enum(['ADD', 'CHANGE', 'REMOVE']),
@@ -1876,13 +1890,7 @@ pullRequestRoutes.openapi(mergeReviewRoute, async (c) => {
                   definition_error: inspection.error,
                   before: inspection.before,
                   after: inspection.after,
-                  issues:
-                    inspection.validation?.predicate.outcome === 'failed'
-                      ? [
-                          ...inspection.validation.predicate.errors,
-                          ...inspection.validation.predicate.gaps,
-                        ].map(({ path, message }) => ({ path, message }))
-                      : [],
+                  issues: inspection.issues,
                 },
               }
             : {}),

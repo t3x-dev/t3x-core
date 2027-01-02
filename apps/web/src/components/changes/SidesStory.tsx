@@ -52,6 +52,7 @@ export function SidesStory({
   conflict,
   openInState,
   approved,
+  chosen,
   flush,
   rows,
   children,
@@ -64,6 +65,8 @@ export function SidesStory({
   openInState?: boolean;
   /** A person approved the new value here, such as in a merged pull request. */
   approved?: boolean;
+  /** What a person chose in place of the new value, to hold against the rule. */
+  chosen?: { value: unknown };
   /** Fills an opened row, which already has a frame. */
   flush?: boolean;
   /** What only this view knows about the change. */
@@ -113,7 +116,10 @@ export function SidesStory({
         <SideRow key={side.name} {...side} />
       ))}
       {rows}
-      <StoryRule story={ruled} value={ruled?.rule?.value} />
+      <StoryRule
+        story={ruled}
+        value={chosen && ruled?.rule?.value !== undefined ? chosen.value : ruled?.rule?.value}
+      />
     </StoryCard>
   );
 }

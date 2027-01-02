@@ -23,6 +23,7 @@ import {
   chooseMerge,
   createRepositorySemanticState,
   createYOpsState,
+  createYSchemaResourceDescriptor,
   decisionFromChoices,
   decodeRepositorySemanticState,
   describeTransitionObject,
@@ -55,6 +56,7 @@ import {
 import type { CanonicalTimestamp, EvidenceRef, ProtocolValue } from '@t3x-dev/transition';
 import { itemFieldAt } from '@t3x-dev/yschema';
 import { commitDistances } from './commit-distances';
+import { mergeBrokenRules } from './merge-broken-rules';
 import { isOwnProposal } from './own-proposal';
 import {
   followMoves,
@@ -519,6 +521,11 @@ function itemFieldOf({ schema }: RepositoryMergeContext): ItemField | undefined 
   };
 }
 
+const mergeChanges = (context: RepositoryMergeContext) => {
+  const { base, source, target } = context.content;
+  return chooseMerge(base, source, target, {}, itemFieldOf(context)).changes;
+};
+
 /** Writes one choice per change as the decision that a merge commit stores. */
 function decideMerge(
   context: RepositoryMergeContext,
@@ -601,51 +608,86 @@ export async function inspectRepositoryYOpsMergeSchema(
   const context = await loadRepositoryMergeContext(input);
   const decisions = input.decisions ?? decideMerge(context, {});
   context.validatePaths(decisions);
-  if (!context.schema)
-    return { schema: null, validation: null, before: null, after: null, error: null };
-  if (context.schema.unresolved.length || context.schema.definitionError)
-    return {
-      schema: context.schema,
-      validation: null,
-      before: null,
-      after: null,
-      error: context.schema.definitionError,
-    };
+  const nothing = { validation: null, before: null, after: null, error: null, issues: [] };
+  const { schema } = context;
+  if (!schema) return { ...nothing, schema: null };
+  if (schema.unresolved.length || schema.definitionError)
+    return { ...nothing, schema, error: schema.definitionError };
   if (context.prepared.conflicts.some((item) => !decisions.conflictResolutions[item.path]))
-    return { schema: context.schema, validation: null, before: null, after: null, error: null };
+    return { ...nothing, schema };
   const before = mergedContentState(context, decisions);
   let result = before;
   try {
-    result = migrateRepositoryMergeContent(before, context.schema.rootKey, input.decisions);
+    result = migrateRepositoryMergeContent(before, schema.rootKey, input.decisions);
   } catch (error) {
     return {
-      schema: context.schema,
-      validation: null,
+      ...nothing,
+      schema,
       before: before.value,
-      after: null,
       error: error instanceof Error ? error.message : 'Invalid content migration.',
     };
   }
-  return {
-    schema: context.schema,
-    before: before.value,
-    after: result.value,
-    error: null,
-    validation: validateRepositoryMergedSchema(
+  const { tree } = mergedSchemaContent(result, schema.rootKey);
+  const provenance = await workspaceProvenance(
+    input.db,
+    input.projectId,
+    { sourceBundle: schema.contentSources },
+    tree as ProtocolValue,
+    { workspaceId: undefined }
+  );
+  const problemsWith = (contract: RepositoryMergedSchema) => {
+    const validation = validateRepositoryMergedSchema(
       result,
-      context.schema,
+      contract,
       {
         id: 'repository-merge-readiness',
         recordedAt: new Date().toISOString() as CanonicalTimestamp,
       },
-      await workspaceProvenance(
-        input.db,
-        input.projectId,
-        { sourceBundle: context.schema.contentSources },
-        mergedSchemaContent(result, context.schema.rootKey).tree as ProtocolValue,
-        { workspaceId: undefined }
-      )
-    ),
+      provenance
+    );
+    const { predicate } = validation;
+    return {
+      validation,
+      problems: predicate.outcome === 'failed' ? [...predicate.errors, ...predicate.gaps] : [],
+    };
+  };
+  const { validation, problems } = problemsWith(schema);
+  const without = new Map<string, Set<string>>();
+  const issues = mergeBrokenRules(problems, problems.length ? mergeChanges(context) : [], {
+    rootKey: schema.rootKey,
+    schema: schema.definition,
+    merged: tree,
+    target: mergedSchemaContent(context.target.state, schema.rootKey).tree,
+    fits: (side, problem) => {
+      const definition = schema.sides[side];
+      if (!definition) return true;
+      const key = ({ path, message }: { path: string; message: string }) => `${path}: ${message}`;
+      const found =
+        without.get(side) ??
+        new Set(
+          (isDeepStrictEqual(definition, schema.definition)
+            ? problems
+            : problemsWith({
+                ...schema,
+                definition,
+                resource: createYSchemaResourceDescriptor(
+                  `${schema.resource.uri}/${side}`,
+                  definition
+                ),
+              }).problems
+          ).map(key)
+        );
+      without.set(side, found);
+      return !found.has(key(problem));
+    },
+  });
+  return {
+    schema,
+    before: before.value,
+    after: result.value,
+    error: null,
+    validation,
+    issues,
   };
 }
 

@@ -53,6 +53,13 @@ export function ChangeStory({
       conflict={change.conflict}
       openInState
       approved={merged && (change.decision === 'reviewed' || change.decision === 'included')}
+      chosen={
+        change.decision === 'own'
+          ? { value: change.after }
+          : change.decision === 'kept'
+            ? { value: change.before }
+            : undefined
+      }
       flush={flush}
       rows={
         change.conflict &&

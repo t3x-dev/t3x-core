@@ -248,6 +248,7 @@ export {
   type MergeChoice,
   MergeChoiceError,
   type MergeChoices,
+  type MergeConflictReason,
   type MergeRules,
   type MergeValue,
   mergeDocuments,

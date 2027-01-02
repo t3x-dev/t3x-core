@@ -9,7 +9,8 @@ import type { ItemStatus } from '@/domain/format/itemStatus';
 import { changePlaces } from '@/domain/format/valueText';
 import { checksRan, contentChecks, passedCheckCount } from '@/domain/project/checks';
 import type { PullRequestActivity } from '@/domain/project/pullRequestActivity';
-import { pullRequestChanges } from '@/domain/project/pullRequestChanges';
+import { brokenRules, pullRequestChanges } from '@/domain/project/pullRequestChanges';
+import { BrokenRules } from './BrokenRules';
 import { DecisionTally } from './DecisionTally';
 import { PullRequestChangeRows } from './PullRequestChangeRows';
 import type { PullRequestCheck } from './PullRequestChecksPanel';
@@ -40,6 +41,7 @@ export function PullRequestOverview({
   pullRequest,
   reviewState,
   outdated,
+  recheck,
   canDecide,
   onOpenChange,
   onOpenTab,
@@ -65,6 +67,8 @@ export function PullRequestOverview({
   reviewState: MergeReviewLoadState;
   /** A branch moved after these checks ran. */
   outdated: boolean;
+  /** The answers changed after the result was checked. */
+  recheck?: boolean;
   canDecide: boolean;
   onOpenChange: (path: string, field?: string) => void;
   onOpenTab: (tab: 'structured-diff' | 'checks') => void;
@@ -84,6 +88,7 @@ export function PullRequestOverview({
   const checks = contentChecks(pullRequest.checks ?? []);
   const schema = review?.schema_merge?.changes.length ?? 0;
   const deciding = canDecide && !terminal;
+  const broken = review && !terminal && !recheck ? brokenRules(review, choices) : [];
   const visible = items.slice(0, deciding ? mostDecisions : shown);
   const title = review
     ? rows.length
@@ -128,6 +133,15 @@ export function PullRequestOverview({
               )}
             </DecisionTally>
           </div>
+        )}
+        {broken.length > 0 && (
+          <BrokenRules
+            rules={broken}
+            projectId={projectId}
+            repositoryPath={repositoryPath}
+            sourceBranch={pullRequest.sourceBranch}
+            targetBranch={pullRequest.targetBranch}
+          />
         )}
         {items.length > 0 && (
           <PullRequestChangeRows

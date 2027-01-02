@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { changesAt, pullRequestChanges } from '@/domain/project/pullRequestChanges';
+import {
+  brokenRules,
+  changesAt,
+  type PullRequestChange,
+  pullRequestChanges,
+  reasonWords,
+} from '@/domain/project/pullRequestChanges';
 import {
   type ApiPullRequestMergeReview,
   previewMerge,
@@ -155,5 +161,65 @@ describe('pullRequestChanges', () => {
     expect(previewMerge(trip, { [changes[0].id]: 'source' }).get('plan/trip')).toEqual({
       days: [day('1 March', 'Park'), day('2 March', 'Boat')],
     });
+  });
+
+  it('names why T3X asks', () => {
+    const branches = { sourceBranch: 'kyoto', targetBranch: 'main' };
+    const words = (reason: PullRequestChange['reason'], before?: unknown) =>
+      reasonWords({ reason, before }, branches);
+    expect(words('changed', 1)).toBe('Changed on both');
+    expect(words('removed', 1)).toBe('Removed on kyoto');
+    expect(words('removed')).toBe('Removed on main');
+    expect(words('unnamed', [])).toBe('No Unique by');
+    expect(words(undefined)).toBeUndefined();
+  });
+
+  it('lists what each branch did for a rule that they break together', () => {
+    const trip = withChanges({
+      nodes: [
+        {
+          path: 'plan/trip',
+          status: 'auto',
+          presence: both,
+          slots: [
+            { key: 'end', base: 9, source: 4, target: 9, conflict: false },
+            { key: 'start', base: 1, source: 1, target: 5, conflict: false },
+          ],
+        },
+      ],
+      schema_merge: {
+        issues: [
+          {
+            path: 'trip/end',
+            message: 'end must be on or after start.',
+            names: ['trip', 'end'],
+            changes: [changeId('plan/trip', '/end'), changeId('plan/trip', '/start'), 'unknown'],
+            rule_from: 'target',
+          },
+        ],
+      },
+    }) as unknown as ApiPullRequestMergeReview;
+    expect(brokenRules(trip)).toMatchObject([
+      {
+        crumbs: ['Trip', 'End'],
+        ruleFrom: 'target',
+        causes: [
+          { from: 'source', crumbs: ['Plan', 'Trip', 'End'], before: 9, after: 4 },
+          { from: 'target', crumbs: ['Plan', 'Trip', 'Start'], before: 1, after: 5 },
+        ],
+      },
+    ]);
+  });
+
+  it('blames the answer to a conflict, not the two values that were not used', () => {
+    const issue = { path: 'x', message: 'Too much.', names: ['x'] };
+    const budget = changeId('plan/budget', '/body');
+    const broken = (choice: 'source' | { value: string }) =>
+      brokenRules(
+        { ...review, schema_merge: { issues: [{ ...issue, changes: [budget] }] } } as never,
+        { [budget]: choice }
+      )[0].causes;
+    expect(broken('source')).toMatchObject([{ from: 'source', after: '1090' }]);
+    expect(broken({ value: '9999' })).toMatchObject([{ from: 'own', after: '9999' }]);
   });
 });
