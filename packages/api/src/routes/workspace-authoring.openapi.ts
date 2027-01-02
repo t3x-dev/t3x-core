@@ -11,6 +11,7 @@ import {
   findWorkspaceDraft,
   getVerifiedTransitionCommitGraph,
   NotFoundError,
+  TransitionRequestConflictError,
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
@@ -388,7 +389,8 @@ workspaceAuthoringRoutes.onError((error, c) => {
   if (
     error instanceof ConflictError ||
     error instanceof DraftAuthoringConflictError ||
-    error instanceof ChangeSourceConflictError
+    error instanceof ChangeSourceConflictError ||
+    error instanceof TransitionRequestConflictError
   )
     return c.json(
       { success: false, error: { code: 'DRAFT_CONFLICT', message: error.message } },

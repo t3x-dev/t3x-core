@@ -244,8 +244,34 @@ function intoSection(trees: readonly Node[], step: YOpsStep): YOpsStep {
     : step;
 }
 
+/** An entry with the parts that somebody left out because they are empty. */
+function wholeEntry(value: DraftDocument): DraftDocument {
+  if (!isMapping(value) || typeof value.key !== 'string') return value;
+  const { slots = {}, children = [] } = value;
+  if (!Object.hasOwn(value, 'slots') && !Object.hasOwn(value, 'children')) return value;
+  return {
+    ...value,
+    slots,
+    children: Array.isArray(children) ? children.map(wholeEntry) : children,
+  };
+}
+
+/** The place holds entries, written with the stored layout or the way pages name a section. */
+function holdsEntries(trees: readonly Node[], place: string): boolean {
+  const path = parsePath(yopsPathOfPlace(place));
+  if (writePath(path) === 'content/trees' || entryNames(trees, path)) return true;
+  const last = path.at(-1);
+  if (last?.type === 'key' && last.value === 'children' && entryNames(trees, path.slice(0, -1)))
+    return true;
+  return [[], ...trees.map(({ key }) => [{ type: 'key' as const, value: key }])].some((root) =>
+    findEntry(trees, withoutList(trees, [...root, ...path]))
+  );
+}
+
 function placeStep(document: StoredTrees, step: YOpsStep): Placing {
   const { trees } = document.content;
+  if ('add' in step && step.name === undefined && holdsEntries(trees, step.in))
+    step = { ...step, add: wholeEntry(step.add as DraftDocument) } as YOpsStep;
   step = intoSection(trees, step);
   const targets = actsAt(step);
   if (usesStoredPath(document, 'remove' in step ? 'drop' : 'set', targets))
@@ -404,6 +430,11 @@ export function placeDraftEdits(
       current = applied.doc;
     }
   }
+  // Every page, export and check reads the entries, so none may be left incomplete.
+  if (!isStoredAsTrees(current))
+    throw new DraftPlacementError(
+      'An entry needs "key", "slots" and "children". Nothing was saved. Send the whole entry, or name the fields the way the State page shows them.'
+    );
   assertNoHiddenEdit(document, current);
   return { operations: placed, moves };
 }

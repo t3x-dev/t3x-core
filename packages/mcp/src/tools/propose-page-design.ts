@@ -1,5 +1,5 @@
 import { PAGE_DESIGN_RULES, T3xApiError } from '@t3x-dev/api-client';
-import { findApiBranch } from './repository-location.js';
+import { findApiBranch, repositoryProject } from './repository-location.js';
 import { withTransitionApi } from './transition/index.js';
 import type { ToolDef, ToolHandler } from './types.js';
 
@@ -25,14 +25,10 @@ export const proposePageDesignHandler: ToolHandler = async (args, options) =>
   withTransitionApi(async (client) => {
     const { repository, html } = args;
     const ref = args.ref ?? 'main';
-    const address =
-      typeof repository === 'string' ? repository.match(/^\/?([^/\s]+)\/([^/\s]+)$/) : null;
-    if (!address || address.slice(1).some((part) => part === '.' || part === '..'))
-      throw invalid('repository must be an owner/name address.');
     if (typeof ref !== 'string' || !ref.trim()) throw invalid('ref must be a branch name.');
     if (typeof html !== 'string' || !html.trim()) throw invalid('html must hold the design.');
 
-    const { project_id: projectId } = await client.resolveRepository(address[1]!, address[2]!);
+    const projectId = await repositoryProject(client, repository);
     const branch = await findApiBranch(
       client,
       projectId,

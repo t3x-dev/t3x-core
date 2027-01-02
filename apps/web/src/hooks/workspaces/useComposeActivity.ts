@@ -105,6 +105,8 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       polling: false,
       reading: false,
       latest: false,
+      held: false,
+      missed: false,
       node: 0,
       reconciling: false,
       confirmedRevision: 0,
@@ -149,6 +151,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     (SavedDraft & { refreshed: boolean }) | null
   >(null);
   const latestPublish = useRef<(SavedDraft & { scope: typeof scope }) | null>(null);
+  const [held, setHeld] = useState(false);
   const [newActivity, setNewActivity] = useState<WorkspaceAuthoringView | null>(null);
   const [reconciling, setReconciling] = useState(false);
   const [reconciliationError, setReconciliationError] = useState<string | null>(null);
@@ -179,6 +182,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     setNotice(null);
     setPublishReceipt(null);
     setNewActivity(null);
+    setHeld(false);
     setReconciling(false);
     setReconciliationError(null);
     setReconciliationPreview(null);
@@ -229,11 +233,18 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     async (preserveInspected = false) => {
       const isActive = captureScope();
       if (!enabled || !isActive()) return;
+      if (preserveInspected && scope.held) {
+        scope.missed = true;
+        return;
+      }
       if (!preserveInspected && cache?.current?.key === cacheKey) cache.current = null;
       const token = ++scope.read;
       scope.reading = true;
       // A background read can replace one that was asked to show the latest version. It still must.
-      if (!preserveInspected) scope.latest = true;
+      if (!preserveInspected) {
+        scope.latest = true;
+        scope.missed = false;
+      }
       const isCurrent = () => isActive() && token === scope.read;
       setLoading(true);
       setError(null);
@@ -274,7 +285,8 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
             first.synchronization?.currentRefHead !== inspected.synchronization?.currentRefHead)
         ) {
           if (cache?.current?.key === cacheKey) cache.current = null;
-          setNewActivity(first);
+          if (scope.held) scope.missed = true;
+          else setNewActivity(first);
           return;
         }
         const all = [...first.actions];
@@ -387,6 +399,27 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     };
   }, [enabled, candidate.revision, load, scope]);
 
+  const latestLoad = useRef(load);
+  latestLoad.current = load;
+  /**
+   * While the person commits this draft, the server can announce the new version before it answers.
+   * That version is their own, so background reads wait until the commit has its answer.
+   */
+  const hold = useCallback(
+    (held: boolean) => {
+      if (scope.held === held) return;
+      scope.held = held;
+      if (activeScope.current !== scope) return;
+      setHeld(held);
+      if (held || !scope.missed) return;
+      scope.missed = false;
+      void latestLoad.current(true).catch(() => {
+        /* load owns the current error state. */
+      });
+    },
+    [scope]
+  );
+
   const readCurrentDraft = useCallback(
     () =>
       getSharedApiClient().workspaces.authoring.read(candidate.projectId, candidate.id, {
@@ -397,7 +430,8 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
   useEffect(() => {
     if (!enabled) return;
     const timer = window.setInterval(() => {
-      if (document.hidden || scope.polling || scope.reading || !viewRef.current) return;
+      if (document.hidden || scope.held || scope.polling || scope.reading || !viewRef.current)
+        return;
       const isActive = captureScope();
       scope.polling = true;
       const token = ++scope.poll;
@@ -405,7 +439,13 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       void readCurrentDraft()
         .then((next) => {
           const inspected = viewRef.current;
-          if (!isActive() || token !== scope.poll || readVersion !== scope.read || !inspected)
+          if (
+            !isActive() ||
+            scope.held ||
+            token !== scope.poll ||
+            readVersion !== scope.read ||
+            !inspected
+          )
             return;
           const pending = publishReceipt?.refreshed === false ? publishReceipt : null;
           if (pending && compareDraftRevision(next, pending) <= 0) return;
@@ -1182,6 +1222,8 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     refresh: (preserveInspected = false) => void load(preserveInspected).catch(() => {}),
     loadOlder: () => setPageCount((value) => value + 1),
     loadLatest: load,
+    hold,
+    held: ownsState && held,
     readCurrentDraft,
     inspectNode,
     selectActionNode,

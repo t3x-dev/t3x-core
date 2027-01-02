@@ -41,8 +41,8 @@ vi.mock('../backend.js', () => ({
     },
   }),
 }));
-vi.mock('../tools/repository-location.js', () => ({
-  REPOSITORY: {},
+vi.mock('../tools/repository-location.js', async (original) => ({
+  ...(await original<typeof import('../tools/repository-location.js')>()),
   findApiBranch: api.listBranches,
   repositoryBranch: vi.fn(),
 }));
@@ -221,7 +221,7 @@ describe('t3x_propose_change', () => {
       reason: 'Hotels cost more',
     });
     expect(api.prepareReview).toHaveBeenCalledWith('p-1', 'w-1', {
-      request_id: 'propose:budget-1:review:5',
+      request_id: expect.stringMatching(/^propose:budget-1:review:[0-9a-f]{32}$/),
       expected_workspace_revision: 5,
       expected_revision: 2,
       expected_ref_head: head,
@@ -297,6 +297,18 @@ describe('t3x_propose_change', () => {
     });
     expect((await run({ operations: operationsWithObject })).status).toBe('needs_decision');
     expect(api.publish).not.toHaveBeenCalled();
+  });
+
+  it('keeps the Review id for a retry, and never shares it with another branch', async () => {
+    const reviewId = async (workspace_id: string) => {
+      api.open.mockResolvedValue({ workspace_id });
+      api.read.mockReset().mockResolvedValue(edited);
+      await run();
+      return api.prepareReview.mock.lastCall?.[2].request_id;
+    };
+    const first = await reviewId('w-1');
+    expect(await reviewId('w-1')).toBe(first);
+    expect(await reviewId('w-2')).not.toBe(first);
   });
 
   it('refuses a request_id that already saved something else', async () => {

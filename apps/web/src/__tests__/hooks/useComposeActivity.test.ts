@@ -159,6 +159,50 @@ it('still shows the latest Draft when a background read replaces the one that wa
   expect(result.current.view).toEqual(latest);
 });
 
+it('waits for the answer to a commit when the new version is announced first', async () => {
+  read.mockReset();
+  const initial = { actions: [], selected: null, nextBeforeSequence: null, workspaceRevision: 1 };
+  read.mockResolvedValue(initial);
+  const workspace = { id: 'ws', projectId: 'p', revision: 1 } as WorkspaceCandidate;
+  const { result, rerender } = renderHook(({ candidate }) => useComposeActivity(candidate, true), {
+    initialProps: { candidate: workspace },
+  });
+  await waitFor(() => expect(result.current.view).toEqual(initial));
+  act(() => result.current.hold(true));
+  expect(result.current.held).toBe(true);
+  const committed = { ...initial, workspaceRevision: 2 };
+  read.mockClear();
+  read.mockResolvedValue(committed);
+  rerender({ candidate: { ...workspace, revision: 2 } });
+  expect(read).not.toHaveBeenCalled();
+  expect(result.current.newActivity).toBeNull();
+  // The answer arrives. The page asks for its own new version, and only once.
+  await act(async () => void (await result.current.loadLatest()));
+  act(() => result.current.hold(false));
+  expect(result.current.view).toEqual(committed);
+  expect(result.current.newActivity).toBeNull();
+  expect(result.current.held).toBe(false);
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+it('announces the missed version when the commit did not go through', async () => {
+  read.mockReset();
+  const initial = { actions: [], selected: null, nextBeforeSequence: null, workspaceRevision: 1 };
+  read.mockResolvedValue(initial);
+  const workspace = { id: 'ws', projectId: 'p', revision: 1 } as WorkspaceCandidate;
+  const { result, rerender } = renderHook(({ candidate }) => useComposeActivity(candidate, true), {
+    initialProps: { candidate: workspace },
+  });
+  await waitFor(() => expect(result.current.view).toEqual(initial));
+  act(() => result.current.hold(true));
+  const other = { ...initial, workspaceRevision: 2 };
+  read.mockResolvedValue(other);
+  rerender({ candidate: { ...workspace, revision: 2 } });
+  act(() => result.current.hold(false));
+  await waitFor(() => expect(result.current.newActivity).toEqual(other));
+  expect(result.current.view).toEqual(initial);
+});
+
 it('holds the inspected Review revision until the user loads the newer Draft', async () => {
   read.mockReset();
   const initial = {

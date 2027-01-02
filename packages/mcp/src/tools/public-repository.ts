@@ -1,5 +1,5 @@
 import { T3xApiError } from '@t3x-dev/api-client';
-import { REPOSITORY, repositoryAddress } from './repository-location.js';
+import { FIND_PUBLIC, REPOSITORY, repositoryAddress } from './repository-location.js';
 import { withTransitionApi } from './transition/index.js';
 import type { ToolDef, ToolHandler } from './types.js';
 
@@ -49,7 +49,7 @@ export const publicRepositoryHandler: ToolHandler = async (args) =>
       });
       return { repositories: items };
     }
-    const address = repositoryAddress(args.repository);
+    const address = repositoryAddress(args.repository, FIND_PUBLIC);
     if (action === 'read') {
       const { values, ...about } = await client.readPublicRepository(
         ...address,

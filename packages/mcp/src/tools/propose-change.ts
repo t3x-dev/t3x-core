@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   type ReportedChangeSourceInput,
   T3xApiError,
@@ -8,7 +9,7 @@ import {
 import { changeLine, changeLines } from './change-line.js';
 import { prepareDraftReview } from './draft-review.js';
 import { describePullRequest, refreshPullRequest } from './pull-request.js';
-import { findApiBranch } from './repository-location.js';
+import { findApiBranch, repositoryAddress, repositoryProject } from './repository-location.js';
 import { withTransitionApi } from './transition/index.js';
 import type { ToolDef, ToolHandler } from './types.js';
 
@@ -237,10 +238,7 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
       new_branch,
     } = args;
     const from = args.ref ?? 'main';
-    const address =
-      typeof repository === 'string' ? repository.match(/^\/?([^/\s]+)\/([^/\s]+)$/) : null;
-    if (!address || address.slice(1).some((part) => part === '.' || part === '..'))
-      invalid('repository must be an owner/name address.');
+    repositoryAddress(repository);
     if (!text(from)) invalid('ref must be a branch name.');
     if (new_branch !== undefined && !text(new_branch))
       invalid('new_branch must be a branch name. Leave it out to stay on ref.');
@@ -256,7 +254,7 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
     const { workspaces } = client;
     const requestId = request_id.trim();
     const actionId = ACTION_PREFIX + requestId;
-    const { project_id: projectId } = await client.resolveRepository(address[1], address[2]);
+    const projectId = await repositoryProject(client, repository);
     const origin = await findApiBranch(
       client,
       projectId,
@@ -372,12 +370,15 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
       draft = await read();
     }
 
+    // Apps number their requests from one in every chat, and a project knows a Review by this id alone.
+    const facts = [workspaceId, draft.workspaceRevision, draft.basis.refHead, operations, why];
+    const reviewed = createHash('sha256').update(stable(facts)).digest('hex').slice(0, 32);
     const { prepared, review, page } = await prepareDraftReview(
       workspaces,
       projectId,
       workspaceId,
       {
-        request_id: `${actionId}:review:${draft.workspaceRevision}`,
+        request_id: `${actionId}:review:${reviewed}`,
         expected_workspace_revision: draft.workspaceRevision,
         expected_revision: draft.compositionRevision,
         expected_ref_head: draft.basis.refHead,
