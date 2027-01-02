@@ -110,6 +110,6 @@ describe('renderYSchemaMarkdown', () => {
     expect(markdown).toContain('- `requirements/review_gate/priority`:');
     expect(markdown).toContain('- `requirements/review_gate/acceptance`:');
     expect(markdown).toContain('Gaps: 1');
-    expect(markdown).toContain('- `summary/audience`: summary/audience is required before commit.');
+    expect(markdown).toContain('- `summary/audience`: audience is required.');
   });
 });

@@ -1,5 +1,6 @@
 import type { YSchemaArtifactSource, YSchemaArtifactStatus } from '../composition/types';
 import type { NodeSchema, RelationTypeSchema, YSchema, YSchemaRuleSchema } from '../p0/types';
+import type { RuleFunction } from '../rules/types';
 
 export interface YSchemaCapabilityBindingV2 {
   capability: string;
@@ -53,6 +54,7 @@ export interface YSchemaModuleArtifactV2 {
     nodes?: Record<string, NodeSchema>;
     relationTypes?: Record<string, RelationTypeSchema>;
     rules?: YSchemaRuleSchema[];
+    functions?: Record<string, RuleFunction>;
     policies?: YSchemaCompositionPolicyV2[];
   };
   registry?: Record<string, unknown>;
@@ -67,6 +69,7 @@ export interface YSchemaLocalContributionV2 {
     nodes?: Record<string, NodeSchema>;
     relationTypes?: Record<string, RelationTypeSchema>;
     rules?: YSchemaRuleSchema[];
+    functions?: Record<string, RuleFunction>;
   };
 }
 
@@ -89,6 +92,7 @@ export type YSchemaCompositionIssueCodeV2 =
   | 'ARTIFACT_HASH_MISMATCH'
   | 'DUPLICATE_MODULE'
   | 'DUPLICATE_PRESENTATION_ORDER'
+  | 'FUNCTION_CONFLICT'
   | 'INVALID_COMPILED_SCHEMA'
   | 'INVALID_LOCAL_CONTRIBUTION'
   | 'INVALID_PRESENTATION_ORDER'

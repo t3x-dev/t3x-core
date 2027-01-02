@@ -7,10 +7,11 @@ import { fieldFormat } from '@/domain/schemas/fieldTypes';
 import { type PlaceRule, placeRules } from '@/domain/schemas/placeRules';
 import { fitsWords, tryValue, typedValue } from '@/domain/schemas/ruleLines';
 import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
-import { schemaModeEffects, schemaModeLabels } from '@/domain/schemas/schemaRestrictions';
+import { otherFieldWords, ruleLevel } from '@/domain/schemas/schemaRestrictions';
+import { RuleBox } from './RuleBox';
 import s from './RuleCard.module.css';
 import { SchemaFieldFacts } from './SchemaFieldFacts';
-import { LevelScale, Slot } from './SchemaLevel';
+import { Slot } from './SchemaLevel';
 
 /** The card at the side of the fields: the rules that hold one place. */
 export function RuleFrame({
@@ -43,10 +44,13 @@ export function RuleFrame({
   );
 }
 
-const levels: SchemaMode[] = ['strict', 'guided', 'free'];
+const groups: { levels: PlaceRule['level'][]; name: string }[] = [
+  { levels: ['error', 'warn'], name: 'Rules' },
+  { levels: ['meaning'], name: 'Meaning' },
+];
 
-/** What a place asks, in the order that matters: what is checked, what is advice, what is open.
- * A level without a rule is left out, and nothing here explains the levels. */
+/** What a place asks, in the order that matters: errors, warnings, and then what it
+ * means for people and AI. A group without a line is left out. */
 export function RuleGroups({
   rules,
   results = [],
@@ -57,30 +61,39 @@ export function RuleGroups({
 }) {
   return (
     <div className={s.groups}>
-      {levels.map((level) => {
-        const held = rules.filter((rule) => rule.level === level);
+      {groups.map(({ levels, name }) => {
+        const held = levels.flatMap((level) =>
+          rules.filter((rule) => rule.level === level && (rule.key || level === 'meaning'))
+        );
         if (!held.length) return null;
         return (
-          <section key={level} aria-label={`${schemaModeLabels[level].name} rules`}>
-            <h3>{schemaModeLabels[level].name}</h3>
+          <section key={name} aria-label={name} data-level={levels[0]}>
+            <h3>{name}</h3>
             <ul>
-              {held.map(({ words, exact, line }) => {
+              {held.map((rule) => {
+                const { key, words, line, level } = rule;
                 const passed = line === undefined ? undefined : results[line];
                 return (
-                  <li key={`${line} ${words}`} data-passed={passed}>
-                    <Slot level={level} fits={passed}>
-                      <span>{words}</span>
-                      {exact && <code>{exact}</code>}
-                      {passed !== undefined && (
-                        <span role="img" aria-label={passed ? 'Fits' : 'Does not fit'}>
-                          {passed ? (
-                            <Check size={14} aria-hidden="true" />
-                          ) : (
-                            <X size={14} aria-hidden="true" />
-                          )}
-                        </span>
-                      )}
-                    </Slot>
+                  <li key={`${line} ${words}`} data-passed={passed} data-level={level}>
+                    {key ? (
+                      <RuleBox
+                        rule={rule}
+                        fits={passed}
+                        result={
+                          passed !== undefined && (
+                            <span role="img" aria-label={passed ? 'Fits' : 'Does not fit'}>
+                              {passed ? (
+                                <Check size={14} aria-hidden="true" />
+                              ) : (
+                                <X size={14} aria-hidden="true" />
+                              )}
+                            </span>
+                          )
+                        }
+                      />
+                    ) : (
+                      <Slot level={level}>{words}</Slot>
+                    )}
                   </li>
                 );
               })}
@@ -95,17 +108,11 @@ export function RuleGroups({
 /** Longer values belong in a file. */
 const LONGEST = 20_000;
 
-const result = {
-  strict: 'Does not fit. Fix it, or commit with a reason.',
-  guided: 'Does not fit. Fix it, or commit with a reason.',
-  free: 'Does not fit. Allowed, with a note.',
-};
-
 /** Every rule of one field, then a place to try a value against them. Where the rules are inputs
  * already, only the ones that a value breaks are listed again. */
 export function FieldRules({
   row,
-  level,
+  level: mode,
   more = [],
   editing = false,
 }: {
@@ -118,12 +125,15 @@ export function FieldRules({
   const [text, setText] = useState('');
   useEffect(() => setText(''), [row.path]);
   const tried = text === '' ? undefined : tryValue(row, typedValue(row.definition, text));
+  const level = ruleLevel(mode);
   const fits = tried?.fits;
-  const rules = placeRules(row, level).filter(
+  // A warning is no mistake.
+  const warns = tried?.warns || (fits === false && level === 'warn');
+  const rules = placeRules(row, mode).filter(
     ({ line }) => !editing || (line !== undefined && tried?.results[line] === false)
   );
   return (
-    <div className={s.gate} data-fits={fits} data-level={level}>
+    <div className={s.gate} data-fits={warns ? 'warns' : fits}>
       {rules.length + more.length > 0 && (
         <RuleGroups rules={[...rules, ...more]} results={tried?.results} />
       )}
@@ -139,40 +149,43 @@ export function FieldRules({
         />
       </label>
       <output className={s.result}>
-        {fits === undefined ? null : fits ? fitsWords(row) : result[level]}
+        {warns ? 'Warning' : fits === undefined ? null : fits ? fitsWords(row) : 'Does not fit'}
         {tried?.reason && <small>{tried.reason}</small>}
       </output>
     </div>
   );
 }
 
-/** Where a person sets the level of a section. The effect of the chosen one stands below. */
-export function LevelChoice({
-  level,
+/** Whether a section takes fields that the schema does not name. */
+export function OtherFields({
+  mode,
   around,
   own,
   onChange,
 }: {
-  level: SchemaMode;
-  /** The place that a section follows without a level of its own. */
+  mode: SchemaMode;
+  /** The place that a section follows without a choice of its own. */
   around: string;
   own: boolean;
-  /** Without a level, the section follows the place around it again. */
-  onChange: (level?: SchemaMode) => void;
+  /** Without a choice, the section follows the place around it again. */
+  onChange: (mode?: SchemaMode) => void;
 }) {
   return (
-    <div className={s.choice}>
-      <LevelScale level={level} onChange={onChange} />
-      <p className={s.note}>
-        {schemaModeEffects[level]}
-        {!own && ` Same as ${around}.`}
-      </p>
-      {own && (
-        <button type="button" className={s.link} onClick={() => onChange()}>
-          Follow {around}
-        </button>
-      )}
-    </div>
+    <label className={s.others}>
+      <span>Fields that the schema does not name</span>
+      <select
+        value={own ? mode : ''}
+        onChange={(event) => onChange((event.target.value || undefined) as SchemaMode | undefined)}
+      >
+        <option value="">
+          Same as {around}
+          {own ? '' : ` (${{ guided: 'allowed', strict: 'not allowed', free: 'warning' }[mode]})`}
+        </option>
+        <option value="guided">Allowed</option>
+        <option value="strict">Not allowed</option>
+        {own && mode === 'free' && <option value="free">{otherFieldWords.free}</option>}
+      </select>
+    </label>
   );
 }
 
@@ -184,6 +197,11 @@ export function OtherFacts({ row, story }: { row: SchemaFieldRow; story?: boolea
     format: _format,
     examples: _examples,
     mode: _mode,
+    warn: _warn,
+    synonyms: _synonyms,
+    mentioned: _mentioned,
+    choices: _choices,
+    gapQuestion: _ask,
     pattern: _pattern,
     minLength: _length,
     items: _items,

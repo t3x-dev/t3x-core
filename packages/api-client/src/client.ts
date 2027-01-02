@@ -992,7 +992,7 @@ export class T3xClient {
   /** A small part of a repository, for a reader that cannot take all of it at once. */
   async readRepository(
     projectId: string,
-    view: 'content' | 'search' | 'commits' | 'commit' | 'compare' | 'files',
+    view: 'content' | 'schema' | 'search' | 'commits' | 'commit' | 'compare' | 'files',
     query: {
       at?: string;
       to?: string;

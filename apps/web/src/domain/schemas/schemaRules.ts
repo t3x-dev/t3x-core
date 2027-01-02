@@ -1,4 +1,5 @@
-import { ruleWords } from './fieldWords';
+import { conditionPlaces, conditionRule, isCondition, ownFunctions } from './conditionRules';
+import { ruleWords, warnWords } from './fieldWords';
 import { type SchemaDefinition, type SchemaFieldRow, schemaRecord } from './schemaFieldEditing';
 
 export function fieldChecks(row: SchemaFieldRow, parent?: SchemaFieldRow) {
@@ -11,8 +12,9 @@ export function fieldChecks(row: SchemaFieldRow, parent?: SchemaFieldRow) {
           ? 'Required when ' + parent.semanticPath + ' is present'
           : 'Required'
     );
+  if (row.expected) checks.push('Required (warning)');
   if (row.kind === 'slot') {
-    checks.push(...ruleWords(row));
+    checks.push(...ruleWords(row), ...warnWords(row).map((words) => `${words} (warning)`));
   }
   return checks;
 }
@@ -44,6 +46,16 @@ export function rulePaths(rule: SchemaDefinition, rows: SchemaFieldRow[]) {
         paths.add(node);
     }
   }
+  if (isCondition(rule)) {
+    for (const place of conditionPlaces(rule)) {
+      // A part inside a field belongs to the row of that field.
+      const row = rows.findLast(
+        ({ semanticPath }) => place === semanticPath || place.startsWith(`${semanticPath}/`)
+      );
+      if (row) paths.add(row.semanticPath);
+    }
+    return [...paths];
+  }
   const description = text(rule.description);
   for (const token of description.match(/[a-zA-Z0-9_./*-]+/g) ?? []) {
     const path = token.replace(/\.$/, '');
@@ -53,7 +65,9 @@ export function rulePaths(rule: SchemaDefinition, rows: SchemaFieldRow[]) {
   return [...paths];
 }
 
-export function ruleSummary(rule: SchemaDefinition) {
+/** The rule as one sentence. The schema brings the sentences of its own functions. */
+export function ruleSummary(rule: SchemaDefinition, schema: SchemaDefinition = {}) {
+  if (isCondition(rule)) return conditionRule(rule, ownFunctions(schema));
   const from = text(rule.from),
     to = text(rule.to),
     relation = text(rule.relationType);

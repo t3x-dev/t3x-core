@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { T3XMark } from '@/components/layout/T3XMark';
-import { LevelMark, Slot } from '@/components/schemas/SchemaLevel';
+import { Slot } from '@/components/schemas/SchemaLevel';
 import { AccountAvatar } from '@/components/settings/AccountAvatar';
 import { Person } from '@/components/shared/Person';
 import { When } from '@/components/shared/When';
@@ -13,7 +13,7 @@ import { type ChangeOrigin, originAction, placePath } from '@/domain/project/cha
 import { historyCommitHref, stateVersionHref } from '@/domain/project/objectLocation';
 import { getProjectIdHistoryPath, pullRequestsHref } from '@/domain/project/repoPath';
 import { readerWords } from '@/domain/schemas/fieldWords';
-import { fitsWords, valueFits } from '@/domain/schemas/ruleLines';
+import { fitsWords, valueFits, valueWarns } from '@/domain/schemas/ruleLines';
 import { ruleProposal } from '@/domain/schemas/ruleOrigin';
 import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import {
@@ -22,7 +22,7 @@ import {
   fieldAtBinding,
   schemaLink,
 } from '@/domain/schemas/schemaReading';
-import { schemaLevels } from '@/domain/schemas/schemaRestrictions';
+import { ruleLevel, schemaLevels } from '@/domain/schemas/schemaRestrictions';
 import { lacksSource } from '@/domain/workspaces/reportedSource';
 import { useActorName, useAppNames } from '@/hooks/accounts/useActorLabel';
 import { useApproval } from '@/hooks/projects/useChangeOrigins';
@@ -118,7 +118,10 @@ export function useValueStory(
       // The rule is about the whole list, so one item of it cannot fit or break it.
       value: found.place.item === undefined ? found.value : undefined,
       words: readerWords(field)
-        .map((word, i) => (i ? word[0].toLowerCase() + word.slice(1) : word))
+        // A name such as YYYY-MM-DD keeps its letters.
+        .map((word, i) =>
+          i && !/^[A-Z]{2}/.test(word) ? word[0].toLowerCase() + word.slice(1) : word
+        )
         .join(', '),
       href:
         rule?.href ??
@@ -301,12 +304,12 @@ export function StoryRule({
   const { rule, link } = story ?? {};
   if (!rule) return null;
   const fits = valueFits(rule.field, value);
+  const warns = fits && valueWarns(rule.field, value);
   return (
     <StoryRow name="Schema">
-      <div className={styles.guard} data-fits={fits} data-level={rule.level}>
-        {rule.level && <LevelMark level={rule.level} size={20} />}
+      <div className={styles.guard} data-fits={warns ? 'warns' : fits} data-level={rule.level}>
         <div>
-          <Slot level={rule.level === 'free' ? 'free' : 'strict'} fits={fits}>
+          <Slot level={rule.level && ruleLevel(rule.level)} fits={fits}>
             {rule.href ? (
               <Link {...link} href={rule.href}>
                 {rule.words}
@@ -317,9 +320,11 @@ export function StoryRule({
           </Slot>
           {fits !== undefined && (
             <span className={styles.fits}>
-              {fits
-                ? `✓ ${fitsWords(rule.field)}`
-                : `✕ Does not fit${rule.level === 'free' ? ', allowed' : ''}`}
+              {warns
+                ? 'Gives a warning'
+                : fits
+                  ? `✓ ${fitsWords(rule.field)}`
+                  : `✕ Does not fit${rule.level === 'free' ? ', only a warning' : ''}`}
             </span>
           )}
         </div>

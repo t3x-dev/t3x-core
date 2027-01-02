@@ -53,7 +53,12 @@ import {
   schemaFieldRows,
 } from '@/domain/schemas/schemaFieldEditing';
 import { type SchemaSourcePin, schemaNodeProvenance } from '@/domain/schemas/schemaProvenance';
-import { levelAround, nodeMode, schemaLevels } from '@/domain/schemas/schemaRestrictions';
+import {
+  levelAround,
+  nodeMode,
+  schemaLevels,
+  withSchemaMode,
+} from '@/domain/schemas/schemaRestrictions';
 import type { SchemaSection } from '@/domain/schemas/schemaSections';
 import {
   pruneSchemaMappings,
@@ -65,7 +70,9 @@ import type { SchemaSourceIdentity } from '@/hooks/schemas/useSchemaSourceIdenti
 import { useCompactViewport } from '@/hooks/shared/useChatCompactViewport';
 import type { SchemaSaveState } from '@/types/schemas';
 import { markNavigationTiming } from '@/utils/navigationTiming';
-import { FieldRules, LevelChoice, RuleFrame, RuleGroups } from './RuleCard';
+import { FieldRuleEditor } from './FieldRuleEditor';
+import frame from './RuleBox.module.css';
+import { FieldRules, OtherFields, RuleFrame, RuleGroups } from './RuleCard';
 import rules from './RuleCard.module.css';
 import styles from './SchemaDataEditor.module.css';
 import {
@@ -77,6 +84,7 @@ import {
 import { SchemaDetailsPanel } from './SchemaDetailsPanel';
 import overlay from './SchemaEditorOverlay.module.css';
 import { SchemaFieldTree } from './SchemaFieldTree';
+import { LevelSwitch } from './SchemaLevel';
 import type { SchemaSourceItem } from './SchemaModuleSource';
 import { SchemaRelations } from './SchemaRelations';
 import { SchemaRow } from './SchemaRow';
@@ -512,11 +520,12 @@ export function SchemaDataEditor({
     row: SchemaFieldRow,
     name: string,
     value: SchemaDefinition | undefined,
-    required = row.required
+    required = row.required,
+    expected = !required && row.expected === true
   ) {
     if (!definition) return false;
     try {
-      const next = changeSchemaField(definition, row, name, value, required);
+      const next = changeSchemaField(definition, row, name, value, required, expected);
       change(
         next,
         value !== undefined && name !== row.name
@@ -800,13 +809,16 @@ export function SchemaDataEditor({
       onChange={(next) => update(row, row.name, next)}
     />
   );
-  const requiredBox = (row: SchemaFieldRow) => (
-    <input
-      type="checkbox"
-      aria-label={`Required ${row.semanticPath}`}
-      checked={row.required}
-      onChange={(event) => update(row, row.name, row.definition, event.target.checked)}
-    />
+  const requiredBox = (row: SchemaFieldRow, name?: string) => (
+    <label>
+      <input
+        type="checkbox"
+        aria-label={`Required ${row.semanticPath}`}
+        checked={row.required || row.expected === true}
+        onChange={(event) => update(row, row.name, row.definition, event.target.checked, false)}
+      />
+      {name}
+    </label>
   );
   const rowActions = (row: SchemaFieldRow) => (
     <span className={`${tree.actions} ${styles.fieldActions}`}>
@@ -869,33 +881,48 @@ export function SchemaDataEditor({
         onClose={validationError || !wide ? undefined : () => setSelected(undefined)}
       >
         {row.kind === 'node' && (
-          <LevelChoice
-            level={level}
+          <OtherFields
+            mode={level}
             around={levelAround(rows, row)}
             own={!!nodeMode(row.definition)}
-            onChange={(mode) => {
-              const { mode: _mode, ...rest } = row.definition;
-              update(row, row.name, mode ? { ...rest, mode } : rest);
-            }}
+            onChange={(mode) => update(row, row.name, withSchemaMode(row.definition, mode))}
           />
         )}
-        <SchemaFieldProperties
+        <FieldRuleEditor
           key={row.path}
-          studio
-          kind={row.kind}
-          path={row.semanticPath}
-          value={row.definition}
+          row={row}
+          rows={rows}
+          definition={definition ?? {}}
+          onDefinitionChange={change}
           onChange={(value) => update(row, row.name, value)}
           rules={
-            <div className={styles.rowTools}>
-              {row.kind === 'slot' && typeSelect(row)}
-              <span className={styles.rowRequired}>{requiredBox(row)} Required</span>
-            </div>
+            <>
+              {row.kind === 'slot' && (
+                <div className={frame.edit}>
+                  <header>Type</header>
+                  {typeSelect(row)}
+                </div>
+              )}
+              <div className={frame.edit} data-level={row.expected ? 'warn' : 'error'}>
+                <header>
+                  {requiredBox(row, 'Required')}
+                  {(row.required || row.expected) && (
+                    <LevelSwitch
+                      of={`Required for ${row.semanticPath}`}
+                      level={row.required ? 'error' : 'warn'}
+                      onChange={(next) =>
+                        update(row, row.name, row.definition, next === 'error', next === 'warn')
+                      }
+                    />
+                  )}
+                </header>
+              </div>
+            </>
           }
           trying={row.kind === 'slot' ? <FieldRules editing row={row} level={level} /> : undefined}
         >
           {nameInput(row)}
-        </SchemaFieldProperties>
+        </FieldRuleEditor>
         <div className={styles.rowTools}>
           {row.kind === 'node' && (
             <Button
@@ -926,7 +953,7 @@ export function SchemaDataEditor({
   /** The rules of the whole schema stand here until a person opens a place. On a phone it
    * stays under the list. */
   const wholeCard = definition && (
-    <RuleFrame over="Whole schema" title="Rules">
+    <RuleFrame over="Schema" title="Whole schema">
       <RuleGroups rules={wholeRules(definition, rows)} />
     </RuleFrame>
   );

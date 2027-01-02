@@ -1,0 +1,244 @@
+/* One frame for every rule. An error has a closed dark line, and a warning a gray
+   broken one. A value is a filled box with round corners. See docs/design.md. */
+.rule,
+.edit {
+  width: 100%;
+  min-width: 0;
+  border: 1.5px solid var(--level-guided);
+  border-radius: 2px;
+  background: var(--surface-card);
+  font-size: 13px;
+}
+.rule[data-level="warn"],
+.edit[data-level="warn"] {
+  border-style: dashed;
+  border-color: var(--level-free);
+}
+.rule[data-fits="false"] {
+  border-color: var(--status-error);
+}
+.rule[data-fits="false"][data-level="warn"] {
+  border-color: var(--status-warning);
+}
+.rule > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.rule > summary::-webkit-details-marker {
+  display: none;
+}
+.rule > summary:hover {
+  background: var(--hover-bg);
+}
+.rule > summary > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.rule > summary > svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+.rule > summary > svg[role="img"] {
+  color: var(--status-warning);
+}
+.rule[open] > summary > svg:last-child {
+  transform: rotate(90deg);
+}
+.body,
+.body section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.body {
+  padding: 4px 10px 10px;
+}
+.body section {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--stroke-divider);
+}
+.body h4,
+.label {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.value {
+  max-width: 100%;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: var(--corner-mark);
+  background: var(--hover-bg);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+/* A field that is left out. */
+.value:has(> :global(.sr-only)) {
+  min-width: 40px;
+  border: 1px dashed var(--stroke-default);
+  background: none;
+}
+.try {
+  display: flex;
+  gap: 8px;
+}
+.try > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-width: 0;
+}
+.try > svg {
+  flex: none;
+  margin-top: 5px;
+  color: var(--status-success);
+}
+.try[data-fits="false"] > svg {
+  color: var(--status-error);
+}
+.body > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: end;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.body > a:hover {
+  color: var(--text-primary);
+}
+
+/* The same frame while a person edits: the values are inputs. */
+.edit {
+  display: grid;
+  gap: 10px;
+  padding: 8px 10px 10px;
+}
+.edit > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-size: 14px;
+}
+/* The name takes the room, and the switch stands at the right. */
+.edit > header > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.edit > header label:has(input) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.remove {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.remove:hover {
+  color: var(--text-primary);
+}
+.values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.values .value {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.values .value button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: -4px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.values input {
+  flex: 1 1 96px;
+  min-width: 96px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px dashed var(--stroke-default);
+  border-radius: var(--corner-mark);
+  background: none;
+  font-size: 12px;
+}
+
+/* Adding a rule: the names, nothing else. */
+.picker > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--stroke-default);
+  border-radius: 2px;
+  font-size: 13px;
+  cursor: pointer;
+  list-style: none;
+}
+.picker > summary::-webkit-details-marker {
+  display: none;
+}
+.picker > summary:hover {
+  background: var(--hover-bg);
+}
+.picker > div {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.picker h4 {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.picker section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.picker h4 {
+  grid-column: 1 / -1;
+}
+.picker section button {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1.5px solid var(--level-guided);
+  border-radius: 2px;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+.picker section button:hover:enabled {
+  background: var(--hover-bg);
+}
+.picker section button:disabled {
+  border-color: var(--stroke-divider);
+  color: var(--text-tertiary);
+  cursor: default;
+}

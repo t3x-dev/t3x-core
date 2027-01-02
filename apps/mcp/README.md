@@ -36,7 +36,7 @@ Read, edit and commit:
 - `t3x_open_workspace`
 
 Start with `t3x_read`. It takes the `owner/name` address and returns small parts:
-the values of a branch, a search in them, the history, what one commit or branch
+the values of a branch, what its Schema asks of them, a search in them, the history, what one commit or branch
 changed, and a search in the files that people added. A part that is too large comes
 back as an outline with paths to open next.
 

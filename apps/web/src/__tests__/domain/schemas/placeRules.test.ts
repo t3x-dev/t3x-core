@@ -43,67 +43,129 @@ const row = (path: string) => rows.find((one) => one.semanticPath === path)!;
 const said = (path: string, level: 'strict' | 'guided' | 'free' = 'guided') =>
   placeRules(row(path), level).map((rule) => `${rule.level}: ${rule.words}`);
 
-describe('the rules of a place', () => {
-  it('calls a checked rule strict and an explanation guided', () => {
-    expect(said('trip/start')).toEqual([
-      'strict: Text',
-      'strict: Required',
-      'strict: Not empty',
-      'strict: Date, YYYY-MM-DD',
-      'guided: First day',
-    ]);
-    // A pattern without plain words keeps its exact text and its example.
-    expect(said('trip/code')).toContain('guided: Example: ab');
-    expect(placeRules(row('trip/code'), 'guided').find(({ exact }) => exact)?.exact).toBe(
-      '^(a|b)+$'
+const rowsOf = (path: string, rule: string) =>
+  placeRules(row(path), 'guided')
+    .find(({ key }) => key === rule)
+    ?.rows?.map(({ label, parts }) =>
+      [label, parts.map(({ text }) => text).join(' | ')].filter(Boolean).join(': ')
     );
-    expect(said('trip/code')).toContain('free: Can be left out');
+
+describe('the rules of a place', () => {
+  it('tells a rule that is checked from what a place means', () => {
+    expect(said('trip/start')).toEqual([
+      'error: Text',
+      'error: Required',
+      'error: Minimum length: 1',
+      'error: Pattern: YYYY-MM-DD',
+      'meaning: First day',
+    ]);
+    // A pattern without plain words keeps its example, and the card has the exact text.
+    expect(said('trip/code')).toContain('meaning: Examples: ab');
+    expect(rowsOf('trip/code', 'pattern')).toEqual(['^(a|b)+$']);
+    expect(said('trip/code')).toContain('error: Optional');
   });
 
-  it('says what stops nothing when the section is free', () => {
-    expect(said('trip/start', 'free').slice(0, 2)).toEqual(['free: Text', 'free: Required']);
+  it('only warns about every rule when an older section is free', () => {
+    expect(said('trip/start', 'free').slice(0, 2)).toEqual(['warn: Text', 'warn: Required']);
   });
 
   it('says for a section whether more can be added', () => {
-    expect(said('trip')).toContain('free: Other fields can be added');
-    expect(said('trip', 'strict')).toContain('strict: No other fields');
+    expect(said('trip')).toContain('error: Other fields: Allowed');
+    expect(said('trip', 'strict')).toContain('error: Other fields: Not allowed');
     expect(wholeRules(definition, rows).map(({ words }) => words)).toEqual([
-      'Needs trip',
-      'Other sections and fields can be added',
+      'Required: trip',
+      'Other fields: Allowed',
     ]);
   });
 
   it('reads a section that is one value like a field', () => {
-    expect(said('kind')).toEqual(['strict: Text', 'free: Can be left out', 'strict: Always Trip']);
+    expect(said('kind')).toEqual(['error: Text', 'error: Optional', 'error: Fixed value: Trip']);
   });
 
   it('names every part inside a list of groups', () => {
     expect(said('trip/people')).toEqual(
-      expect.arrayContaining([
-        'strict: Each item: Group',
-        'strict: Each name only once',
-        'strict: name: Text, Required',
-        'strict: bags › kg: Number',
-      ])
+      expect.arrayContaining(['error: Items: Group', 'error: Unique by: name'])
     );
+    expect(rowsOf('trip/people', 'items')).toEqual([
+      'name: Text | Minimum length: 1 | Required',
+      'bags: List',
+      'bags › kg: Number',
+    ]);
   });
 
   it('lists the shared rules that name the place', () => {
-    expect(relatedRules(definition, rows, 'trip/start')).toEqual([
-      { level: 'guided', words: 'Agree on trip/start first.' },
+    expect(relatedRules(definition, rows, 'trip/start')).toMatchObject([
+      { level: 'meaning', words: 'Agree on trip/start first.' },
     ]);
     expect(relatedRules(definition, rows, 'trip/code')).toEqual([]);
   });
 
+  it('shows what only warns, and the conditions of a place', () => {
+    const date = { type: 'string', format: 'date' };
+    const trip = {
+      nodes: {
+        trip: {
+          requiredSlots: ['start'],
+          warn: { requiredSlots: ['goal'] },
+          slots: {
+            start: date,
+            end: date,
+            goal: { type: 'string', maxWords: 9, warn: { maxWords: 4 }, synonyms: ['aim'] },
+          },
+        },
+      },
+      rules: [
+        { id: 'o', kind: 'condition', at: 'trip', check: 'on_or_after', fields: ['end', 'start'] },
+        { id: 'n', kind: 'needed_when', at: 'trip', field: 'end', when: 'goal', level: 'warn' },
+      ],
+    };
+    const own = schemaFieldRows(trip);
+    const goal = own.find(({ name }) => name === 'goal')!;
+    expect(rowTags(goal).tags).toEqual([
+      { level: 'error', words: 'Text' },
+      { level: 'error', words: 'Maximum words' },
+      { level: 'warn', words: 'Required' },
+    ]);
+    expect(rowTags(goal).hidden).toEqual(['Maximum words']);
+    expect(placeRules(goal, 'guided').map(({ level, words }) => `${level}: ${words}`)).toEqual([
+      'error: Text',
+      'warn: Required',
+      'error: Maximum words: 9',
+      'warn: Maximum words: 4',
+      'meaning: Synonyms: aim',
+    ]);
+    expect(relatedRules(trip, own, 'trip/end')).toMatchObject([
+      { level: 'error', words: 'Compare: end on or after start', key: 'compare' },
+      { level: 'warn', words: 'Needed when: end, if goal is filled in', key: 'needed_when' },
+    ]);
+  });
+
+  it('gives every rule its name and its values', () => {
+    expect(
+      placeRules(row('trip/start'), 'guided').map(({ key, name }) => [
+        key,
+        name,
+        rowsOf('trip/start', key ?? ''),
+      ])
+    ).toEqual([
+      ['type', 'Type', ['Text']],
+      ['required', 'Required', []],
+      ['minLength', 'Minimum length', ['1']],
+      ['pattern', 'Pattern', ['YYYY-MM-DD']],
+      [undefined, undefined, undefined],
+    ]);
+  });
+
   it('keeps a row short and counts the rest', () => {
-    expect(rowTags(row('trip/start'))).toEqual({
-      tags: ['Text', 'YYYY-MM-DD', 'Required'],
+    const words = (path: string) => rowTags(row(path)).tags.map((tag) => tag.words);
+    expect(rowTags(row('trip/start'))).toMatchObject({
       hidden: [],
       about: 'First day',
     });
-    const { tags, hidden } = rowTags(row('trip/code'));
-    expect(tags).toEqual(['Text', 'Set format', 'Up to 9 characters']);
-    expect(hidden).toEqual(['Up to 1 word']);
+    expect(words('trip/start')).toEqual(['Text', 'Pattern', 'Required']);
+    const { hidden } = rowTags(row('trip/code'));
+    expect(words('trip/code')).toEqual(['Text', 'Maximum length', 'Maximum words']);
+    expect(hidden).toEqual(['Pattern']);
   });
 });
 

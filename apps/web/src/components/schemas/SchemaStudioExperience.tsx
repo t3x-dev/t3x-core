@@ -2395,7 +2395,7 @@ export function SchemaStudioExperience({
 
 function contributionHasContent(contribution: Record<string, unknown>): boolean {
   return (
-    ['nodes', 'relationTypes'].some((key) => {
+    ['nodes', 'relationTypes', 'functions'].some((key) => {
       const value = contribution[key];
       return Boolean(value && typeof value === 'object' && Object.keys(value).length);
     }) ||

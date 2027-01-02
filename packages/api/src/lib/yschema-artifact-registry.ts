@@ -238,6 +238,12 @@ export function artifactViewToOpenModule(
       rules: (module
         ? contribution.rules
         : schema.rules) as YSchemaModuleArtifactV2['contribution']['rules'],
+      ...((module ? contribution : schema).functions
+        ? {
+            functions: (module ? contribution : schema)
+              .functions as YSchemaModuleArtifactV2['contribution']['functions'],
+          }
+        : {}),
     },
     registry: {
       ...asRecord(manifest.registry),

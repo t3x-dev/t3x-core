@@ -161,7 +161,7 @@ test('trace a guideline to its fields, save a candidate rule and resume it', asy
     await shared.getByRole('button', { name: 'Done editing rule check_owner' }).click();
     await shared.getByRole('button', { name: 'Open tasks/title in the fields' }).click();
     await openField(page, 'tasks/title');
-    await expect(page.getByLabel('Fewest characters for slot tasks/title', { exact: true })).toHaveValue('1');
+    await expect(page.getByLabel('Minimum length for slot tasks/title', { exact: true })).toHaveValue('1');
     await capture('rules-in-structure');
     const saved = await data(await saving);
     expect(saved.candidate.revision).toBeGreaterThan(0);

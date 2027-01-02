@@ -1,5 +1,7 @@
 import type { YValue } from '@t3x-dev/yops';
 import type {
+  ConditionRuleSchema,
+  NeededWhenRuleSchema,
   NodeSchema,
   PromptContract,
   PromptNodeContract,
@@ -53,6 +55,10 @@ function buildPromptSlot(
   if (slot.default !== undefined) promptSlot.default = cloneYValue(slot.default);
   if (slot.description !== undefined) promptSlot.description = slot.description;
   if (slot.contentGuidance !== undefined) promptSlot.contentGuidance = slot.contentGuidance;
+  if (slot.synonyms !== undefined) promptSlot.synonyms = [...slot.synonyms];
+  if (slot.mentioned !== undefined) promptSlot.mentioned = [...slot.mentioned];
+  if (slot.choices !== undefined) promptSlot.choices = { ...slot.choices };
+  if (slot.warn !== undefined) promptSlot.warn = structuredClone(slot.warn);
   if (slot.contentKind !== undefined) promptSlot.contentKind = slot.contentKind;
   if (slot.examples !== undefined) {
     promptSlot.examples = slot.examples.map((value) => cloneYValue(value));
@@ -97,6 +103,9 @@ function buildPromptNode(
   if (node.required !== undefined) promptNode.required = node.required;
   if (node.description !== undefined) promptNode.description = node.description;
   if (node.contentGuidance !== undefined) promptNode.contentGuidance = node.contentGuidance;
+  if (node.synonyms !== undefined) promptNode.synonyms = [...node.synonyms];
+  if (node.mentioned !== undefined) promptNode.mentioned = [...node.mentioned];
+  if (node.warn !== undefined) promptNode.warn = structuredClone(node.warn);
   if (node.value !== undefined) {
     const key = path.split('/').at(-1) as YSchemaKey;
     promptNode.value = { ...buildPromptSlot(path, false, key, node.value), path };
@@ -161,6 +170,18 @@ export function generatePromptContract(schema: YSchema): PromptContract {
 
   const relationTypes = buildPromptRelationTypes(schema.relationTypes);
   if (relationTypes !== undefined) contract.relationTypes = relationTypes;
+
+  const conditions = (schema.rules ?? []).filter(
+    (rule): rule is ConditionRuleSchema | NeededWhenRuleSchema =>
+      'kind' in rule && rule.kind !== 'required_relation'
+  );
+  if (conditions.length) contract.conditions = structuredClone(conditions);
+  const functions = Object.entries(schema.functions ?? {});
+  if (functions.length) {
+    contract.functions = Object.fromEntries(
+      functions.map(([name, { says, takes }]) => [name, { says, takes: [...takes] }])
+    );
+  }
 
   return contract;
 }

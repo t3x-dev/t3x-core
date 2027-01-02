@@ -57,3 +57,49 @@
   margin-top: 20px;
   justify-self: end;
 }
+
+/* A condition reads as a sentence. On a narrow card its parts stand below each other. */
+.condition {
+  display: grid;
+  gap: 12px;
+  font-size: 13px;
+}
+.condition > label {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.condition > label > span {
+  color: var(--text-secondary);
+}
+.condition select {
+  max-width: 100%;
+}
+.sentence,
+.values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.values label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.meaning {
+  display: grid;
+  grid-template-columns: minmax(64px, 1fr) 2fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.limit {
+  display: flex;
+  gap: 8px;
+}
+.limit > :first-child {
+  flex: 1;
+  min-width: 0;
+}

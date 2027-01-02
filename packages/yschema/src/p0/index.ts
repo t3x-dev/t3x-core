@@ -14,8 +14,10 @@ export { t3xPrdP0Fixtures } from './t3xPrdFixture';
 export { t3xPromptP0Fixtures } from './t3xPromptFixture';
 export { t3xSkillP0Fixtures } from './t3xSkillFixture';
 export type {
+  ConditionRuleSchema,
   ContentKind,
   FixProposal,
+  NeededWhenRuleSchema,
   NodeSchema,
   PromptContract,
   PromptNodeContract,
@@ -29,6 +31,8 @@ export type {
   RequiredRelationRuleSchema,
   ReservedRuleSchema,
   SchemaMode,
+  SemanticWords,
+  SlotLimits,
   SlotSchema,
   SlotType,
   UnrelateYOp,

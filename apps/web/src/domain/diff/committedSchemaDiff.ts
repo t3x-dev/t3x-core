@@ -2,7 +2,7 @@ import type {
   WorkspaceSchemaDefinitionSnapshot as Snapshot,
   WorkspaceFullSchemaReview,
 } from '@t3x-dev/api-client';
-import { schemaFieldChanges } from '@/domain/schemas/fieldWords';
+import { schemaFieldChanges } from '@/domain/schemas/schemaChanges';
 import { schemaRecord } from '@/domain/schemas/schemaFieldEditing';
 
 /** Use only the two exact definitions. A missing archive is not an empty Schema. */
