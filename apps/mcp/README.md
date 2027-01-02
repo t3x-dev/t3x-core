@@ -79,14 +79,43 @@ the reason and a link, when a person has to commit. It says `check_failed` when
 a value does not fit the Schema: `failed_checks` names each place and problem,
 and the app corrects it on the same branch.
 
-With `commit` and `decision:accept`, three more tools bring the branch to
-`main`, in the words of GitHub:
+With `commit` and `decision:accept`, more tools do the rest of the work, in the
+words of GitHub:
 
+- `t3x_create_repository` creates a private project in the person's account, empty
+  or as a copy of a public one (`copy_of`). The app needs access to all projects
+  for it. The first version of an empty project goes to `main` itself. A person
+  makes a project public.
+- `t3x_issue` raises, answers, closes and reopens an issue. Everyone who reads a
+  project can write in its issues, and so can their app.
 - `t3x_create_pull_request` opens the pull request and runs its checks.
 - `t3x_read_pull_request` reads changes, checks and open comments, with a
   `version` for exactly what was read.
 - `t3x_merge_pull_request` merges that version and refuses anything newer. Ticking
   **Reviewed** or running the same checks again keeps the version.
+- `t3x_update_pull_request` comments, resolves a comment, changes the title or
+  description, closes, reopens, and deletes the branch of a finished pull
+  request. T3X keeps a branch with commits that are on no other branch.
+
+T3X shows who wrote each of them, such as “Codex for @dana”. What an app writes
+in a comment is never given to an app as a request.
+
+**Public projects of other people.** `t3x_public` finds and reads them. An app
+with access to all projects can do there what its person can do as a visitor:
+write issues and comments where the owner takes them from everyone, and send a
+pull request from a copy, with `to_original` in `t3x_create_pull_request`. The
+owner decides.
+
+**Fewer tools to choose from.** An app that has the whole path no longer sees the
+single steps behind it, such as `propose_transition`, `t3x_draft_review` and
+`commit_transition`. They still answer a script that calls them by name, and they
+are listed when a server enables only some of the capabilities.
+
+**Access renews by itself.** An app gets an access token of up to 30 days and a
+refresh token that works once. It can renew until the time that the person chose
+is over: 1, 7 or 30 days, or 6 months. T3X checks the connection at every
+request, so disconnecting stops both tokens at once. A refresh token that comes
+back long after it was used ends the connection.
 
 In a new chat, `t3x_context` with `repository` lists the open pull requests with
 their number, title and branch.

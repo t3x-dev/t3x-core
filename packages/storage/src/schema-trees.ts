@@ -812,6 +812,9 @@ export const repositoryAgentDelegations = pgTable('repository_agent_delegations'
   connectionId: text('connection_id').references(() => apiKeys.id, { onDelete: 'cascade' }),
   /** On a connection: every project its owner manages, including later ones. */
   allProjects: boolean('all_projects').notNull().default(false),
+  /** Each renewal token works once. This is the number of the one that is valid now. */
+  renewal: integer('renewal').notNull().default(0),
+  renewedAt: timestamp('renewed_at', { withTimezone: true }),
 });
 
 export type ApiKeyRecord = typeof apiKeys.$inferSelect;

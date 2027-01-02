@@ -71,6 +71,12 @@ export function sharesAll(project: Pick<Project, 'visibility' | 'publicReading'>
 
 type Values = NonNullable<PublicRepository['values']>;
 
+/** Content with a `domain` is a list of trees. Everything else is the document as people wrote it. */
+const plainDocument = (value: unknown) =>
+  value && typeof value === 'object' && !Array.isArray(value) && !Object.hasOwn(value, 'domain')
+    ? (value as Record<string, unknown>)
+    : null;
+
 /** What visitors may read of a branch at one commit. Null before the first commit. */
 export async function readSharedMain(db: AnyDB, projectId: string, refName = 'main') {
   let head: string | null;
@@ -97,6 +103,8 @@ export async function readSharedMain(db: AnyDB, projectId: string, refName = 'ma
     head,
     // Relations can name other projects, so they stay with the people who have access.
     content: { trees, ...(rootValues ? { rootValues } : {}) },
+    /** The stored value itself, when it is a plain document. A copy keeps that form. */
+    document: plainDocument(graph.state.value),
     definition: definition?.success
       ? orderSchema(
           definition.data,
@@ -181,14 +189,13 @@ export async function readPublicRepository(
     branch,
     branches,
     issues: shared ? project.publicIssues : 'off',
-    use:
-      values?.content && !values.content.rootValues
-        ? {
-            kind: 'project',
-            projectId: project.projectId,
-            content: true,
-            structure: !!values.schema,
-          }
-        : null,
+    use: values?.content
+      ? {
+          kind: 'project',
+          projectId: project.projectId,
+          content: true,
+          structure: !!values.schema,
+        }
+      : null,
   });
 }

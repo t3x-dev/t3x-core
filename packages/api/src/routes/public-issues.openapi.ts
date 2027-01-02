@@ -15,7 +15,7 @@ import { errorResponse, zodErrorHook } from '../lib/errors';
 import { changeIssue, raiseIssue, readIssue, readIssuePage } from '../lib/project-issues';
 import { openPublicProject, publicNames, requireVisitor } from '../lib/public-access';
 import { sharesAll, sharesValues } from '../lib/public-repository';
-import { requestPersonId } from '../lib/request-person';
+import { requestAuthor } from '../lib/request-person';
 import { failureResponse, SuccessResponseSchema } from '../schemas/common';
 import {
   IssueEventSchema,
@@ -100,7 +100,7 @@ publicIssueRoutes.openapi(publicListRoute, async (c) => {
 async function readPublic(c: Context, projectId: string, number: number) {
   const access = await open(c, projectId);
   if (access instanceof Response) return access;
-  const person = { personId: requestPersonId(c), canEdit: false };
+  const person = { personId: null, ...requestAuthor(c), canEdit: false };
   const issue = await readIssue(access.db, projectId, number, person);
   if (!issue) return errorResponse(c, 'NOT_FOUND', `Issue #${number} was not found.`);
   const data = await toVisitor(access.db, issue, access.project);
@@ -138,10 +138,8 @@ publicIssueRoutes.openapi(visitorReadRoute, (c) => {
 async function visitor(c: Context, projectId: string) {
   const access = await open(c, projectId);
   if (access instanceof Response) return access;
-  const personId = requireVisitor(c, access.project);
-  return personId instanceof Response
-    ? personId
-    : { ...access, person: { personId, canEdit: false } };
+  const author = requireVisitor(c, access.project);
+  return author instanceof Response ? author : { ...access, person: { ...author, canEdit: false } };
 }
 
 const visitorRaiseRoute = createRoute({
@@ -165,7 +163,7 @@ publicIssueRoutes.openapi(visitorRaiseRoute, async (c) => {
   // The answer must not tell whether another branch or a value on it exists.
   if (input.about && input.about.branch !== 'main')
     return errorResponse(c, 'NOT_FOUND', 'Only values on main can be chosen.');
-  const created = await raiseIssue(db, projectId, person.personId, input);
+  const created = await raiseIssue(db, projectId, person.actorId, input);
   if ('missing' in created) return errorResponse(c, 'NOT_FOUND', created.missing);
   const issue = (await readIssue(db, projectId, created.number, person))!;
   return c.json({ success: true as const, data: await toVisitor(db, issue, project) }, 201);

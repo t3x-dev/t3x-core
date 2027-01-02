@@ -144,12 +144,10 @@ async function prepareProject(
     throw new StudioError('NOT_FOUND', 'This project is not available.');
   const shared = await readSharedMain(db, project.projectId);
   if (!shared) throw new StudioError('INVALID_REQUEST', 'This project has nothing to use yet.');
-  const { trees, rootValues } = shared.content;
-  if (rootValues)
-    throw new StudioError(
-      'INVALID_REQUEST',
-      'This project keeps values that cannot be copied yet.'
-    );
+  const { trees } = shared.content;
+  // In the same form as the original, so that the changes of the copy fit it again.
+  const content =
+    shared.document ?? (trees.length ? semanticValue({ trees, relations: [] }) : null);
   let binding: Prepared['binding'] = null;
   if (shared.definition) {
     const schema = normalizeYSchemaObject(shared.definition);
@@ -188,7 +186,7 @@ async function prepareProject(
   }
   return {
     binding,
-    content: trees.length ? semanticValue({ trees, relations: [] }) : null,
+    content,
     contentOrder: await readFieldOrder(db, project.projectId),
     title: project.name,
     origin: {
