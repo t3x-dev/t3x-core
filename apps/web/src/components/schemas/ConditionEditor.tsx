@@ -126,11 +126,14 @@ export function ConditionEditor({
   rule,
   rows,
   functions = {},
+  here = false,
   onChange: save,
 }: {
   rule: SchemaDefinition;
   rows?: SchemaFieldRow[];
   functions?: Record<string, RuleFunction>;
+  /** It stands beside a field, so its section is known. */
+  here?: boolean;
   onChange: (rule: SchemaDefinition) => void;
 }) {
   /** A part without a value is left out of what is saved. */
@@ -227,7 +230,7 @@ export function ConditionEditor({
   );
   return (
     <div className={styles.condition}>
-      {sections && (
+      {sections && !here && (
         <label>
           <span>Where</span>
           <select

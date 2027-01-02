@@ -314,9 +314,17 @@ export function SchemaStructure({
       onClose={wide ? () => choose(active) : undefined}
     >
       {valueRow(active).kind === 'node' ? (
-        <RuleGroups rules={[...placeRules(active, level), ...related]} />
+        <RuleGroups
+          key={`rules ${active.path}`}
+          rules={[...placeRules(active, level), ...related]}
+        />
       ) : (
-        <FieldRules row={valueRow(active)} level={level} more={related} />
+        <FieldRules
+          key={`rules ${active.path}`}
+          row={valueRow(active)}
+          level={level}
+          more={related}
+        />
       )}
       {onShowRules && related.length > 0 && (
         <button

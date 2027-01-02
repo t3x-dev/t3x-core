@@ -10,7 +10,7 @@ import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import { otherFieldWords, ruleLevel } from '@/domain/schemas/schemaRestrictions';
 import s from './RuleCard.module.css';
 import { SchemaFieldFacts } from './SchemaFieldFacts';
-import { Slot } from './SchemaLevel';
+import { RuleSlot, Slot } from './SchemaLevel';
 
 /** The card at the side of the fields: the rules that hold one place. */
 export function RuleFrame({
@@ -68,23 +68,34 @@ export function RuleGroups({
           <section key={level} aria-label={name} data-level={level}>
             <h3>{name}</h3>
             <ul>
-              {held.map(({ words, exact, line }) => {
+              {held.map(({ key, source, words, exact, line }) => {
                 const passed = line === undefined ? undefined : results[line];
+                const text = (
+                  <>
+                    <span>{words}</span>
+                    {exact && <code>{exact}</code>}
+                    {passed !== undefined && (
+                      <span role="img" aria-label={passed ? 'Fits' : 'Does not fit'}>
+                        {passed ? (
+                          <Check size={14} aria-hidden="true" />
+                        ) : (
+                          <X size={14} aria-hidden="true" />
+                        )}
+                      </span>
+                    )}
+                  </>
+                );
                 return (
                   <li key={`${line} ${words}`} data-passed={passed}>
-                    <Slot level={level} fits={passed}>
-                      <span>{words}</span>
-                      {exact && <code>{exact}</code>}
-                      {passed !== undefined && (
-                        <span role="img" aria-label={passed ? 'Fits' : 'Does not fit'}>
-                          {passed ? (
-                            <Check size={14} aria-hidden="true" />
-                          ) : (
-                            <X size={14} aria-hidden="true" />
-                          )}
-                        </span>
-                      )}
-                    </Slot>
+                    {key ? (
+                      <RuleSlot rule={key} source={source} level={level} fits={passed}>
+                        {text}
+                      </RuleSlot>
+                    ) : (
+                      <Slot level={level} fits={passed}>
+                        {text}
+                      </Slot>
+                    )}
                   </li>
                 );
               })}

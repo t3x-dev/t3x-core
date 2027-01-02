@@ -70,6 +70,7 @@ import type { SchemaSourceIdentity } from '@/hooks/schemas/useSchemaSourceIdenti
 import { useCompactViewport } from '@/hooks/shared/useChatCompactViewport';
 import type { SchemaSaveState } from '@/types/schemas';
 import { markNavigationTiming } from '@/utils/navigationTiming';
+import { FieldRuleEditor } from './FieldRuleEditor';
 import { FieldRules, OtherFields, RuleFrame, RuleGroups } from './RuleCard';
 import rules from './RuleCard.module.css';
 import styles from './SchemaDataEditor.module.css';
@@ -883,12 +884,12 @@ export function SchemaDataEditor({
             onChange={(mode) => update(row, row.name, withSchemaMode(row.definition, mode))}
           />
         )}
-        <SchemaFieldProperties
+        <FieldRuleEditor
           key={row.path}
-          studio
-          kind={row.kind}
-          path={row.semanticPath}
-          value={row.definition}
+          row={row}
+          rows={rows}
+          definition={definition ?? {}}
+          onDefinitionChange={change}
           onChange={(value) => update(row, row.name, value)}
           rules={
             <div className={styles.rowTools}>
@@ -910,7 +911,7 @@ export function SchemaDataEditor({
           trying={row.kind === 'slot' ? <FieldRules editing row={row} level={level} /> : undefined}
         >
           {nameInput(row)}
-        </SchemaFieldProperties>
+        </FieldRuleEditor>
         <div className={styles.rowTools}>
           {row.kind === 'node' && (
             <Button

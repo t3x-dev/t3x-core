@@ -2529,7 +2529,7 @@ it.each([
     'Unsaved description'
   );
   if (invalid) {
-    fireEvent.change(screen.getByLabelText('Add rule'), { target: { value: 'maxLength' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Maximum length/ }));
     fireEvent.change(screen.getByLabelText('Maximum length for slot task/title'), {
       target: { value: 'many' },
     });

@@ -1,5 +1,10 @@
 /* An outline is a rule and a filled chip is a value. The line says what a broken rule does:
    closed stops a commit, and broken lines only warn. Meaning has no frame. See docs/design.md. */
+.slot,
+.card {
+  border: 1.5px solid var(--level-guided);
+  border-radius: 2px;
+}
 .slot {
   display: inline-flex;
   align-items: center;
@@ -7,14 +12,14 @@
   max-width: 100%;
   min-height: 24px;
   padding: 2px 8px;
-  border: 1.5px solid var(--level-guided);
-  border-radius: 2px;
 }
-.slot[data-level="warn"] {
+.slot[data-level="warn"],
+.card[data-level="warn"] {
   border-style: dashed;
   border-color: var(--level-free);
 }
-.slot > svg {
+.slot > svg,
+.card > summary > span > svg {
   flex: none;
   color: var(--status-warning);
 }
@@ -23,10 +28,12 @@
   padding: 0;
   border: 0;
 }
-.slot[data-fits="false"] {
+.slot[data-fits="false"],
+.card[data-fits="false"] {
   border-color: var(--status-error);
 }
-.slot[data-fits="false"][data-level="warn"] {
+.slot[data-fits="false"][data-level="warn"],
+.card[data-fits="false"][data-level="warn"] {
   border-color: var(--status-warning);
 }
 .choice {

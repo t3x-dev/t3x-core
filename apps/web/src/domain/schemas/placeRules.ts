@@ -3,6 +3,7 @@ import { isCondition } from './conditionRules';
 import { fieldFormat } from './fieldTypes';
 import { meaningWords, patternRule, ruleWords, typeWords, warnWords } from './fieldWords';
 import { patternWords } from './patternWords';
+import { sharedRuleDoc } from './ruleGuide';
 import { ruleLines } from './ruleLines';
 import { meaningNames, named } from './ruleNames';
 import { type SchemaDefinition, type SchemaFieldRow, schemaRecord } from './schemaFieldEditing';
@@ -15,6 +16,10 @@ import { rulePaths, ruleSummary, sharedRules } from './schemaRules';
 export interface PlaceRule {
   level: RuleLevel | 'meaning';
   words: string;
+  /** The name of the rule in the guide. */
+  key?: string;
+  /** The rule as the schema writes it. */
+  source?: SchemaDefinition;
   /** The exact pattern, when the words do not say all of it. */
   exact?: string;
   /** The place of this rule in `ruleLines`, for a value that is tried. */
@@ -43,8 +48,27 @@ function meaning(definition: SchemaDefinition) {
 /** Whether a place takes more than the schema names. */
 const openness = (mode: SchemaMode): PlaceRule => ({
   level: ruleLevel(mode),
+  key: 'mode',
   words: otherFieldWords[mode],
 });
+
+/** The part of a place that one rule comes from. */
+function sourceOf(
+  { kind, name, definition }: SchemaFieldRow,
+  key: string | undefined,
+  warn?: boolean
+): SchemaDefinition | undefined {
+  if (key === 'required') return kind === 'node' ? { required: true } : { requiredSlots: [name] };
+  if (key === 'expected')
+    return { warn: kind === 'node' ? { required: true } : { requiredSlots: [name] } };
+  const held = warn ? schemaRecord(definition.warn) : definition;
+  const keys = key === 'type' ? ['type', 'format'] : key ? [key] : [];
+  const found = Object.fromEntries(
+    keys.filter((item) => held[item] !== undefined).map((item) => [item, held[item]])
+  );
+  if (!Object.keys(found).length) return;
+  return warn ? { warn: found } : found;
+}
 
 /** A section can be one value instead of a group of fields. Its rules are those of a field. */
 export function valueRow(row: SchemaFieldRow): SchemaFieldRow {
@@ -81,23 +105,39 @@ export function placeRules(place: SchemaFieldRow, mode: SchemaMode): PlaceRule[]
   const held = ruleLevel(mode);
   if (row.kind === 'node')
     return [
-      { level: held, words: typeWords(row) },
+      {
+        level: held,
+        words: typeWords(row),
+        ...(row.definition.repeated === true && {
+          key: 'repeated',
+          source: sourceOf(row, 'repeated'),
+        }),
+      },
       row.expected
-        ? { level: 'warn', words: 'Expected' }
-        : { level: held, words: row.required ? 'Required' : 'Optional' },
-      openness(mode),
+        ? {
+            level: 'warn',
+            words: 'Expected',
+            key: 'expected',
+            source: sourceOf(row, 'expected'),
+          }
+        : row.required
+          ? { level: held, words: 'Required', key: 'required', source: sourceOf(row, 'required') }
+          : { level: held, words: 'Optional' },
+      { ...openness(mode), source: sourceOf(row, 'mode') },
       ...meaning(row.definition),
     ];
   return [
     ...ruleLines(row).map(
-      ({ words, exact, warn }, line): PlaceRule => ({
+      ({ key, words, exact, warn }, line): PlaceRule => ({
         level: warn ? 'warn' : held,
+        key,
+        source: sourceOf(row, key, key !== 'expected' && warn),
         words,
         line,
         exact,
       })
     ),
-    ...partLines(row.definition).map((words): PlaceRule => ({ level: held, words })),
+    ...partLines(row.definition).map((words): PlaceRule => ({ level: held, key: 'items', words })),
     ...meaning(row.definition),
   ];
 }
@@ -119,6 +159,8 @@ export function relatedRules(
         : rule.kind === 'required_relation'
           ? 'error'
           : 'meaning',
+      key: sharedRuleDoc(rule, definition),
+      source: rule,
       words: ruleSummary(rule, definition),
     }));
 }
@@ -132,6 +174,7 @@ export function wholeRules(definition: SchemaDefinition, rows: SchemaFieldRow[])
       .map(
         ({ name, expected }): PlaceRule => ({
           level: expected ? 'warn' : ruleLevel(mode),
+          key: expected ? 'expected' : 'required',
           words: expected ? `Expected: ${name}` : `Required: ${name}`,
         })
       ),

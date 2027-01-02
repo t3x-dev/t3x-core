@@ -176,6 +176,10 @@ Each rule has one name, and T3X shows that name with the value exactly as the sc
 | `points_to` | Points to |
 | a check from `functions` | Own function |
 
+`@t3x-dev/yschema/docs` has a guide to every rule: what it does, an example that fits, one that
+breaks it, and what is good to know. The Schema page opens it from each rule, and
+`scripts/write-rule-docs.mjs` writes the pages of docs.t3x.dev from it. A test runs every example.
+
 ## Single values
 
 A node can be one value instead of a group of slots. This checks fields at the

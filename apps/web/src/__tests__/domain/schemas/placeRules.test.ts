@@ -1,3 +1,4 @@
+import { ruleDocs } from '@t3x-dev/yschema/docs';
 import { describe, expect, it } from 'vitest';
 import { patternWords } from '@/domain/schemas/patternWords';
 import { placeRules, relatedRules, rowTags, wholeRules } from '@/domain/schemas/placeRules';
@@ -89,7 +90,7 @@ describe('the rules of a place', () => {
   });
 
   it('lists the shared rules that name the place', () => {
-    expect(relatedRules(definition, rows, 'trip/start')).toEqual([
+    expect(relatedRules(definition, rows, 'trip/start')).toMatchObject([
       { level: 'meaning', words: 'Agree on trip/start first.' },
     ]);
     expect(relatedRules(definition, rows, 'trip/code')).toEqual([]);
@@ -129,10 +130,24 @@ describe('the rules of a place', () => {
       'warn: Maximum words: 4',
       'meaning: Synonyms: aim',
     ]);
-    expect(relatedRules(trip, own, 'trip/end')).toEqual([
-      { level: 'error', words: 'Compare: end on or after start' },
-      { level: 'warn', words: 'Needed when: end, if goal is filled in' },
+    expect(relatedRules(trip, own, 'trip/end')).toMatchObject([
+      { level: 'error', words: 'Compare: end on or after start', key: 'compare' },
+      { level: 'warn', words: 'Needed when: end, if goal is filled in', key: 'needed_when' },
     ]);
+  });
+
+  it('takes each rule to its page of the guide, with the part of the schema that it comes from', () => {
+    const rules = placeRules(row('trip/start'), 'guided');
+    expect(rules.map(({ key, source }) => [key, source])).toEqual([
+      ['type', { type: 'string' }],
+      ['required', { requiredSlots: ['start'] }],
+      ['minLength', { minLength: 1 }],
+      ['pattern', { pattern: '^\\d{4}-\\d{2}-\\d{2}$' }],
+      [undefined, undefined],
+    ]);
+    for (const { path } of rows)
+      for (const { key } of placeRules(rows.find((one) => one.path === path)!, 'guided'))
+        if (key) expect(ruleDocs).toHaveProperty(key);
   });
 
   it('keeps a row short and counts the rest', () => {
