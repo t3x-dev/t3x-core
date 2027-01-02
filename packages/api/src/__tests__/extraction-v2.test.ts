@@ -2,17 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const coreMock = vi.hoisted(() => ({ extractAndApply: vi.fn() }));
 const storageMock = vi.hoisted(() => ({
-  deleteYOpsLogEntry: vi.fn(),
   findConversationById: vi.fn(),
   findTurnsByConversation: vi.fn(),
   findTurnsByHashes: vi.fn(),
-  listActiveYOpsLogByConversation: vi.fn(),
 }));
 const providerMock = vi.hoisted(() => ({ resolveProviderAndModel: vi.fn() }));
-const replayMock = vi.hoisted(() => ({
-  getConversationInheritedBaseline: vi.fn(),
-  replayEntriesOnBaselineFailFast: vi.fn(),
-}));
 
 vi.mock('@t3x-dev/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@t3x-dev/core')>()),
@@ -23,7 +17,6 @@ vi.mock('@t3x-dev/storage', async (importOriginal) => ({
   ...storageMock,
 }));
 vi.mock('../lib/provider-resolver', () => providerMock);
-vi.mock('../lib/yops-log-utils', () => replayMock);
 
 import { runApiExtractionV2 } from '../lib/extraction-v2';
 import { createInferenceRuntime } from '../lib/inference';
@@ -60,11 +53,11 @@ describe('runApiExtractionV2', () => {
         trees: [{ key: 'prd', slots: { title: 'Audit trail' }, children: [] }],
         relations: [],
       },
-      compiled: { ops: [] },
+      steps: [{ set: '/prd/title', to: 'Audit trail' }],
     });
   });
 
-  it('uses a server-resolved Workspace baseline without consulting conversation YOps logs', async () => {
+  it('extracts against the content that the server resolved, and returns the five words', async () => {
     const baselineSnapshot = {
       trees: [{ key: 'prd', slots: { title: 'Existing' }, children: [] }],
       relations: [],
@@ -78,14 +71,15 @@ describe('runApiExtractionV2', () => {
       inference,
     });
 
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({
+      ok: true,
+      steps: [{ set: '/prd/title', to: 'Audit trail' }],
+    });
     expect(storageMock.findTurnsByHashes).toHaveBeenCalledWith(expect.anything(), {
       conversationId: 'conv_1',
       turnHashes: ['turn_1'],
     });
     expect(storageMock.findTurnsByConversation).not.toHaveBeenCalled();
-    expect(storageMock.listActiveYOpsLogByConversation).not.toHaveBeenCalled();
-    expect(replayMock.getConversationInheritedBaseline).not.toHaveBeenCalled();
     expect(coreMock.extractAndApply).toHaveBeenCalledWith(
       expect.objectContaining({ mode: 'incremental', snapshot: baselineSnapshot })
     );

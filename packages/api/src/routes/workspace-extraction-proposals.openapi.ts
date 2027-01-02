@@ -71,7 +71,7 @@ const route = createRoute({
   tags: ['Workspaces'],
   summary: 'Create a v2 extraction proposal from immutable repository Source turns',
   description:
-    'Re-resolves the selected Source Thread turns and target ref baseline on the server, runs the shared v2 extraction pipeline, and persists canonical SourcedYOps in the existing Workspace staged state.',
+    'Re-resolves the selected Source Thread turns and target ref baseline on the server, runs the shared v2 extraction pipeline, and persists the five words, each with its source in the existing Workspace staged state.',
   request: {
     params: z.object({ projectId: z.string().min(1), workspaceId: z.string().min(1) }),
     body: {

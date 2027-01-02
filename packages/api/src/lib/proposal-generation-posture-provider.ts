@@ -1,6 +1,7 @@
 import {
   buildRunnerValidationStatement,
   generationOperationIntroducedScalars,
+  generationPathChanged,
   generationValueAtPath,
   parseProposalGenerationPreparation,
   parseRunnerValidationStatement,
@@ -424,12 +425,8 @@ async function assessGeneration(
     path: conflict.path,
   }));
   const noEffectFindings = preparation.bindings.flatMap((binding) => {
-    const changed = binding.paths.some(
-      (path) =>
-        !sameValue(
-          generationValueAtPath(context.base.value, path),
-          generationValueAtPath(context.result.value, path)
-        )
+    const changed = binding.paths.some((path) =>
+      generationPathChanged(context.base.value, context.result.value, path)
     );
     return changed
       ? []

@@ -406,11 +406,12 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
             await invoke(agent, 't3x_resolve_repository', { repository, ref: 'main' })
           ).toMatchObject({ project_id, ref: 'main', head_commit_hash: base });
           const tools = await agent.listTools();
-          const reviewActions = tools.find((tool) => tool.name === 't3x_draft_review');
-          const decisions = tools.find((tool) => tool.name === 'decide_transition');
-          expect(reviewActions?.inputSchema.properties?.action?.enum).toContain('prepare');
-          expect(decisions?.inputSchema.properties?.outcome?.enum).toContain('accepted');
-          expect(tools.some((tool) => tool.name === 'commit_transition')).toBe(true);
+          const names = tools.map((tool) => tool.name);
+          expect(names).toEqual(
+            expect.arrayContaining(['t3x_propose_change', 't3x_merge_pull_request', 't3x_issue'])
+          );
+          // The single steps below still answer, but one way is enough to choose from.
+          expect(names).not.toContain('decide_transition');
           const change = (extra: object, value = prd, quote = message) => ({
             repository,
             request_id: randomUUID(),

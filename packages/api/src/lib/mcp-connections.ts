@@ -185,6 +185,10 @@ export async function disconnectApp(db: AnyDB, userId: string, id: string) {
   });
 }
 
+/** What a visitor of a public project does. The routes check that the project is public. */
+const VISITOR =
+  /^explore\/projects\/[^/]+\/(?:issues(?:\/\d+(?:\/events)?)?|pull-requests\/\d+(?:\/comments)?)$/;
+
 /** `undefined`: the request names no project. `null`: what it names does not exist. */
 async function requestedProject(c: Context, db: AnyDB): Promise<string | null | undefined> {
   const path = c.req.path.replace(/^\/(?:api\/)?v1\//, '');
@@ -230,6 +234,15 @@ export async function resolveConnectionRequest(c: Context, db: AnyDB, id: string
   if (projectId === undefined) {
     const read = c.req.method === 'GET' || c.req.method === 'HEAD';
     const path = c.req.path.replace(/^\/(?:api\/)?v1\//, '');
+    // A visitor needs no access to the project, so there is no key for it. Reading is free.
+    if (VISITOR.test(path) && (read || (connection.allProjects && connection.mode !== 'read')))
+      return { connection, key: null };
+    // A new project is the person's own, so this request carries their rights. An app that was
+    // kept to chosen projects cannot make another one.
+    if (c.req.method === 'POST' && path === 'projects')
+      return connection.allProjects && connection.mode === 'commit'
+        ? { connection, key: null, asPerson: true }
+        : null;
     return read && accountReads.has(path) ? { connection, key: null } : null;
   }
   const keyId = projectId && (await connectionProjectKey(db, connection, projectId));

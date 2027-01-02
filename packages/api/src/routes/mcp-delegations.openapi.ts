@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import {
+  type AnyDB,
   appsMayMerge,
   createMcpPreselection,
   findApiKeyByValue,
@@ -10,6 +11,7 @@ import {
   readMcpPreselectionStatus,
   recordMcpExchangeOutcome,
   redeemMcpAuthorizationCode,
+  renewAgentDelegation,
   setAppsMayMerge,
 } from '@t3x-dev/storage';
 import type { Context } from 'hono';
@@ -33,7 +35,13 @@ import {
 } from '../lib/mcp-connections';
 import { decideMcpConsent, previewMcpConsent } from '../lib/mcp-consent';
 import { canDelegate, delegationDays, repositoryChoices } from '../lib/mcp-consent-preview';
-import { openMcpAccessToken, sealMcpAccessToken } from '../lib/mcp-oauth';
+import {
+  type McpOAuthConfig,
+  openMcpAccessToken,
+  openMcpRenewalToken,
+  sealMcpAccessToken,
+  sealMcpRenewalToken,
+} from '../lib/mcp-oauth';
 import {
   assertCanDelegate,
   listRepositoryAgentDelegations,
@@ -259,11 +267,12 @@ const exchangeCode = createRoute({
   method: 'post',
   path: '/mcp-oauth/token',
   tags: ['MCP authorization'],
-  summary: 'Exchange a single-use authorization code with S256 PKCE',
+  summary: 'Exchange a single-use authorization code with S256 PKCE, or renew access',
   responses: {
     ...success(
       z.object({
         access_token: z.string(),
+        refresh_token: z.string(),
         token_type: z.string(),
         expires_in: z.number(),
         scope: z.string(),
@@ -479,23 +488,83 @@ routes.openapi(issuerMetadata, (c) => {
     issuer: issuer.origin,
     authorization_endpoint: new URL('/settings/agent-access/authorize', issuer).href,
     token_endpoint: new URL('/api/mcp-oauth/token', issuer).href,
-    grant_types_supported: ['authorization_code'],
+    grant_types_supported: ['authorization_code', 'refresh_token'],
     response_types_supported: ['code'],
     token_endpoint_auth_methods_supported: ['none'],
     code_challenge_methods_supported: ['S256'],
-    scopes_supported: delegationModes.map(scopeFor),
+    scopes_supported: [...delegationModes.map(scopeFor), 'offline_access'],
     authorization_response_iss_parameter_supported: true,
     ...(registeredClients().some((client) => client.cimd) && {
       client_id_metadata_document_supported: true,
     }),
   });
 });
+/**
+ * T3X checks the access at every request, so disconnecting stops a token at once. Not every app can
+ * renew. This time lets such an app work as long as before, and the person approves again after it.
+ */
+const ACCESS_TOKEN_TIME = 30 * 86_400_000;
+
+/** Tokens for one connection, both limited to the time that the person chose. */
+async function issueTokens(
+  db: AnyDB,
+  config: McpOAuthConfig,
+  apiKey: string,
+  clientId: string,
+  renewal = 0
+) {
+  const key = await findApiKeyByValue(db, apiKey);
+  const grant = key && (await readAgentDelegation(db, key.id, true));
+  if (!key?.expires_at || !grant || grant.clientId !== clientId) return null;
+  const end = Date.parse(key.expires_at);
+  if (end <= Date.now()) return null;
+  const expiresAt = Math.min(end, Date.now() + ACCESS_TOKEN_TIME);
+  const claims = { audience: config.resource.href, apiKey };
+  return {
+    keyId: key.id,
+    tokens: {
+      access_token: sealMcpAccessToken({ ...claims, expiresAt }, config.secret),
+      refresh_token: sealMcpRenewalToken(
+        { ...claims, expiresAt: end, clientId, renewal },
+        config.secret
+      ),
+      token_type: 'Bearer',
+      expires_in: Math.max(0, Math.floor((expiresAt - Date.now()) / 1000)),
+      scope: scopeFor(grant.mode),
+    },
+  };
+}
+
+async function renewAccess(config: McpOAuthConfig, form: URLSearchParams) {
+  const claims = openMcpRenewalToken(
+    form.get('refresh_token') ?? '',
+    config.resource.href,
+    config.secret
+  );
+  // The app may name the resource again. It cannot get a token for another one.
+  const resource = form.get('resource');
+  if (!claims || (resource !== null && resource !== config.resource.href)) return null;
+  // The client is public, so the token itself is its proof. It was made for this client.
+  if (claims.clientId !== form.get('client_id')) return null;
+  if (!registeredClients().some((client) => client.client_id === claims.clientId)) return null;
+  const db = await getDB();
+  const key = await findApiKeyByValue(db, claims.apiKey);
+  // Outside a transaction: a token that was used twice must also stay refused.
+  const renewal = key && (await renewAgentDelegation(db, key.id, claims.renewal));
+  if (renewal === null) return null;
+  return (await issueTokens(db, config, claims.apiKey, claims.clientId, renewal))?.tokens ?? null;
+}
+
 routes.openapi(exchangeCode, async (c) => {
   const config = issuerConfig();
   if (c.req.header('content-type')?.split(';')[0]?.trim() !== 'application/x-www-form-urlencoded')
     return c.json({ error: 'invalid_request' }, 400);
   const form = new URLSearchParams(await c.req.text());
   checkParameters(form);
+  if (form.get('grant_type') === 'refresh_token') {
+    const renewed = await renewAccess(config, form);
+    return renewed ? c.json(renewed) : c.json({ error: 'invalid_grant' }, 400);
+  }
   if (form.get('grant_type') !== 'authorization_code')
     return c.json({ error: 'unsupported_grant_type' }, 400);
   const clientId = form.get('client_id');
@@ -531,23 +600,13 @@ routes.openapi(exchangeCode, async (c) => {
       't3x:authorization-code',
       codeSecret(code, config.secret)
     );
-    const managed = await readAgentDelegation(tx, receipt.grantId, true);
-    const grant = key && (await findApiKeyByValue(tx, key));
-    if (!key || !grant || grant.id !== receipt.grantId || !grant.expires_at || !managed) {
+    const issued = key && (await issueTokens(tx, config, key, clientId));
+    if (!issued || issued.keyId !== receipt.grantId) {
       await recordMcpExchangeOutcome(tx, receipt.requestHash, 'spent_without_token');
       return null;
     }
-    const expiresAt = Date.parse(grant.expires_at);
     await recordMcpExchangeOutcome(tx, receipt.requestHash, 'token_issued');
-    return {
-      access_token: sealMcpAccessToken(
-        { audience: config.resource.href, expiresAt, apiKey: key },
-        config.secret
-      ),
-      token_type: 'Bearer',
-      expires_in: Math.max(0, Math.floor((expiresAt - Date.now()) / 1000)),
-      scope: scopeFor(managed.mode),
-    };
+    return issued.tokens;
   });
   return result ? c.json(result) : c.json({ error: 'invalid_grant' }, 400);
 });

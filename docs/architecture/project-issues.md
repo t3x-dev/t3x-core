@@ -14,7 +14,8 @@ changes content.
   also close it with a reason, and reopen it.
 - **Who.** Everyone with access to the project reads and writes issues, as on GitHub. People who can
   edit decide on every issue. Anyone else closes only their own, and reopens it only when they
-  closed it themselves. Apps cannot write yet.
+  closed it themselves. The app that a person connected writes with the rights of that person, and
+  signs as “Codex for @dana”. What it raised belongs to that person.
 - **Visitors.** The owner of a public project that shares its values chooses `public_issues`. With
   `everyone`, all people read the issues and a signed-in person writes them with the rights above.
   With `members`, visitors only read. With `off`, they see nothing, which is also what a project
