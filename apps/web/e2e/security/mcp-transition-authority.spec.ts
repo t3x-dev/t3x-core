@@ -128,7 +128,7 @@ test('enforce review policy, predicate restrictions and human-only override thro
       expected_workspace_revision: workspace.revision,
       expected_ref_head: null,
     });
-    const operations = [{ set: { path: 'prd', value: { title: 'An explicit proposal' } } }];
+    const operations = [{ add: { title: 'An explicit proposal' }, in: '', name: 'prd' }];
     const explicit = await invoke<ProposeTransitionResult>(human, 't3x_edit', {
       ...scope,
       request_id: randomUUID(),

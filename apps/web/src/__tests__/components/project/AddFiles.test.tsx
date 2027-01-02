@@ -71,7 +71,10 @@ it('adds new files without another question and keeps the person on the page', a
   await waitFor(() => expect(closed).toHaveBeenCalled());
   expect(mocks.publish).toHaveBeenCalledOnce();
   expect(JSON.stringify(mocks.publish.mock.calls[0]![0].operations)).toContain('bread.yaml');
-  expect(paths().every((path: string) => path.startsWith('/files/prices'))).toBe(true);
+  // An empty project gets its place for files first.
+  expect(paths()[0]).toBe('/files');
+  expect(paths().every((path: string) => path.startsWith('/files'))).toBe(true);
+  expect(paths()).toContain('/files/prices');
 });
 
 it('asks first when a file would replace values', async () => {
@@ -111,6 +114,7 @@ it('writes a new file into the folder in its name', async () => {
   fireEvent.click(add);
   await waitFor(() => expect(closed).toHaveBeenCalled());
   expect(mocks.publish.mock.calls[0]![0].operations).toEqual([
+    { add: {}, in: '', name: 'files' },
     { add: { 'bread.yaml': { rye: 5.8 } }, in: '/files', name: 'prices' },
   ]);
 });
