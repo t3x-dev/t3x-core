@@ -3,13 +3,13 @@ import { GitBranch, GitMerge, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type ReactNode, useMemo } from 'react';
-import { ChangesCard } from '@/components/changes/ChangesCard';
+import { ChangeBox } from '@/components/changes/ChangeBox';
 import issueStyles from '@/components/issues/Issues.module.css';
 import { NumberedWords } from '@/components/issues/NumberedWords';
 import { ErrorMessage, LoadingSpinner } from '@/components/layout/ApiStatus';
 import { Fact, Facts } from '@/components/page/Facts';
+import { ListStates } from '@/components/page/ListStates';
 import { ItemList, ItemRow, PageTitle, StatusLabel } from '@/components/page/PageLayout';
-import views from '@/components/reviews/ProjectReviewsPage.module.css';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import { changePlaces } from '@/domain/format/valueText';
 import { pullRequestChanges } from '@/domain/project/pullRequestChanges';
@@ -57,13 +57,12 @@ export function PublicPullRequestList({ projectId, repositoryPath }: Place) {
   if (error) return <ErrorMessage error={error} onRetry={refetch} />;
   return (
     <section aria-label="Pull requests" className={issueStyles.list}>
-      <nav aria-label="Pull request states" className={views.states}>
-        {STATES.map(({ id, label }) => (
-          <Link key={id} href={href(id)} aria-current={state === id ? 'page' : undefined}>
-            {label} {data ? <span>{data.counts[id]}</span> : null}
-          </Link>
-        ))}
-      </nav>
+      <ListStates
+        label="Pull request states"
+        items={STATES.map((item) => ({ ...item, count: data?.counts[item.id] }))}
+        current={state}
+        href={href}
+      />
       {!data ? (
         <output className={issueStyles.empty}>Loading pull requests…</output>
       ) : data.pull_requests.length ? (
@@ -145,7 +144,7 @@ export function PublicPullRequestPage({
             <NumberedWords text={data.description} repositoryPath={repositoryPath} />
           </p>
         )}
-        <ChangesCard
+        <ChangeBox
           label="Changes in this pull request"
           title={
             !data.review
@@ -174,7 +173,7 @@ export function PublicPullRequestPage({
               changes={changes}
             />
           )}
-        </ChangesCard>
+        </ChangeBox>
         <Facts label="Pull request">
           <Fact
             name="Branches"

@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { commitHashLabel } from '@/domain/format/formatters';
 import { getBranchNameError, normalizeBranchName } from '@/domain/project/branchName';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
@@ -223,19 +224,17 @@ export function StateBranchControls({
               />
             </label>
           )}
-          <div role="tablist" aria-label="Branch switcher tabs" className={navigationStyles.tabs}>
-            {(['branches', 'tags'] as const).map((tab) => (
-              <button
-                key={tab}
-                role="tab"
-                type="button"
-                aria-selected={activeTab === tab}
-                onClick={() => setActiveTab(tab)}
-              >
-                {tab === 'branches' ? 'Branches' : 'Tags'}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            ariaLabel="Branch switcher tabs"
+            className="flex w-full"
+            itemClassName="min-w-0"
+            items={[
+              { value: 'branches', label: 'Branches' },
+              { value: 'tags', label: 'Tags' },
+            ]}
+            onValueChange={setActiveTab}
+            value={activeTab}
+          />
           {activeTab === 'branches' ? (
             <>
               <div

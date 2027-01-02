@@ -139,12 +139,16 @@ export function pullRequestsHref(
 ): string {
   const root = getCanonicalRepositoryPath(pathname);
   const query = new URLSearchParams();
-  if (!root) query.set('tab', 'pull-requests');
-  if (reviewNumber !== undefined) {
-    query.set('pr', String(reviewNumber));
-    query.set('prTab', tab);
-    if (tab === 'checks' && checkId) query.set('prCheck', checkId);
+  // Without a number this is the list of reviews, showing only pull requests.
+  if (reviewNumber === undefined) {
+    if (!root) query.set('tab', 'reviews');
+    query.set('kind', 'pull-request');
+    return `${root ? `${root}/reviews` : getProjectIdRepoPath(projectId)}?${query}`;
   }
+  if (!root) query.set('tab', 'pull-requests');
+  query.set('pr', String(reviewNumber));
+  query.set('prTab', tab);
+  if (tab === 'checks' && checkId) query.set('prCheck', checkId);
   const base = root ? `${root}/pull-requests` : getProjectIdRepoPath(projectId);
-  return query.size ? `${base}?${query}` : base;
+  return `${base}?${query}`;
 }

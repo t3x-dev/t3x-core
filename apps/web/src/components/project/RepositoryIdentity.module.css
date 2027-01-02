@@ -117,15 +117,3 @@ button.tag:hover,
 .tag > button:disabled {
   opacity: 0.5;
 }
-.visibility {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-  padding: 2px 8px;
-  border: 1px solid var(--stroke-divider);
-  border-radius: var(--radius-full);
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 18px;
-}

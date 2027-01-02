@@ -117,7 +117,7 @@ it('keeps Review selection independent from folds, and copies only the selected 
       review={review}
     />
   );
-  fireEvent.click(button('JSON'));
+  fireEvent.click(screen.getByRole('tab', { name: 'JSON' }));
   expect(button(/Select code path rows\/0\/id,/)).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(button(/Select code path rows\/1\/id,/));
   expect(onSelectPath).toHaveBeenCalledWith('rows/1/id');
@@ -142,10 +142,10 @@ it('keeps Review selection independent from folds, and copies only the selected 
 
 it('never copies a synthetic parse error and retains Raw YAML after failed conversion', async () => {
   render(<WorkspaceReviewCodeView {...props} yamlText="bad: [" />);
-  fireEvent.click(button('JSON'));
+  fireEvent.click(screen.getByRole('tab', { name: 'JSON' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Cannot display');
   expect(button('Copy JSON code')).toBeDisabled();
-  fireEvent.click(button('Raw'));
+  fireEvent.click(screen.getByRole('tab', { name: 'Raw' }));
   fireEvent.click(button('Copy YAML code'));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('bad: ['));
 });

@@ -51,23 +51,18 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     const { number, author_id: author, checks } = (await response.json()).data;
     expect(checks.length).toBeGreaterThan(0);
 
+    // Pull requests are a filter of the one list of reviews. Their old address still works.
     await page.goto(url);
-    const search = page.getByRole('searchbox', { name: 'Search pull requests' });
+    await expect(page).toHaveURL(/\/reviews\?kind=pull-request$/);
+    const search = page.getByRole('searchbox', { name: 'Search reviews' });
     const row = page
-      .getByRole('list', { name: 'Pull requests' })
+      .getByRole('list', { name: 'Reviews', exact: true })
       .getByRole('button', { name: /^Finish the delivery checklist/ });
-    const shortcut = page.getByRole('link', { name: 'Checks for PR #' + number, exact: true });
-    // Your own work says You. Its identity stays on the name.
-    await expect(row.getByText('You', { exact: true })).toHaveAttribute('title', author);
+    // Your own work says You.
+    await expect(row.getByText('You', { exact: true })).toBeVisible();
     await expect(row).toContainText('review-checklist');
     await expect(row).toContainText('main');
-    await row.click();
-    await expect(shortcut).toContainText('2 of 2 checks passed');
-    await expect(
-      page.getByRole('button', {
-        name: 'View PR #' + number + ': Finish the delivery checklist',
-      })
-    ).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Review and merge' })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('prlist-results.png'),
       animations: 'disabled',
@@ -75,17 +70,19 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
 
     for (const query of [author, '#' + number, 'review-checklist', 'Finish the delivery']) {
       await search.fill('unrelated-review');
+      await search.press('Enter');
+      await expect(page.getByRole('heading', { name: 'No matching reviews' })).toBeVisible();
       await expect(row).toHaveCount(0);
-      await expect(
-        page.getByRole('heading', { name: 'No matching open pull requests' })
-      ).toBeVisible();
       await search.fill(query);
+      await search.press('Enter');
       await expect(row).toBeVisible();
     }
-    await page.getByRole('tab', { name: /Closed/ }).click();
-    await expect(row).toHaveCount(0);
-    await page.getByRole('tab', { name: /Open/ }).click();
-    await shortcut.click();
+    const states = page.getByRole('navigation', { name: 'Review states' });
+    await states.getByRole('link', { name: /Done/ }).click();
+    await expect(page.getByRole('heading', { name: 'No matching reviews' })).toBeVisible();
+    await states.getByRole('link', { name: /Open/ }).click();
+    await page.getByRole('link', { name: 'Review and merge' }).click();
+    await page.getByRole('tab', { name: 'Checks', exact: true }).click();
     await expect(page).toHaveURL(new RegExp('pr=' + number + '&prTab=checks'));
     await expect(page.getByRole('tab', { name: 'Checks', exact: true })).toHaveAttribute(
       'aria-selected',
@@ -337,8 +334,7 @@ test('create from the inspected revisions only and reopen the existing PR', asyn
     const common = await write('main', 'Setup', 'Initial notes');
     const source = await write('delivery', 'Review weekly delivery', 'Initial notes', common);
     const target = await write('main', 'Setup', 'Only added on main', common);
-    await page.goto(url);
-    await page.getByRole('button', { name: 'Create PR' }).click();
+    await page.goto(url + '?new=1');
     const pane = page.getByRole('region', { name: 'Change preview' });
     await expect(pane).toContainText('Review weekly delivery');
     await expect(pane).toContainText('Setup');
@@ -393,8 +389,7 @@ test('create from the inspected revisions only and reopen the existing PR', asyn
       source_commit_id: updated,
       target_base_commit_id: target,
     });
-    await page.goto(url);
-    await page.getByRole('button', { name: 'Create PR' }).click();
+    await page.goto(url + '?new=1');
     const existing = page.getByRole('button', { name: 'View PR #' + number, exact: true });
     await expect(existing).toBeVisible();
     await expect(create).toBeDisabled();
@@ -447,7 +442,6 @@ test('create from the inspected revisions only and reopen the existing PR', asyn
       path: testInfo.outputPath('prfinish-close-receipt.png'),
       animations: 'disabled',
     });
-    await existing.click();
     await page.getByRole('tab', { name: 'Overview' }).click();
     await expect(page.getByText(/Closed without merging/).first()).toBeVisible();
     await expect(page.getByRole('link', { name: /Result commit/ })).toHaveCount(0);

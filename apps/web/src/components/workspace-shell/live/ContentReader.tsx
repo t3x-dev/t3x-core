@@ -4,6 +4,7 @@ import { BookOpen, Code2, ListTree } from 'lucide-react';
 import { useContext, useMemo, useRef, useState } from 'react';
 import { StateFieldTable } from '@/components/project/StateFieldTable';
 import { StateSemanticReader, StateValueReader } from '@/components/project/StateValueReader';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { shortHash } from '@/domain/format/formatters';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
@@ -34,19 +35,13 @@ function useReadingMode(path?: string) {
 
 function ReadingModes({ mode, select }: { mode: Mode; select: (mode: Mode) => void }) {
   return (
-    <fieldset className={styles.modes} aria-label="Read as">
-      {modes.map(([label, Icon]) => (
-        <button
-          type="button"
-          key={label}
-          aria-pressed={mode === label}
-          onClick={() => select(label)}
-        >
-          <Icon size={14} aria-hidden="true" />
-          {label}
-        </button>
-      ))}
-    </fieldset>
+    <SegmentedControl
+      ariaLabel="Read as"
+      itemClassName="min-w-0 px-3"
+      items={modes.map(([value, icon]) => ({ value, icon, label: value }))}
+      onValueChange={select}
+      value={mode}
+    />
   );
 }
 

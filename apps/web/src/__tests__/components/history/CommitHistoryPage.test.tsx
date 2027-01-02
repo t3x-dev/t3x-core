@@ -506,9 +506,9 @@ describe('History node navigation', () => {
     const detail = within(screen.getByRole('region', { name: 'Selected commit' }));
     expect(detail.getByText('Original', { exact: true })).toBeInTheDocument();
     expect(detail.getByText('Revised', { exact: true })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Structure YAML' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Structure YAML' })).toBeNull();
     act(() => navigate(screen.getByRole('link', { name: 'Open commit' }).getAttribute('href')!));
-    fireEvent.click(screen.getByRole('button', { name: 'Structure YAML' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Structure YAML' }));
     expect(await screen.findByRole('region', { name: 'Commit YAML' })).toHaveTextContent('Revised');
     expect(screen.getByRole('region', { name: 'Parent YAML' })).toHaveTextContent('Original');
     fireEvent.click(screen.getByRole('button', { name: 'All commits' }));

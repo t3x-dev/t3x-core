@@ -6,21 +6,23 @@ import { ProjectChecksPage } from '@/components/checks/ProjectChecksPage';
 import { ErrorMessage, LoadingSpinner } from '@/components/layout/ApiStatus';
 import { ProjectCommunityTab } from '@/components/project/ProjectCommunityTab';
 import { useRepositoryProjectDetail } from '@/components/project/ProjectDetailContext';
-import { ProjectReviewsTab } from '@/components/project/ProjectReviewsTab';
 import { ProjectSchemasTab } from '@/components/project/ProjectSchemasTab';
 import { ProjectShell } from '@/components/project/ProjectShell';
 import { ProjectStateTab } from '@/components/project/ProjectStateTab';
 import { ProjectWorkspacesEntry } from '@/components/project/ProjectWorkspacesEntry';
+import { PullRequestPage } from '@/components/project/PullRequestPage';
 import {
   type ProjectTabId,
   parseProjectTab,
   resolveProjectTab,
 } from '@/components/project/projectTabModel';
+import { ProjectReviewsPage } from '@/components/reviews/ProjectReviewsPage';
 import { WorkspaceReviewHistory } from '@/components/workspaces/WorkspaceReviewHistory';
 import { checksReturnTo } from '@/domain/project/checks';
 import {
   getCanonicalRepositoryPath,
   getProjectRepoPath,
+  pullRequestsHref,
   repositoryBranch,
   workspaceShellLocation,
 } from '@/domain/project/repoPath';
@@ -83,6 +85,16 @@ export function ProjectDetailPageContent({
   );
   const isSettingsRedirect = activeTab === 'settings';
   const isHistoryRedirect = activeTab === 'history';
+  const pullRequest = Number(searchParams.get('pr')) || undefined;
+  // The list of pull requests is the page Reviews. An old link to it still works.
+  const isOldPullRequestList =
+    activeTab === 'reviews' &&
+    !pullRequest &&
+    !searchParams.has('new') &&
+    (pathname.endsWith('/pull-requests') || searchParams.get('tab') === 'pull-requests');
+  useEffect(() => {
+    if (isOldPullRequestList) router.replace(pullRequestsHref(projectId, pathname));
+  }, [isOldPullRequestList, pathname, projectId, router]);
   const isSchemaStudio = activeTab === 'schemas';
   const isSchemaRelease = activeTab === 'browse' && searchParams.get('schemaView') === 'release';
   useEffect(() => {
@@ -175,7 +187,7 @@ export function ProjectDetailPageContent({
   // direct/new project URL that is not present in the list cache yet.
   const projectLookupPending = !projectBase && !projectLookupError;
 
-  if (isSettingsRedirect || isHistoryRedirect) {
+  if (isSettingsRedirect || isHistoryRedirect || isOldPullRequestList) {
     return null;
   }
 
@@ -290,14 +302,15 @@ export function ProjectDetailPageContent({
           />
         );
       case 'reviews':
+        if (!pullRequest && !(searchParams.has('new') && canEdit))
+          return <ProjectReviewsPage projectId={projectId} />;
         return (
-          <ProjectReviewsTab
+          <PullRequestPage
             canEdit={canEdit}
             reviewSource={checksReturnTo(searchParams.get('returnTo'), projectId, pathname)}
-            startNew={searchParams.has('new')}
             startFrom={searchParams.get('from') ?? undefined}
             startIntoOriginal={searchParams.get('into') === 'original'}
-            initialPullRequestNumber={Number(searchParams.get('pr')) || undefined}
+            initialPullRequestNumber={pullRequest}
             initialDetailTab={searchParams.get('prTab') ?? undefined}
             initialCheckId={
               searchParams.get('prTab') === 'checks' && searchParams.getAll('prCheck').length === 1
@@ -317,16 +330,12 @@ export function ProjectDetailPageContent({
               next.delete('new');
               next.delete('from');
               next.delete('into');
-              if (number) next.set('pr', String(number));
-              else {
-                next.delete('pr');
-                next.delete('prTab');
-                next.delete('returnTo');
-              }
-              const query = next.toString();
-              const href = query ? `${pathname}?${query}` : pathname;
-              if (number) router.push(href, { scroll: false });
-              else router.replace(href, { scroll: false });
+              next.set('pr', String(number));
+              router.push(`${pathname}?${next}`, { scroll: false });
+            }}
+            onBack={() => {
+              const root = getCanonicalRepositoryPath(pathname);
+              router.push(root ? `${root}/reviews` : `${pathname}?tab=reviews`);
             }}
             projectId={projectId}
             repositoryPath={getCanonicalRepositoryPath(pathname)}

@@ -7,7 +7,7 @@ import { type ChangeKind, storedCrumbs } from '@/domain/changes/changePresentati
 import { moveChange } from '@/domain/changes/moves';
 import type { StructuredDiffChange } from '@/domain/diff/structuredStateDiff';
 import type { ApiCommit } from '@/types/api';
-import styles from './ProjectReviewsCreate.module.css';
+import styles from './PullRequestCreate.module.css';
 
 const page = 20;
 const kinds = { added: 'added', modified: 'edited', removed: 'removed' } as const satisfies Record<

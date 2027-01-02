@@ -118,16 +118,6 @@ export function draftMatchSegment(key: string) {
   return /[/\]]/.test(key) ? `[key=${draftPathSegment(key)}]` : `[key=${key}]`;
 }
 
-export function lastDraftPathSegment(path: string) {
-  const parts = path.split('/').filter(Boolean);
-  return parts.at(-1) ?? path;
-}
-
-export function parentDraftPath(path: string) {
-  const parts = path.split('/').filter(Boolean);
-  return parts.length > 1 ? parts.slice(0, -1).join('/') : '';
-}
-
 export function walkDraftStructure(current: unknown): DraftStructureNode[] {
   if (isSemanticEnvelope(current)) {
     return walkValue(current.content.trees, 'content/trees', 'trees', 0, 'content');
