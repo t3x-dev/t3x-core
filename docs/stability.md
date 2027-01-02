@@ -38,8 +38,8 @@ commit is written with them. Their contract is `packages/yops/yops-v2.yaml`. A
 word is not added, removed or given another meaning without a new version.
 
 Version 1 is the 18 operations in `packages/yops/yops.yaml`. It reads commits
-that were written before version 2, and T3X still accepts it as input while the
-last writers move over. Saved commits are never rewritten.
+that were written before version 2. A request that still uses it is written as the
+five words when it arrives. Saved commits are never rewritten.
 
 Contract-bearing YOps changes include operation names, operation families,
 fields, field types, enum values, path syntax, YAML declaration profile, parser

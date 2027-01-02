@@ -4,14 +4,13 @@ import {
   extractAndApply,
   type LLMProvider,
   type PromptTurnInput,
+  type SourcedStep,
 } from '@t3x-dev/core';
 import {
   type AnyDB,
-  deleteYOpsLogEntry,
   findConversationById,
   findTurnsByConversation,
   findTurnsByHashes,
-  listActiveYOpsLogByConversation,
 } from '@t3x-dev/storage';
 import {
   InferenceAdmissionDeniedError,
@@ -21,17 +20,13 @@ import {
 } from './inference';
 import { bindInferenceProvider } from './inference-provider';
 import { resolveProviderAndModel } from './provider-resolver';
-import {
-  getConversationInheritedBaseline,
-  replayEntriesOnBaselineFailFast,
-} from './yops-log-utils';
 
 export interface ApiExtractionV2Input {
   db: AnyDB;
   conversationId: string;
   turnHashes?: string[];
-  /** Server-resolved repository baseline. When present, conversation YOps logs are ignored. */
-  baselineSnapshot?: {
+  /** The repository content that the server resolved. */
+  baselineSnapshot: {
     trees: import('@t3x-dev/core').TreeNode[];
     relations: import('@t3x-dev/core').Relation[];
   };
@@ -40,8 +35,6 @@ export interface ApiExtractionV2Input {
   provider?: string;
   model?: string;
   userId?: string;
-  topicId?: string;
-  forceExtract?: boolean;
   inference: {
     runtime: InferenceRuntime;
     runId: string;
@@ -57,7 +50,7 @@ export type ApiExtractionV2Result =
         trees: import('@t3x-dev/core').TreeNode[];
         relations: import('@t3x-dev/core').Relation[];
       };
-      ops: import('@t3x-dev/core').SourcedYOp[];
+      steps: SourcedStep[];
       lastTurnHash: string;
     }
   | {
@@ -143,27 +136,8 @@ export async function runApiExtractionV2(
     };
   }
 
-  let replayedSnapshot = input.baselineSnapshot;
-  if (replayedSnapshot === undefined) {
-    let yopsRecords = input.topicId
-      ? (await listActiveYOpsLogByConversation(input.db, input.conversationId)).filter(
-          (record) => record.topicId === input.topicId
-        )
-      : await listActiveYOpsLogByConversation(input.db, input.conversationId);
-
-    if (input.forceExtract && yopsRecords.length > 0) {
-      for (const record of yopsRecords) {
-        await deleteYOpsLogEntry(input.db, record.id);
-      }
-      yopsRecords = [];
-    }
-
-    replayedSnapshot = replayEntriesOnBaselineFailFast(
-      await getConversationInheritedBaseline(input.db, input.conversationId),
-      yopsRecords
-    );
-  }
-  const mode: ExtractionMode = replayedSnapshot.trees.length > 0 ? 'incremental' : 'bootstrap';
+  const mode: ExtractionMode =
+    input.baselineSnapshot.trees.length > 0 ? 'incremental' : 'bootstrap';
   const promptTurns: PromptTurnInput[] = [];
   for (const turn of selectedTurns) {
     if (!isPromptTurnRole(turn.role)) {
@@ -197,7 +171,7 @@ export async function runApiExtractionV2(
     providerId: providerResolution.providerId,
     provider,
     model: providerResolution.model,
-    snapshot: replayedSnapshot.trees.length > 0 ? replayedSnapshot : undefined,
+    snapshot: input.baselineSnapshot.trees.length > 0 ? input.baselineSnapshot : undefined,
     ...(input.schema ? { schema: input.schema } : {}),
   });
 
@@ -216,7 +190,7 @@ export async function runApiExtractionV2(
     ok: true,
     mode,
     snapshot: result.snapshot,
-    ops: result.compiled.ops,
+    steps: result.steps,
     lastTurnHash,
   };
 }
