@@ -11,6 +11,7 @@ import {
 } from '../adapters/postgres';
 import { insertDraftMoves, listDraftMoves } from '../queries/draft-moves';
 import { findRepositoryObjectAddress } from '../queries/repository-object-addresses';
+import { findRequestNotes, keepRequestNotes } from '../queries/request-notes';
 import { createValidationRun } from '../queries/validation-runs';
 import { projects } from '../schema';
 import { createTestDB } from './setup';
@@ -281,6 +282,28 @@ describe('PostgreSQL schema migrations', () => {
     await migratePostgresStorage(config);
     expect([...(await listDraftMoves(setup.db, key))]).toEqual([['edit', moves]]);
     expect((await listDraftMoves(setup.db, key, ['other'])).size).toBe(0);
+  });
+
+  it('adds request notes to a v120 database and keeps the first note of an edit', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      INSERT INTO projects(project_id, name, namespace_id, created_at)
+      VALUES ('asked', 'Asked', 'ns_t3x_dev', NOW());
+      DROP TABLE request_notes;
+      UPDATE _schema_version SET version = 120;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    const key = { projectId: 'asked', workspaceId: 'ws' };
+    const first = { actionId: 'edit', digest: 'sha256:first', note: 'first' };
+    expect(await keepRequestNotes(setup.db, key, [first])).toEqual([first]);
+    await migratePostgresStorage(config);
+    expect(
+      await keepRequestNotes(setup.db, key, [{ ...first, digest: 'sha256:later', note: 'later' }])
+    ).toEqual([first]);
+    expect(await findRequestNotes(setup.db, 'asked', ['sha256:first'])).toEqual([first]);
+    expect(await findRequestNotes(setup.db, 'other', ['sha256:first'])).toEqual([]);
   });
 
   it('gives older conversations an owner only where one person is possible', async () => {

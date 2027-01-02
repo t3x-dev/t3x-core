@@ -24,6 +24,7 @@ import {
   changeSources,
   conversations,
   pageDesigns,
+  requestNotes,
   savedDraftMoves,
   turns,
   yschemaArtifacts,
@@ -69,6 +70,7 @@ export type ChangeSourceEntry = Travelling<Insert<typeof changeSources>, 'confir
   confirmedBy: string | null;
 };
 export type DraftMovesEntry = Omit<typeof savedDraftMoves.$inferSelect, 'projectId'>;
+export type RequestNoteEntry = Omit<typeof requestNotes.$inferSelect, 'projectId'>;
 export interface VersionEntry {
   digest: string;
   mediaType: string;
@@ -104,6 +106,8 @@ export interface ProjectRecords {
   changeSources: ChangeSourceEntry[];
   /** What each committed edit moved, where the edit itself cannot say so. */
   draftMoves: DraftMovesEntry[];
+  /** The words behind the committed edits, as the bytes whose digests the commits name. */
+  requestNotes: RequestNoteEntry[];
   graph: ArchiveRepositoryRecord[];
   versions: VersionEntry[];
   decisions: DecisionEntry[];
@@ -341,6 +345,12 @@ export async function collectProjectRecords(
         and(eq(savedDraftMoves.projectId, projectId), inArray(savedDraftMoves.workspaceId, part))
       )
   );
+  const noteRows = await inParts([...workspaces], (part) =>
+    db
+      .select()
+      .from(requestNotes)
+      .where(and(eq(requestNotes.projectId, projectId), inArray(requestNotes.workspaceId, part)))
+  );
   const committedActions = new Set(
     proposalRows.flatMap(({ row, preparation }) => {
       const saved = preparation && JSON.parse(preparation.canonicalJson);
@@ -400,6 +410,9 @@ export async function collectProjectRecords(
     draftMoves: moveRows
       .filter(isCommitted)
       .map(({ workspaceId, actionId, moves }) => ({ workspaceId, actionId, moves })),
+    requestNotes: noteRows
+      .filter(isCommitted)
+      .map(({ workspaceId, actionId, digest, note }) => ({ workspaceId, actionId, digest, note })),
     graph: [
       ...objects.values(),
       ...commits.map((digest) => ({ record: 'commit' as const, digest })),
@@ -695,6 +708,7 @@ export async function addProjectRecords(
       proposals,
       changeSources: records.changeSources.filter((row) => workspaces.has(row.workspaceId)),
       draftMoves: records.draftMoves.filter((row) => workspaces.has(row.workspaceId)),
+      requestNotes: records.requestNotes.filter((row) => workspaces.has(row.workspaceId)),
       schemas: await newSchemas(tx, projectId, records.schemas),
       presentations: records.presentations.filter((row) => fresh.has(row.commitDigest)),
     },
@@ -1095,6 +1109,20 @@ async function writeRecords(
   await inParts(records.draftMoves, async (part) => {
     await tx
       .insert(savedDraftMoves)
+      .values(
+        part.map((row) => ({
+          ...row,
+          projectId,
+          workspaceId: ids.require('workspace', row.workspaceId),
+        }))
+      )
+      .onConflictDoNothing();
+    return [];
+  });
+  // The bytes stay as they are, also where they name an id of the first project.
+  await inParts(records.requestNotes, async (part) => {
+    await tx
+      .insert(requestNotes)
       .values(
         part.map((row) => ({
           ...row,

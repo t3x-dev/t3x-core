@@ -5,6 +5,7 @@ import {
   createYSchemaContextDescriptor,
   createYSchemaResourceDescriptor,
   repositorySemanticYSchemaTree,
+  requestNoteIntent,
   runRepositorySemanticYSchemaStatementProvider,
   runYSchemaRootStatementProvider,
   runYSchemaStatementProvider,
@@ -20,6 +21,7 @@ import {
 import type { ProtocolValue, State } from '@t3x-dev/transition';
 import { normalizeYSchemaObject } from '@t3x-dev/yschema';
 import { createProposalGenerationPostureProvider } from './proposal-generation-posture-provider';
+import { keepDraftRequestNotes } from './request-notes';
 import { schemaContentFromDocument } from './schema-evolution-impact';
 import {
   type TransitionNativeStatementProvider,
@@ -93,6 +95,7 @@ export async function prepareWorkspaceAuthoringReview(input: {
     throw new TypeError('The Schema of this branch is missing, so its changes cannot be checked');
   assertWorkspaceReviewHasChanges(context.base, built.result, schemaReview);
   const draft = createHumanProposalDraft({ why: input.reason });
+  draft.intent = requestNoteIntent(await keepDraftRequestNotes(input.db, input, ledger));
   if (isSchemaOnlyWorkspaceReview(schemaReview)) {
     // Bind the exact Schema Review into the immutable Proposal/Commit closure,
     // without inventing a passing content-validation Statement for an empty project.

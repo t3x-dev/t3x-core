@@ -39,6 +39,7 @@ import {
   type State,
   sha256,
   type TransitionViewV1,
+  writtenIntent,
 } from '@t3x-dev/core';
 import {
   type AnyDB,
@@ -262,7 +263,7 @@ function projectRepositoryCommit(
     parents: graph.commit.parents.map((parent) => parent.digest),
     actor: { ...graph.proposal.actor },
     recordedAt: graph.recordedAt,
-    intent: claimValue(graph.proposal.predicate.intent),
+    intent: writtenIntent(graph.proposal.predicate.intent),
     rationale: claimValue(graph.proposal.predicate.rationale),
     evidence: [
       ...claimEvidence(graph.proposal.predicate.intent),

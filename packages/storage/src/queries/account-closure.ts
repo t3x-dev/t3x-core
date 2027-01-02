@@ -20,6 +20,7 @@ import {
   lastSeenVersions,
   namespaces,
   projects,
+  requestNotes,
   savedDraftMoves,
   templateAuditLog,
   templates,
@@ -170,7 +171,7 @@ async function deletePrivateWork(tx: AnyDB, userId: string): Promise<void> {
     .returning({ projectId: drafts.projectId, workspaceId: drafts.workspaceId });
   for (const { projectId, workspaceId } of unsent) {
     if (!projectId || !workspaceId) continue;
-    for (const table of [changeSources, savedDraftMoves])
+    for (const table of [changeSources, requestNotes, savedDraftMoves])
       await tx
         .delete(table)
         .where(and(eq(table.projectId, projectId), eq(table.workspaceId, workspaceId)));

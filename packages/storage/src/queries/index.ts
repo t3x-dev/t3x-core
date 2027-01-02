@@ -180,6 +180,7 @@ export {
 } from './leaves';
 export {
   findMaterialFile,
+  findMaterialFileDigests,
   hasMaterialFile,
   type MaterialFile,
   MaterialFileConflictError,
@@ -324,6 +325,7 @@ export {
 export * from './repository-agent-delegations';
 export * from './repository-object-addresses';
 export * from './repository-paths';
+export { findRequestNotes, keepRequestNotes, type SavedRequestNote } from './request-notes';
 export * from './schema-studio';
 // Demo workspace seed (fresh-install no-key replay)
 export {

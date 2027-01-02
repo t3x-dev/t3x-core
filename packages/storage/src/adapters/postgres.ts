@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 120;
+export const POSTGRES_SCHEMA_VERSION = 121;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -2856,6 +2856,18 @@ async function recordSchemaVersion(
     ALTER TABLE repository_agent_delegations
       ADD COLUMN IF NOT EXISTS renewal INTEGER NOT NULL DEFAULT 0,
       ADD COLUMN IF NOT EXISTS renewed_at TIMESTAMPTZ;
+  `);
+  // v121. The words behind a commit. The commit holds their digest, not the words.
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS request_notes (
+      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+      workspace_id TEXT NOT NULL,
+      action_id TEXT NOT NULL,
+      digest TEXT NOT NULL,
+      note TEXT NOT NULL,
+      PRIMARY KEY (project_id, workspace_id, action_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_request_notes_digest ON request_notes(project_id, digest);
   `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)

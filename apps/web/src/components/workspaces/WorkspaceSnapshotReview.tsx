@@ -1,5 +1,6 @@
 'use client';
 
+import { writtenIntent } from '@t3x-dev/core';
 import { ArrowLeft, Loader2, RotateCw } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -495,10 +496,10 @@ export function WorkspaceSnapshotReview({
             <dl>
               <dt>Snapshot</dt>
               <dd>{snapshotId}</dd>
-              {view && view.claims.intent.mode !== 'unspecified' && view.claims.intent.value ? (
+              {view && writtenIntent(view.claims.intent) ? (
                 <>
                   <dt>Purpose</dt>
-                  <dd>{view.claims.intent.value}</dd>
+                  <dd>{writtenIntent(view.claims.intent)}</dd>
                 </>
               ) : null}
               <dt>Draft version</dt>
