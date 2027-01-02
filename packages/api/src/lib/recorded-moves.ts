@@ -4,8 +4,10 @@ import {
   type DraftActionLedger,
   type DraftDocument,
   type DraftMove,
+  type DraftYOp,
   documentFields,
   draftMoves,
+  operationPaths,
   placeDraftOperations,
   replayToRevision,
   simplestMoves,
@@ -14,9 +16,14 @@ import {
 import {
   applyNativeYOps,
   decodeRepositorySemanticState,
+  isYOpsStep,
   type NativeYValue,
   parseNativeYOpsPath,
   REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
+  type YOpsStep,
+  yopsFieldStep,
+  yopsPathOfPlace,
+  yopsStepRelocation,
 } from '@t3x-dev/core';
 import {
   type AnyDB,
@@ -46,9 +53,6 @@ const startsWith = (path: readonly string[], prefix: readonly string[]) =>
 const samePath = (left: readonly string[], right: readonly string[]) =>
   left.length === right.length && startsWith(left, right);
 
-export const encodeMovePath = (path: readonly string[]) =>
-  path.map((key) => JSON.stringify(key)).join('/');
-
 /** The path as a person writes it. */
 export const writtenMovePath = (path: readonly string[]) => path.join('/');
 
@@ -65,6 +69,13 @@ export function mappingPathKeys(path: string): string[] | null {
 /** Read the moves an author asked for. Nothing is inferred from similar content. */
 export function operationMoves(operations: readonly unknown[]): RecordedMove[] {
   return operations.flatMap((operation): RecordedMove[] => {
+    if (isYOpsStep(operation)) {
+      const places = yopsStepRelocation(operation);
+      const [from, to] = [places?.from, places?.to].map((place) =>
+        place === undefined ? null : mappingPathKeys(yopsPathOfPlace(place))
+      );
+      return from && to && !samePath(from, to) ? [{ from, to }] : [];
+    }
     const { rename, move } = operation as {
       rename?: { path: string; to: string };
       move?: { from: string; to: string };
@@ -189,27 +200,38 @@ export function traceMoves(moves: readonly RecordedMove[], path: readonly string
   );
 }
 
-export const moveOperation = ({ from, to }: RecordedMove) => ({
-  move: { from: encodeMovePath(from), to: encodeMovePath(to) },
-});
+/** One move as the five words. Folders that are not there yet are added first. */
+function stepsOfMove(document: unknown, { from, to }: RecordedMove): YOpsStep[] {
+  const place = (keys: readonly string[]) => keys.map((key) => `/${yopsFieldStep(key)}`).join('');
+  const name = to.at(-1)!;
+  const folder = to.slice(0, -1);
+  if (samePath(folder, from.slice(0, -1))) return [{ rename: place(from), to: name }];
+  const added = folder.flatMap((key, depth): YOpsStep[] =>
+    valueAtKeys(document, folder.slice(0, depth + 1)) === undefined
+      ? [{ add: {}, in: place(folder.slice(0, depth)), name: key }]
+      : []
+  );
+  return [...added, { move: place(from), in: place(folder), name }];
+}
 
 /** Replay moves on another version of the document. A move that no longer applies is skipped. */
 export function applyMoves<T>(
   document: T,
   moves: readonly RecordedMove[]
-): { document: T; applied: RecordedMove[]; occupied: RecordedMove[] } {
+): { document: T; applied: RecordedMove[]; occupied: RecordedMove[]; steps: YOpsStep[] } {
   let current = document;
-  const at = (keys: readonly string[]) =>
-    valueAtKeys(writtenDocument(current as DraftDocument), keys);
   const applied: RecordedMove[] = [];
   const occupied: RecordedMove[] = [];
+  const steps: YOpsStep[] = [];
   for (const move of moves) {
-    if (at(move.from) === undefined) continue;
+    const written = writtenDocument(current as DraftDocument);
+    if (valueAtKeys(written, move.from) === undefined) continue;
+    const next = stepsOfMove(written, move);
     const result =
-      at(move.to) === undefined
+      valueAtKeys(written, move.to) === undefined
         ? applyNativeYOps(
             current as NativeYValue,
-            placeDraftOperations(current as DraftDocument, [moveOperation(move)])
+            placeDraftOperations(current as DraftDocument, next as DraftYOp[])
           )
         : null;
     if (!result?.ok) {
@@ -218,8 +240,9 @@ export function applyMoves<T>(
     }
     current = result.doc as T;
     applied.push(move);
+    steps.push(...next);
   }
-  return { document: current, applied, occupied };
+  return { document: current, applied, occupied, steps };
 }
 
 /**
@@ -247,6 +270,73 @@ export function movedApart(left: readonly RecordedMove[], right: readonly Record
     };
   }
   return null;
+}
+
+/** A relation names its two ends by path, so it follows an entry that moves. */
+function relationsFollow<T>(document: T, moves: readonly RecordedMove[]): T {
+  const relations = valueAtKeys(document, ['content', 'relations']);
+  if (valueAtKeys(document, ['domain']) === undefined || !Array.isArray(relations)) return document;
+  const next = structuredClone(document);
+  for (const relation of valueAtKeys(next, ['content', 'relations']) as Record<string, string>[])
+    for (const end of ['from', 'to'] as const)
+      if (!relation[`${end}_project`])
+        relation[end] = followMoves(moves, relation[end]!.split('/')).join('/');
+  return next;
+}
+
+type Versions<T> = { base: T; source: T; target: T };
+
+/**
+ * Before two branches are compared: what one side moved, and the other side edited at its old
+ * place, goes to its new place in every version. Only then the same thing is compared with itself.
+ * What nobody else touched stays as it is, because the comparison already handles it.
+ */
+export function lineUpMoves<T>(
+  versions: Versions<T>,
+  moved: { source: readonly RecordedMove[]; target: readonly RecordedMove[] }
+): {
+  versions: Versions<T>;
+  stuck: { from: string; to: string; side: 'source' | 'target' } | null;
+} {
+  const result = { ...versions };
+  const read = (version: T) => writtenDocument(version as DraftDocument);
+  const start = read(versions.base);
+  for (const side of ['source', 'target'] as const) {
+    const other = side === 'source' ? 'target' : 'source';
+    const moves = movesOfShared(start, moved[side]);
+    const origins = new Map(
+      moves.map((move, index) => {
+        const from = traceMoves(moves.slice(0, index), move.from);
+        return [JSON.stringify(from), from];
+      })
+    );
+    // What is inside a moved folder leaves it first.
+    for (const from of [...origins.values()].sort((a, b) => b.length - a.length)) {
+      const to = followMoves(moves, from);
+      if (samePath(from, to) || valueAtKeys(read(versions[side]), to) === undefined) continue;
+      const before = valueAtKeys(start, from);
+      const there = followMoves(moved[other], from);
+      const after = valueAtKeys(read(versions[other]), there);
+      if (before === undefined || after === undefined || isDeepStrictEqual(before, after)) continue;
+      const together = samePath(there, to);
+      const follow = [{ from, to }];
+      const base = applyMoves(result.base, follow);
+      const rest = together ? null : applyMoves(result[other], follow);
+      if (
+        base.occupied.length ||
+        rest?.applied.length === 0 ||
+        // The other side also moved something around it, so the new place is not certain.
+        !(together || (samePath(there, from) && samePath(followMoves(moved[other], to), to)))
+      )
+        return {
+          versions,
+          stuck: { from: writtenMovePath(from), to: writtenMovePath(to), side },
+        };
+      result.base = relationsFollow(base.document, follow);
+      if (rest) result[other] = relationsFollow(rest.document, follow);
+    }
+  }
+  return { versions: result, stuck: null };
 }
 
 async function parentsOf(db: AnyDB, projectId: string, digest: string) {
@@ -372,8 +462,9 @@ export async function movedEditTarget(
 ): Promise<{ from: string; to: string } | null> {
   const document = writtenDocument(input.document as DraftDocument);
   const written = input.operations.flatMap((operation) => {
-    const fields = Object.values(operation as object)[0] as { path?: unknown } | undefined;
-    const keys = typeof fields?.path === 'string' ? mappingPathKeys(fields.path) : null;
+    // A move names the entry itself, so only its first place is an edit at a path.
+    const [path] = 'move' in (operation as object) ? [] : operationPaths([operation as DraftYOp]);
+    const keys = path ? mappingPathKeys(path) : null;
     return keys ? [keys] : [];
   });
   const orphaned = written.filter(

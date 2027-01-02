@@ -4,11 +4,14 @@ import { undoOperation } from '@/domain/workspaces/undoOperation';
 it('puts one value back as it was committed', () => {
   const row = { path: 'plan/title', before: 'Old', beforePath: undefined };
   expect(undoOperation({ ...row, kind: 'edited' })).toEqual({
-    set: { path: 'plan/title', value: 'Old' },
+    set: '/plan/title',
+    to: 'Old',
   });
-  expect(undoOperation({ ...row, kind: 'added' })).toEqual({ unset: { path: 'plan/title' } });
+  expect(undoOperation({ ...row, kind: 'added' })).toEqual({ remove: '/plan/title' });
   expect(undoOperation({ ...row, kind: 'removed' })).toEqual({
-    set: { path: 'plan/title', value: 'Old' },
+    add: 'Old',
+    in: '/plan',
+    name: 'title',
   });
 });
 

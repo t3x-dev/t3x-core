@@ -124,7 +124,7 @@ function Editor({
   const save = async () => {
     setSaving(true);
     try {
-      const revision = await draft.change(valueEdits(node.path, base.value, value), `Edit ${name}`);
+      const revision = await draft.change(valueEdits(node.keys, base.value, value), `Edit ${name}`);
       setBase({ value, revision });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Try again.');

@@ -11,6 +11,7 @@ import { activityChannelLabel } from '@/domain/composeActivity';
 import { delegatedActorLabel } from '@/domain/composePresentation';
 import { formatDate } from '@/domain/format/formatters';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
+import { draftOperationName } from '@/domain/workspaces/draftOperations';
 import { writtenReason } from '@/domain/workspaces/manualStaging';
 import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 import { sameDraft } from '@/domain/workspaces/richMessages';
@@ -168,14 +169,7 @@ export function ActionRecord({
       <details>
         <summary>Recorded operations · {action.operations.length}</summary>
         {action.operations.map((op, index) => {
-          const [name, body] =
-            op && typeof op === 'object'
-              ? (Object.entries(op).find(([name]) => name !== 'source') ?? [])
-              : [];
-          const path =
-            body && typeof body === 'object' && 'path' in body && typeof body.path === 'string'
-              ? body.path
-              : undefined;
+          const { name, path } = draftOperationName(op) ?? {};
           return (
             <JsonDetails
               key={action.actionId + '-' + (index + 1)}

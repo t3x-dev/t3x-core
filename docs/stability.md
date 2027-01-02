@@ -31,8 +31,15 @@ review.
 
 ## YOps Contract
 
-YOps is part of the public alpha surface. Its runtime source of truth is
-`packages/yops/yops.yaml`.
+YOps is part of the public alpha surface. It has two versions.
+
+Version 2 is five words: `set`, `add`, `remove`, `rename` and `move`. Every new
+commit is written with them. Their contract is `packages/yops/yops-v2.yaml`. A
+word is not added, removed or given another meaning without a new version.
+
+Version 1 is the 18 operations in `packages/yops/yops.yaml`. It reads commits
+that were written before version 2, and T3X still accepts it as input while the
+last writers move over. Saved commits are never rewritten.
 
 Contract-bearing YOps changes include operation names, operation families,
 fields, field types, enum values, path syntax, YAML declaration profile, parser

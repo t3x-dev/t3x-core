@@ -567,7 +567,7 @@ describe('repository YOps State Transition application service', () => {
       source.commitDigest,
     ]);
     expect(graph?.effect).toMatchObject({
-      driver: { protocol: 't3x.dev/yops-semantic-merge', protocolVersion: '4' },
+      driver: { protocol: 't3x.dev/yops', protocolVersion: '2' },
       inputs: [{ role: 'merge-base' }, { role: 'merge-source', object: source.commit.result }],
     });
     expect(graph?.proposal.predicate.rationale).toMatchObject({

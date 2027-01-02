@@ -1,5 +1,5 @@
 import { NativeYOpSchema as YOpSchema } from '@t3x-dev/core';
-import { publishDraftAction } from './commands';
+import { recordDraftAction } from './commands';
 import { canonicalJson } from './document';
 import { createDraftActionLedger } from './replay';
 import {
@@ -37,7 +37,7 @@ function replayLedger(clean: DraftActionLedger): DraftActionLedger {
   let reconstructed = createDraftActionLedger(clean.base);
   for (const action of clean.actions) {
     validateAction(action);
-    const outcome = publishDraftAction(reconstructed, {
+    const outcome = recordDraftAction(reconstructed, {
       actionId: action.actionId,
       channel: action.channel,
       actor: action.actor,

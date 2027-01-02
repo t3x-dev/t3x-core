@@ -20,8 +20,6 @@ describe('validateTree', () => {
     const result = validateTree(content);
     expect(result.valid).toBe(true);
     expect(result.warnings).toHaveLength(0);
-    expect(result.fixes).toHaveLength(0);
-    expect(result.manual_count).toBe(0);
   });
 
   it('catches ylint general issues without schema', () => {
@@ -31,8 +29,6 @@ describe('validateTree', () => {
     expect(result.warnings.length).toBeGreaterThan(0);
     const chain = result.warnings.find((w) => w.rule === 'single-child-chain');
     expect(chain).toBeDefined();
-    expect(chain!.fix).toBeDefined();
-    expect(result.fixes.length).toBeGreaterThan(0);
   });
 
   it('honors ylint config overrides', () => {

@@ -167,7 +167,18 @@ describe('apps/mcp stdio subprocess smoke', () => {
         ]);
         expect(
           tools.find((tool) => tool.name === 't3x_query')?.inputSchema.properties?.target
-        ).toMatchObject({ enum: ['project', 'projects', 'branches', 'commit', 'commits'] });
+        ).toMatchObject({
+          enum: [
+            'project',
+            'projects',
+            'branches',
+            'pull_requests',
+            'issue',
+            'issues',
+            'commit',
+            'commits',
+          ],
+        });
         expect(
           (await client.listResourceTemplates()).resourceTemplates.map((item) => item.name)
         ).toEqual(['project', 'commit']);
