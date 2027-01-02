@@ -204,7 +204,7 @@ may still be missing, for an editor where somebody is in the middle of writing.
 
 | What changes | Actions |
 | --- | --- |
-| A section (`node`) or field (`slot`) | `add_part`, `rename_part`, `move_part`, `remove_part`, `set_type`, `set_detail`, `set_other_fields` |
+| A section (`node`) or field (`slot`) | `add_part`, `rename_part`, `move_part`, `remove_part`, `set_type`, `set_detail`, `set_other_fields`, `change_part` for several changes at once |
 | A rule on one field or section | `set_rule`, `remove_rule`, `set_level`, `add_value`, `remove_value` |
 | A rule between fields, by its `id` | `add_between`, `set_between`, `remove_between`, `set_level`, `set_check`, `set_section`, `set_field`, `set_values`, `add_value`, `remove_value` |
 | Own functions, relations and the whole schema | `set_function`, `remove_function`, `set_relation`, `rename_relation`, `remove_relation`, `set_mode` |
@@ -213,6 +213,7 @@ Rules and relations follow a part that gets a new name or a new place. A part th
 still reads cannot be removed. `rulesFor` lists the rules that fit a type, `schemaParts` lists every
 section and field, `copyPart` copies one from another schema, and `editPart` and `editRule` change a
 field or rule that has no schema around it yet.
+`SCHEMA_ACTION_GUIDE` has the same list in words for an AI.
 
 ## Single values
 

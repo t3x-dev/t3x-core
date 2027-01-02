@@ -1825,6 +1825,6 @@ describe('Assistant Schema settings using Studio', () => {
         nodePath: 'experiments',
         definition: { slots: {} },
       })
-    ).rejects.toThrow('cannot own');
+    ).rejects.toThrow('cannot hold other sections');
   });
 });

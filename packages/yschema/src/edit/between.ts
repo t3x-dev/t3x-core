@@ -293,6 +293,9 @@ export function changeRule(
       );
     return result({ ...rule, fields: names.map((name, i) => (i === position ? field : name)) });
   }
+  // An AI can send anything, and an unknown action must not change a value.
+  if (!['set_values', 'add_value', 'remove_value'].includes(change.action))
+    refuse(`There is no action ${change.action} for a rule between fields.`);
   if (!needed) refuse('Only the rule needed_when has values.');
   const values = list(rule.is);
   const held = (value: unknown) => values.some((item) => item === value);

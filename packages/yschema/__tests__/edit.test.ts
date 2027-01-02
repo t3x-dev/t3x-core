@@ -9,6 +9,7 @@ import {
   newBetweenRule,
   partRules,
   rulesFor,
+  SCHEMA_ACTION_EXAMPLES,
   type SchemaAction,
   schemaParts,
   schemaProblem,
@@ -360,5 +361,54 @@ it('changes a proposed field or rule that has no schema around it', () => {
   expect(editRule(condition, { action: 'set_field', position: 1, field: 'z' })).toEqual({
     ok: true,
     rule: { ...condition, fields: ['x', 'z'] },
+  });
+});
+
+describe('what an AI sends', () => {
+  it('can follow every example of the guide, in order', () => {
+    const start = structuredClone(trip);
+    const slots = part(start, 'trip').definition.slots as Definition;
+    Object.assign(slots, { goal: { type: 'string' }, start: { type: 'string' } });
+    start.rules = [];
+    const after = done([...SCHEMA_ACTION_EXAMPLES] as SchemaAction[], start);
+    expect(part(after, 'trip/most')).toMatchObject({
+      required: true,
+      definition: { type: 'number', minimum: 0, description: 'In yen' },
+    });
+    expect(part(after, 'budget')).toBeUndefined();
+  });
+
+  it('changes nothing with an action that does not exist', () => {
+    const wrong = [
+      { action: 'delete_value', at: 'trip/status', rule: 'enum', value: 'booked' },
+      { action: 'delete_value', id: 'paid', value: 'booked' },
+      { action: 'set_rule', id: 'paid', rule: 'enum', value: [] },
+    ];
+    for (const action of wrong)
+      expect(reason(action as unknown as SchemaAction)).toMatch(/There is no action/);
+  });
+
+  it('changes several things of a part at once and keeps the rest', () => {
+    const after = done({
+      action: 'change_part',
+      at: 'trip',
+      definition: {
+        description: 'The plan',
+        slots: { code: { maxLength: 8 }, note: { type: 'string' } },
+      },
+      unset: ['warn'],
+    });
+    const now = part(after, 'trip').definition;
+    expect(now).toMatchObject({ description: 'The plan', requiredSlots: ['start'] });
+    expect(now).not.toHaveProperty('warn');
+    expect(now.slots).toMatchObject({
+      code: { type: 'string', maxLength: 8 },
+      note: { type: 'string' },
+      end: date,
+    });
+  });
+
+  it('cannot add a second rule with the same id', () => {
+    expect(reason({ action: 'add_between', rule: rule(trip, 'order')! })).toMatch(/already a rule/);
   });
 });

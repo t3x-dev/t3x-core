@@ -102,3 +102,25 @@ it('takes a limit that only warns, and the meaning of a field', () => {
     mentioned: ['why we go'],
   });
 });
+
+it('lets rules follow a renamed field, and a confirmed card replaces the whole definition', () => {
+  const dates = { kind: 'condition', at: 'trip', check: 'on_or_after', fields: ['end', 'start'] };
+  const { schema } = schemaChangeTarget(base, rule(dates));
+  const part = { nodePath: 'trip', name: 'end' };
+  const renamed = schemaChangeTarget(
+    schema,
+    rule({}, { ...part, action: 'rename_slot', newName: 'last_day' })
+  );
+  expect(renamed.proposedDefinition).toEqual(date);
+  expect((renamed.schema.rules as unknown[])[0]).toMatchObject({ fields: ['last_day', 'start'] });
+  expect(() => schemaChangeTarget(schema, rule({}, { ...part, action: 'remove_slot' }))).toThrow(
+    /rule long_trip reads this field/
+  );
+  const edit = { action: 'edit_slot', nodePath: 'trip', name: 'goal' } as const;
+  const described = schemaChangeTarget(base, rule({ description: 'Why' }, edit));
+  expect(described.proposedDefinition).toEqual({ type: 'string', description: 'Why' });
+  const whole = rule({ type: 'string' }, { ...edit, definitionMode: 'replace', required: true });
+  const replaced = schemaChangeTarget(described.schema, whole);
+  expect(replaced.proposedDefinition).toEqual({ type: 'string' });
+  expect(replaced.schema.nodes).toMatchObject({ trip: { requiredSlots: ['goal'] } });
+});

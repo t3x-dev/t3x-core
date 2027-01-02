@@ -306,6 +306,9 @@ the ref and its presentation before deciding whether to submit another revision.
   authorized release registry may still have an exact historical binding.
 - Use `t3x_schema_candidate` to preview the editing Base, save with the
   candidate revision and retry key, and read back the saved candidate.
+  Send `actions`, such as adding a value or renaming a field, and T3X does them
+  on the saved candidate or the bound Schema. These are the actions of
+  `@t3x-dev/yschema/edit`, the same ones that the Schema page uses.
   Preview that exact candidate to obtain `reviewHash`, then use
   `t3x_schema_preparation` to inspect the impact and proposed Content
   changes at the exact Draft revision. Open the same Workspace in signed-in
