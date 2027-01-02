@@ -12,7 +12,7 @@ import {
   PROJECT_GRANT_ROLES,
   projectGrantRoleAllows,
 } from '@t3x-dev/application';
-import { generateProjectId } from '@t3x-dev/core';
+import { generateProjectId, REQUEST_NOTE_INTENT } from '@t3x-dev/core';
 import {
   and,
   desc,
@@ -577,12 +577,12 @@ const projectLastChange = sql<{
 } | null>`(
   SELECT jsonb_build_object(
     'message', COALESCE(
-      proposal.canonical_json::jsonb #>> '{predicate,intent,value}',
+      NULLIF(proposal.canonical_json::jsonb #>> '{predicate,intent,value}', ${REQUEST_NOTE_INTENT}),
       proposal.canonical_json::jsonb #>> '{predicate,rationale,value}'
     ),
     'at', to_char(newest.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
     'operations', CASE WHEN COALESCE(
-      proposal.canonical_json::jsonb #>> '{predicate,intent,value}',
+      NULLIF(proposal.canonical_json::jsonb #>> '{predicate,intent,value}', ${REQUEST_NOTE_INTENT}),
       proposal.canonical_json::jsonb #>> '{predicate,rationale,value}'
     ) IS NULL THEN effect.canonical_json::jsonb -> 'operations' END
   )

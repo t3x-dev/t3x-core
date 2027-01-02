@@ -3,6 +3,7 @@ import type { SemanticContent } from '@t3x-dev/core';
 import {
   describeCommitV2,
   projectCommitV2,
+  writtenIntent,
   YOPS_STATE_MEDIA_TYPE,
   yvalueToTrees,
 } from '@t3x-dev/core';
@@ -31,9 +32,9 @@ type CommitRecord = Pick<TransitionHistoryRow, 'commit' | 'proposal' | 'effect' 
 type RepositoryDB = Parameters<typeof getVerifiedTransitionCommitGraph>[0];
 
 function proposalMessage(graph: Pick<CommitRecord, 'proposal'>): string | null {
-  const intent = graph.proposal.predicate.intent;
-  if (intent.mode !== 'unspecified') return intent.value;
-  const rationale = graph.proposal.predicate.rationale;
+  const { intent, rationale } = graph.proposal.predicate;
+  const written = writtenIntent(intent);
+  if (written !== null) return written;
   return rationale.mode === 'unspecified' ? null : rationale.value;
 }
 

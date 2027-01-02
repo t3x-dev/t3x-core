@@ -151,6 +151,27 @@ export const changeSources = pgTable(
 );
 
 /**
+ * What was asked for one edit: the exact bytes whose digest a commit names. Written when a Review is
+ * prepared, so that preparing it again names the same digest.
+ */
+export const requestNotes = pgTable(
+  'request_notes',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    workspaceId: text('workspace_id').notNull(),
+    actionId: text('action_id').notNull(),
+    digest: text('digest').notNull(),
+    note: text('note').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.workspaceId, table.actionId] }),
+    index('idx_request_notes_digest').on(table.projectId, table.digest),
+  ]
+);
+
+/**
  * Where one saved Draft edit moved entries, when its stored operations cannot say so because the
  * document is stored as trees. Kept beside the authoring ledger, for as long as the project.
  */

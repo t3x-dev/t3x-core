@@ -122,6 +122,12 @@ const draftMove = z.object({
   actionId: id,
   moves: z.array(z.object({ from: names, to: names })).min(1),
 });
+const requestNote = z.object({
+  workspaceId: id,
+  actionId: id,
+  digest: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+  note: z.string().min(1),
+});
 
 const version = z.object({
   digest,
@@ -229,6 +235,7 @@ const RECORDS = {
     material_file: materialFilePart,
     change_source: changeSource,
     draft_move: draftMove,
+    request_note: requestNote,
     earlier_id: earlierId,
   },
   governance_evidence: { version, decision, proposal, schema },
@@ -264,6 +271,7 @@ export async function writeProjectFile(input: {
       ...named('material_file', files),
       ...named('change_source', records.changeSources),
       ...named('draft_move', records.draftMoves),
+      ...named('request_note', records.requestNotes),
       ...named('earlier_id', records.earlierIds),
     ],
     repository_graph: records.graph,
@@ -422,6 +430,7 @@ export async function readProjectFile(file: Uint8Array): Promise<{
       })),
       changeSources: read('source_evidence', 'change_source', changeSource),
       draftMoves: read('source_evidence', 'draft_move', draftMove),
+      requestNotes: read('source_evidence', 'request_note', requestNote),
       earlierIds: read('source_evidence', 'earlier_id', earlierId),
       versions: read('governance_evidence', 'version', version),
       decisions: read('governance_evidence', 'decision', decision),

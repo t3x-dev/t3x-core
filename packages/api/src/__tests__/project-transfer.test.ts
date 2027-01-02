@@ -10,6 +10,7 @@ import {
   createUser,
   drafts,
   findProjectById,
+  findRequestNotes,
   findTransitionCommitReceipt,
   findWrittenFieldOrder,
   findYSchemaCompositionSnapshot,
@@ -20,6 +21,7 @@ import {
   insertDraftMoves,
   insertPersonalNamespace,
   insertTurn,
+  keepRequestNotes,
   listConversationCommitReferences,
   listDraftMoves,
   materials,
@@ -59,6 +61,11 @@ type Person = (typeof PEOPLE)[number];
 const users = {} as Record<Person, string>;
 const PRIVATE = 'words only the editor may read';
 const QUOTE = 'pack the blue bag';
+const NOTE = {
+  actionId: 'copy:content',
+  digest: `sha256:${'a'.repeat(64)}`,
+  note: '{"b":1,"a":2}',
+};
 const MOVES = [{ from: ['care', 'a.yaml'], to: ['care', 'plans', 'a.yaml'] }];
 const picture = randomBytes(3 * 1024 * 1024);
 let sql: Awaited<ReturnType<typeof setupTestDB>>['sql'];
@@ -181,6 +188,7 @@ beforeAll(async () => {
     { projectId, workspaceId: proposal!.workspaceId, actionId: 'copy:content' },
     MOVES
   );
+  await keepRequestNotes(db, { projectId, workspaceId: proposal!.workspaceId }, [NOTE]);
   // A second version, by another member, on a branch of its own.
   await insertBranch(db, { projectId, name: 'winter', parentBranch: 'main' });
   await commitRepositoryYOpsState({
@@ -320,6 +328,11 @@ describe('moving a project between two T3X installations', () => {
       workspaceId: proposal!.workspaceId,
     });
     expect([...saved]).toEqual([['copy:content', MOVES]]);
+  });
+
+  it('carries the words behind a commit without changing a byte', async () => {
+    const { data } = await imported('ana', file, 'Words');
+    expect(await findRequestNotes(db, data.project_id, [NOTE.digest])).toEqual([NOTE]);
   });
 
   it('holds only the conversations of the person who exports', async () => {

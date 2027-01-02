@@ -1,4 +1,4 @@
-import type { ActionCapabilityView, TransitionViewV1 } from '@t3x-dev/core';
+import { type ActionCapabilityView, type TransitionViewV1, writtenIntent } from '@t3x-dev/core';
 import type { ObjectDescriptor, ProtocolValue } from '@t3x-dev/transition';
 import type { TransitionInspectionView } from '../transition/inspect';
 import {
@@ -239,8 +239,8 @@ export function buildReviewSnapshot(input: {
 }
 
 function projectionTitle(snapshot: ReviewSnapshotV1): string {
-  const intent = snapshot.transition.claims.intent;
-  if ('value' in intent && intent.value.trim().length > 0) return intent.value;
+  const intent = writtenIntent(snapshot.transition.claims.intent);
+  if (intent?.trim()) return intent;
   return `Transition ${snapshot.transitionId}`;
 }
 

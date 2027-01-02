@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { materialFiles } from '../schema-trees';
 
@@ -49,4 +49,17 @@ export async function hasMaterialFile(db: AnyDB, materialId: string): Promise<bo
     .from(materialFiles)
     .where(eq(materialFiles.materialId, materialId));
   return !!file;
+}
+
+/** The digests of saved files by material, without reading the files. */
+export async function findMaterialFileDigests(
+  db: AnyDB,
+  materialIds: readonly string[]
+): Promise<Map<string, string>> {
+  if (!materialIds.length) return new Map();
+  const rows = await db
+    .select({ materialId: materialFiles.materialId, sha256: materialFiles.sha256 })
+    .from(materialFiles)
+    .where(inArray(materialFiles.materialId, [...materialIds]));
+  return new Map(rows.map(({ materialId, sha256 }) => [materialId, sha256]));
 }
