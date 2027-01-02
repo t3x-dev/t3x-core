@@ -199,12 +199,10 @@
   color: var(--text-secondary);
 }
 
-.box .kept,
 .kept {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin: 0;
 }
 
 .kept[data-words="same"] svg {

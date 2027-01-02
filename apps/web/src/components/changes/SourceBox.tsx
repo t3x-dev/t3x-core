@@ -31,10 +31,10 @@ const kept: Record<KeptWords, string> = {
 export function KeptWordsTag({ words }: { words: KeptWords }) {
   const Icon = words === 'same' ? Check : CircleAlert;
   return (
-    <p className={styles.kept} data-words={words}>
+    <span className={styles.kept} data-words={words}>
       <Icon size={14} aria-hidden="true" />
       {kept[words]}
-    </p>
+    </span>
   );
 }
 
