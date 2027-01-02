@@ -1,10 +1,12 @@
 /** Where each value of a version came from: the commit that last changed it, and who approved that. */
 import {
   type DraftActionLedger,
+  type DraftYOp,
   documentValue,
   type FactNote,
   type FactPlace,
   factKey,
+  operationPaths,
 } from '@t3x-dev/application';
 import { earlierPlace, parseNativeYOpsPath } from '@t3x-dev/core';
 import {
@@ -132,9 +134,9 @@ export function factOrigins(
 
 /** Whether an edit wrote this value, on its own or as part of something larger. */
 function wrote(operation: unknown, place: FactPlace): boolean {
-  const fields = Object.values(operation as object)[0] as { path?: string; to?: string };
-  const path = 'move' in (operation as object) ? fields.to : fields.path;
-  if (typeof path !== 'string') return false;
+  // The last place of a move is where the value went.
+  const path = operationPaths([operation as DraftYOp]).at(-1);
+  if (path === undefined) return false;
   const keys = parseNativeYOpsPath(path).map((segment) =>
     segment.type === 'key' || segment.type === 'index' ? String(segment.value) : null
   );

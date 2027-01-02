@@ -839,8 +839,8 @@ it('publishes the applicable groups once and retains the skipped failure for rev
     prd: { audience: 'enterprise operators', rollout: 'pilot' },
   });
   expect(view.selected?.action.operations).toEqual([
-    { set: { path: 'prd/audience', value: 'enterprise operators' } },
-    { set: { path: 'prd/rollout', value: 'pilot' } },
+    { add: { audience: 'enterprise operators' }, in: '', name: 'prd' },
+    { add: 'pilot', in: '/prd', name: 'rollout' },
   ]);
   await expect(previewWorkspaceGeneration(publication)).rejects.toThrow('Draft changed');
   for (const [id, changes] of [

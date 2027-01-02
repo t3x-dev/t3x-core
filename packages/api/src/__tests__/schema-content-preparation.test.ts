@@ -1428,7 +1428,9 @@ it('previews read-only, then atomically appends migration and Schema without los
   const oldLedger = workspaceAuthoringState(before.workspace_state).ledger;
   expect(ledger.actions.slice(0, oldLedger.actions.length)).toEqual(oldLedger.actions);
   expect(ledger.actions).toHaveLength(oldLedger.actions.length + 1);
-  expect(ledger.actions.at(-1)?.operations[0]).toHaveProperty('assert');
+  expect(ledger.actions.at(-1)?.operations).toEqual([
+    { rename: '/candidate/requirements', to: 'features' },
+  ]);
   expect(currentComposition(ledger)).toEqual({
     candidate: { features: { title: 'Edited content' } },
   });

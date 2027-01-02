@@ -1101,6 +1101,22 @@ type Scalar = string | number | boolean | null;
  * `[date=2027-04-10]` is the item whose field `date` has that value, and `[=spring]` is that text.
  */
 type Place = string;
+type PlaceProblem = {
+    code: 'INVALID_PLACE' | 'NOT_FOUND' | 'NOT_UNIQUE';
+    message: string;
+};
+interface ItemName {
+    /** The field that names the item. Empty when the item is a plain value and names itself. */
+    field: string | null;
+    value: Scalar;
+}
+declare const fieldStep: (name: string) => string;
+declare function itemStep({ field, value }: ItemName): string;
+/** Reads `[field=value]`. The step is already unescaped. */
+declare function readItemStep(step: string): ItemName | undefined;
+declare function readPlace(place: unknown): {
+    steps: string[];
+} | PlaceProblem;
 
 interface ItemKeys {
     /** The field that names the items of the list at this place, from the schema. */
@@ -1188,6 +1204,16 @@ declare function stepsFromOperations(document: YValue, operations: readonly (YOp
  * that such a path cannot name is shown by its list.
  */
 declare function pathOfPlace(place: Place): string;
+/** A path of version 1 as a place. Its item names are text, as they are written in the path. */
+declare function placeOfPath(path: string): Place;
+/**
+ * Where a field was and is after a rename or a move. Nothing for other steps, and nothing for an
+ * item of a list, because its new number depends on the document.
+ */
+declare function relocationOfStep(step: Step): {
+    from: Place;
+    to: Place;
+} | undefined;
 /** The places that a step touches, as paths of version 1. */
 declare function pathsOfStep(step: Step): string[];
 
@@ -1300,5 +1326,5 @@ declare const spec: YOpsSpec;
 /** The initialized op registry. */
 declare const registry: OpRegistry;
 
-export { type AppendOp, type AssertOp, type CloneOp, type CompileYOpsMappingFoldInput, type CompileYOpsMappingKeyOmitInput, type CompileYOpsMappingKeyPickInput, type CompileYOpsMappingKeyRenameInput, type CompileYOpsMappingMergeInput, type CompileYOpsMappingNestInput, type CompileYOpsMappingPopulateInput, type CompileYOpsMappingSplitInput, type CompileYOpsOperationsToPrimitiveProfileResult, type CompileYOpsPathCloneInput, type CompileYOpsPathMoveInput, type CompileYOpsPathReplacementInput, type CompileYOpsRecipeInvocationResult, type CompileYOpsRecipeInvocationsResult, type CompileYOpsSequenceAppendInput, type CompileYOpsSequenceSortInput, type CompileYOpsSequenceUniqueInput, type DefineOp, type DropOp, type FieldSpec, type FoldOp, type ItemKeys, type MergeOp, type MoveOp, type NestOp, type OmitOp, type OpHandler, OpRegistry, type OpResult, type OpSpec, type ParsePathResult, type ParseResult, type PathFields, type PathSegment, type PickOp, type Place, type PopulateOp, type RenameOp, STEP_ERRORS, STEP_WORDS, type SetOp, type SortOp, type SplitOp, type StabilityStatus, type Step, type StepError, type StepErrorCode, type StepsFromOperations, type StepsResult, type TestCase, type UniqueOp, type UnsetOp, type ValidationResult, type YDocument, YOPS_DIAGNOSTIC_CODES, YOPS_ERRORS, YOPS_OPS_V1_PROFILE_ID, YOPS_PRIMITIVE_OPERATION_NAMES, YOPS_PRIMITIVE_V2_CANDIDATE_PROFILE_ID, YOPS_RECIPE_APPEND_SEQUENCE_ITEM_ID, YOPS_RECIPE_CLONE_PATH_ID, YOPS_RECIPE_EXPANSION_SCHEMA, YOPS_RECIPE_FOLD_MAPPING_CHILD_ID, YOPS_RECIPE_INVOCATION_SCHEMA, YOPS_RECIPE_MERGE_MAPPING_KEYS_ID, YOPS_RECIPE_MOVE_PATH_ID, YOPS_RECIPE_NEST_MAPPING_KEYS_ID, YOPS_RECIPE_OMIT_MAPPING_KEYS_ID, YOPS_RECIPE_PICK_MAPPING_KEYS_ID, YOPS_RECIPE_POPULATE_MAPPING_ID, YOPS_RECIPE_PROFILES, YOPS_RECIPE_RENAME_MAPPING_KEY_ID, YOPS_RECIPE_REPLACE_PATH_ID, YOPS_RECIPE_SORT_SEQUENCE_ID, YOPS_RECIPE_SPLIT_MAPPING_GROUPS_ID, YOPS_RECIPE_UNIQUE_SEQUENCE_ID, YOPS_V1_FROZEN_OPERATION_NAMES, YOPS_V1_SPEC_DIGEST, YOPS_V1_SPEC_DIGEST_DOMAIN, type YOp, type YOpCategory, YOpSchema, type YOpsAbsentPathValue, type YOpsDiagnostic, type YOpsDiagnosticCode, type YOpsError, type YOpsErrorCode, type YOpsPathValue, type YOpsPresentPathValue, type YOpsPrimitiveOperationName, type YOpsRecipeCompiler, type YOpsRecipeExpansion, type YOpsRecipeId, type YOpsRecipeInput, type YOpsRecipeInvocation, type YOpsRecipeProfile, type YOpsRecipeProfileId, type YOpsResult, type YOpsSpec, type YOpsV1OperationName, type YOpsWarning, type YValue, applySteps, applyYOps, canonicalJson, canonicalKey, canonicalYOpsRecipeExpansion, canonicalYOpsRecipeInvocation, classifyYOp, compareCodepoints, compareYValues, compileYOpsMappingFold, compileYOpsMappingKeyOmit, compileYOpsMappingKeyPick, compileYOpsMappingKeyRename, compileYOpsMappingMerge, compileYOpsMappingNest, compileYOpsMappingPopulate, compileYOpsMappingSplit, compileYOpsOperationsToPrimitiveProfile, compileYOpsPathClone, compileYOpsPathMove, compileYOpsPathReplacement, compileYOpsRecipe, compileYOpsRecipeInvocation, compileYOpsRecipeInvocations, compileYOpsSequenceAppend, compileYOpsSequenceSort, compileYOpsSequenceUnique, createEngine, createYOpsRecipeInvocation, formatYOps, getYOpsRecipeCompiler, isStep, listYOpsRecipeCompilers, parsePath, parseSpec, parseYOpsYaml, pathOfPlace, pathsOfStep, registerAllHandlers, registry, resolvePath, spec, stepProblem, stepsBetween, stepsFromOperations, tryParsePath, validateOps, validateYOpsOps, validateYOpsYaml };
+export { type AppendOp, type AssertOp, type CloneOp, type CompileYOpsMappingFoldInput, type CompileYOpsMappingKeyOmitInput, type CompileYOpsMappingKeyPickInput, type CompileYOpsMappingKeyRenameInput, type CompileYOpsMappingMergeInput, type CompileYOpsMappingNestInput, type CompileYOpsMappingPopulateInput, type CompileYOpsMappingSplitInput, type CompileYOpsOperationsToPrimitiveProfileResult, type CompileYOpsPathCloneInput, type CompileYOpsPathMoveInput, type CompileYOpsPathReplacementInput, type CompileYOpsRecipeInvocationResult, type CompileYOpsRecipeInvocationsResult, type CompileYOpsSequenceAppendInput, type CompileYOpsSequenceSortInput, type CompileYOpsSequenceUniqueInput, type DefineOp, type DropOp, type FieldSpec, type FoldOp, type ItemKeys, type MergeOp, type MoveOp, type NestOp, type OmitOp, type OpHandler, OpRegistry, type OpResult, type OpSpec, type ParsePathResult, type ParseResult, type PathFields, type PathSegment, type PickOp, type Place, type PopulateOp, type RenameOp, STEP_ERRORS, STEP_WORDS, type SetOp, type SortOp, type SplitOp, type StabilityStatus, type Step, type StepError, type StepErrorCode, type StepsFromOperations, type StepsResult, type TestCase, type UniqueOp, type UnsetOp, type ValidationResult, type YDocument, YOPS_DIAGNOSTIC_CODES, YOPS_ERRORS, YOPS_OPS_V1_PROFILE_ID, YOPS_PRIMITIVE_OPERATION_NAMES, YOPS_PRIMITIVE_V2_CANDIDATE_PROFILE_ID, YOPS_RECIPE_APPEND_SEQUENCE_ITEM_ID, YOPS_RECIPE_CLONE_PATH_ID, YOPS_RECIPE_EXPANSION_SCHEMA, YOPS_RECIPE_FOLD_MAPPING_CHILD_ID, YOPS_RECIPE_INVOCATION_SCHEMA, YOPS_RECIPE_MERGE_MAPPING_KEYS_ID, YOPS_RECIPE_MOVE_PATH_ID, YOPS_RECIPE_NEST_MAPPING_KEYS_ID, YOPS_RECIPE_OMIT_MAPPING_KEYS_ID, YOPS_RECIPE_PICK_MAPPING_KEYS_ID, YOPS_RECIPE_POPULATE_MAPPING_ID, YOPS_RECIPE_PROFILES, YOPS_RECIPE_RENAME_MAPPING_KEY_ID, YOPS_RECIPE_REPLACE_PATH_ID, YOPS_RECIPE_SORT_SEQUENCE_ID, YOPS_RECIPE_SPLIT_MAPPING_GROUPS_ID, YOPS_RECIPE_UNIQUE_SEQUENCE_ID, YOPS_V1_FROZEN_OPERATION_NAMES, YOPS_V1_SPEC_DIGEST, YOPS_V1_SPEC_DIGEST_DOMAIN, type YOp, type YOpCategory, YOpSchema, type YOpsAbsentPathValue, type YOpsDiagnostic, type YOpsDiagnosticCode, type YOpsError, type YOpsErrorCode, type YOpsPathValue, type YOpsPresentPathValue, type YOpsPrimitiveOperationName, type YOpsRecipeCompiler, type YOpsRecipeExpansion, type YOpsRecipeId, type YOpsRecipeInput, type YOpsRecipeInvocation, type YOpsRecipeProfile, type YOpsRecipeProfileId, type YOpsResult, type YOpsSpec, type YOpsV1OperationName, type YOpsWarning, type YValue, applySteps, applyYOps, canonicalJson, canonicalKey, canonicalYOpsRecipeExpansion, canonicalYOpsRecipeInvocation, classifyYOp, compareCodepoints, compareYValues, compileYOpsMappingFold, compileYOpsMappingKeyOmit, compileYOpsMappingKeyPick, compileYOpsMappingKeyRename, compileYOpsMappingMerge, compileYOpsMappingNest, compileYOpsMappingPopulate, compileYOpsMappingSplit, compileYOpsOperationsToPrimitiveProfile, compileYOpsPathClone, compileYOpsPathMove, compileYOpsPathReplacement, compileYOpsRecipe, compileYOpsRecipeInvocation, compileYOpsRecipeInvocations, compileYOpsSequenceAppend, compileYOpsSequenceSort, compileYOpsSequenceUnique, createEngine, createYOpsRecipeInvocation, fieldStep, formatYOps, getYOpsRecipeCompiler, isStep, itemStep, listYOpsRecipeCompilers, parsePath, parseSpec, parseYOpsYaml, pathOfPlace, pathsOfStep, placeOfPath, readItemStep, readPlace, registerAllHandlers, registry, relocationOfStep, resolvePath, spec, stepProblem, stepsBetween, stepsFromOperations, tryParsePath, validateOps, validateYOpsOps, validateYOpsYaml };
 ```

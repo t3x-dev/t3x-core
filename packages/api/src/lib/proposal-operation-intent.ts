@@ -1,13 +1,17 @@
 import {
+  type NativeYOp as AnyYOp,
   applyNativeYOps,
   canonicalNativeYValue,
   generationValueAtPath,
-  type NativeYOp,
   type NativeYValue,
   type ProposalGenerationDraftV1,
   parseNativeYOpsPath,
+  type YOpsStep,
+  yopsStepsFromOperations,
 } from '@t3x-dev/core';
 
+/** The model still writes the operations of version 1. */
+type NativeYOp = Exclude<AnyYOp, YOpsStep>;
 type Change = ProposalGenerationDraftV1['changes'][number];
 type Mapping = Record<string, NativeYValue>;
 
@@ -135,6 +139,17 @@ function relocations(operations: NativeYOp[], doc: NativeYValue): NativeYOp[] {
 
 function only(operations: NativeYOp[], names: string[]) {
   return operations.every((op) => names.includes(Object.keys(op)[0]!));
+}
+
+/** The changes as the five words, each written for the document that the changes before it left. */
+export function changesInSteps(changes: Change[], before: NativeYValue): Change[] {
+  let current = before;
+  return changes.map((change) => {
+    const written = yopsStepsFromOperations(current, change.operations as unknown as AnyYOp[]);
+    if (!written.ok) return change;
+    current = written.document;
+    return { ...change, operations: written.steps as unknown as Change['operations'] };
+  });
 }
 
 /**

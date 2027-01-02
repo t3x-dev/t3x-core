@@ -1,10 +1,12 @@
 import { normalizeYSchemaObject, sha256CompositionValue, type YSchema } from '@t3x-dev/yschema';
 import {
   applyNativeYOps,
+  isYOpsStep,
   type NativeYOp,
   NativeYOpSchema,
   type NativeYValue,
   parseNativeYOpsPath,
+  yopsStepPaths,
 } from './yopsAuthoring';
 
 export type SchemaAuthoringDigest = `sha256:${string}`;
@@ -75,6 +77,7 @@ function asYValue(value: unknown): NativeYValue {
 }
 
 function operationPaths(operation: NativeYOp): string[] {
+  if (isYOpsStep(operation)) return yopsStepPaths(operation);
   if ('move' in operation) return [operation.move.from, operation.move.to];
   if ('clone' in operation) return [operation.clone.from, operation.clone.to];
   if ('define' in operation) return [operation.define.path];

@@ -125,11 +125,17 @@ export type {
 } from './types';
 export {
   applySteps,
+  fieldStep,
   type ItemKeys,
   isStep,
+  itemStep,
   type Place,
   pathOfPlace,
   pathsOfStep,
+  placeOfPath,
+  readItemStep,
+  readPlace,
+  relocationOfStep,
   STEP_ERRORS,
   STEP_WORDS,
   type Step,

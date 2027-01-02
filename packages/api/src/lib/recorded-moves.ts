@@ -4,8 +4,10 @@ import {
   type DraftActionLedger,
   type DraftDocument,
   type DraftMove,
+  type DraftYOp,
   documentFields,
   draftMoves,
+  operationPaths,
   placeDraftOperations,
   replayToRevision,
   simplestMoves,
@@ -14,9 +16,12 @@ import {
 import {
   applyNativeYOps,
   decodeRepositorySemanticState,
+  isYOpsStep,
   type NativeYValue,
   parseNativeYOpsPath,
   REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
+  yopsPathOfPlace,
+  yopsStepRelocation,
 } from '@t3x-dev/core';
 import {
   type AnyDB,
@@ -65,6 +70,13 @@ export function mappingPathKeys(path: string): string[] | null {
 /** Read the moves an author asked for. Nothing is inferred from similar content. */
 export function operationMoves(operations: readonly unknown[]): RecordedMove[] {
   return operations.flatMap((operation): RecordedMove[] => {
+    if (isYOpsStep(operation)) {
+      const places = yopsStepRelocation(operation);
+      const [from, to] = [places?.from, places?.to].map((place) =>
+        place === undefined ? null : mappingPathKeys(yopsPathOfPlace(place))
+      );
+      return from && to && !samePath(from, to) ? [{ from, to }] : [];
+    }
     const { rename, move } = operation as {
       rename?: { path: string; to: string };
       move?: { from: string; to: string };
@@ -372,8 +384,9 @@ export async function movedEditTarget(
 ): Promise<{ from: string; to: string } | null> {
   const document = writtenDocument(input.document as DraftDocument);
   const written = input.operations.flatMap((operation) => {
-    const fields = Object.values(operation as object)[0] as { path?: unknown } | undefined;
-    const keys = typeof fields?.path === 'string' ? mappingPathKeys(fields.path) : null;
+    // A move names the entry itself, so only its first place is an edit at a path.
+    const [path] = 'move' in (operation as object) ? [] : operationPaths([operation as DraftYOp]);
+    const keys = path ? mappingPathKeys(path) : null;
     return keys ? [keys] : [];
   });
   const orphaned = written.filter(

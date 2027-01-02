@@ -1,4 +1,10 @@
-import type { NativeYOp as YOp } from '@t3x-dev/core';
+import {
+  isYOpsStep,
+  type NativeYValue,
+  type NativeYOp as YOp,
+  yopsStepsBetween,
+  yopsStepsFromOperations,
+} from '@t3x-dev/core';
 import { applyDraftYOps, canonicalJson, cloneDocument } from './document';
 import { nextLineage } from './lineage';
 import {
@@ -6,9 +12,8 @@ import {
   createDraftActionLedger,
   currentComposition,
   isMapping,
-  mappingGet,
-  mappingKeys,
   operationsDigest,
+  replayToRevision,
   yValuesEqual,
 } from './replay';
 import {
@@ -20,7 +25,34 @@ import {
   type PublishDraftActionResult,
 } from './types';
 
+/**
+ * Saves an edit. It is always written as the five words, whichever operations the caller used.
+ * An assistant's edit is already written that way, because its preparation counts each step.
+ */
 export function publishDraftAction(
+  ledger: DraftActionLedger,
+  input: PublishDraftActionInput
+): PublishDraftActionResult {
+  if (input.channel === 'assistant' || input.operations.every(isYOpsStep))
+    return recordDraftAction(ledger, input);
+  // A repeated request is written for the document that the first one met.
+  const revision =
+    actionById(ledger, input.actionId)?.beforeRevision ??
+    ledger.receipts?.find(({ actionId }) => actionId === input.actionId)?.compositionRevision ??
+    ledger.compositionRevision;
+  const before = replayToRevision(ledger, revision) as NativeYValue;
+  const written = yopsStepsFromOperations(before, input.operations);
+  return recordDraftAction(
+    ledger,
+    // What cannot be written cannot be done either, and recording it says why.
+    written.ok && !input.operations.some((operation) => Object.hasOwn(operation, 'source'))
+      ? { ...input, operations: written.steps }
+      : input
+  );
+}
+
+/** Saves an action as it is. Only for actions that were saved before, whatever their form. */
+export function recordDraftAction(
   ledger: DraftActionLedger,
   input: PublishDraftActionInput
 ): PublishDraftActionResult {
@@ -156,11 +188,13 @@ export function importLegacyDocument(input: {
   actor: PublishDraftActionInput['actor'];
   reason: string;
 }): PublishDraftActionResult {
+  if (!isMapping(input.base) || !isMapping(input.current))
+    throw new TypeError('Legacy import requires mapping documents');
   return publishDraftAction(createDraftActionLedger(input.base), {
     actionId: input.actionId,
     channel: 'import',
     actor: input.actor,
-    operations: diffSetOps(input.base, input.current),
+    operations: stepsBetween(input.base, input.current),
     expectedRevision: 0,
     publishedAt: input.publishedAt,
     reason: input.reason,
@@ -172,7 +206,7 @@ export function restoreDocumentOperations(base: DraftDocument, historical: Draft
     throw new TypeError(
       'Content restore requires mapping documents supported by Workspace authoring'
     );
-  const operations = changedValueOps(base, historical);
+  const operations = stepsBetween(base, historical);
   const replay = applyDraftYOps(base, operations);
   if (!replay.ok || canonicalJson(replay.doc) !== canonicalJson(historical))
     throw new TypeError('Historical content cannot be replayed exactly in this Draft');
@@ -180,34 +214,5 @@ export function restoreDocumentOperations(base: DraftDocument, historical: Draft
 }
 
 /** Only what differs, so that everything else keeps its place and its author. */
-function changedValueOps(base: DraftDocument, current: DraftDocument, parent = ''): YOp[] {
-  if (!isMapping(base) || !isMapping(current)) return [];
-  const names = new Set([...Object.keys(current), ...Object.keys(base)]);
-  return [...names].flatMap((name): YOp[] => {
-    const path = parent + JSON.stringify(name);
-    const from = Object.hasOwn(base, name) ? base[name] : undefined;
-    const to = Object.hasOwn(current, name) ? current[name] : undefined;
-    if (yValuesEqual(from, to)) return [];
-    if (to === undefined) return [{ unset: { path } }];
-    if (isMapping(from) && isMapping(to)) return changedValueOps(from, to, `${path}/`);
-    return [{ set: { path, value: to } }];
-  });
-}
-
-function diffSetOps(base: DraftDocument, current: DraftDocument): YOp[] {
-  if (!isMapping(base) || !isMapping(current))
-    throw new TypeError('Legacy import requires mapping documents');
-  const keys = [...mappingKeys(current)];
-  for (const key of mappingKeys(base)) {
-    if (!keys.includes(key)) keys.push(key);
-  }
-  const operations: YOp[] = [];
-  for (const key of keys) {
-    const path = JSON.stringify(key);
-    const from = mappingGet(base, path);
-    const to = mappingGet(current, path);
-    if (yValuesEqual(from, to)) continue;
-    operations.push(to === undefined ? { unset: { path } } : { set: { path, value: to } });
-  }
-  return operations;
-}
+const stepsBetween = (base: DraftDocument, current: DraftDocument) =>
+  yopsStepsBetween(base as NativeYValue, current as NativeYValue);

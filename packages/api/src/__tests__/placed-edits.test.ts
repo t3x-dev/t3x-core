@@ -98,7 +98,7 @@ describe('an edit in a project that started from a template', () => {
 
     const view = await readWorkspaceAuthoring(db, scope);
     expect(view.actions[0]!.operations).toEqual([
-      { set: { path: storedPath, value: '2027-04-14' } },
+      { set: `/${storedPath}`, to: '2027-04-14', was: '2027-04-13' },
     ]);
     expect(Object.keys(view.current as object).sort()).toEqual(['content', 'domain', 'version']);
     expect(view.writtenChanges).toEqual([{ path, before: '2027-04-13', after: '2027-04-14' }]);

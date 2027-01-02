@@ -42,7 +42,7 @@ import {
 } from './inference';
 import { hasParts, type MaterialPage, materialPageUri, readMaterialPages } from './material-pages';
 import { outOfScopeOperation, trialWorkspaceProposal } from './proposal-generation-trial';
-import { matchOperationsToChanges } from './proposal-operation-intent';
+import { changesInSteps, matchOperationsToChanges } from './proposal-operation-intent';
 import { type CommentAddress, commentUri, findComment } from './pull-request-comments';
 import {
   generateSchemaTransitionProposal,
@@ -1203,6 +1203,31 @@ async function generateContentTransitionProposal(
       draft = trial.draft;
       requireSemanticEnvelope = trial.requireEnvelope;
     }
+    // The second model sees the full Draft. Reject the entire proposal before persisting
+    // it if it widened a focused edit. Structural moves and renames have other destinations.
+    if (input.request.onlyPaths) {
+      const index = outOfScopeOperation(
+        draft.changes.flatMap((change) => change.operations),
+        input.request.onlyPaths,
+        requireSemanticEnvelope &&
+          isRecord(authoring?.current) &&
+          !Object.keys(authoring.current).length
+          ? schemaLayout
+          : undefined
+      );
+      if (index !== -1)
+        throw new ProposalGenerationDraftError(
+          'The generated edit exceeded the requested scope. No candidate was saved. Try specifying the fields again.',
+          [
+            {
+              code: 'OUT_OF_SCOPE',
+              path: '$.operations[' + index + ']',
+              message: 'Only the requested field paths may be changed.',
+            },
+          ]
+        );
+    }
+    if (authoring) draft = { ...draft, changes: changesInSteps(draft.changes, authoring.current) };
     const compiled = compileProposalGenerationDraft({
       draft,
       profile: profile.profile,
@@ -1222,30 +1247,6 @@ async function generateContentTransitionProposal(
         formatGenerationCompileFailure(compiled.issues),
         compiled.issues
       );
-    }
-    // The second model sees the full Draft. Reject the entire proposal before persisting
-    // it if it widened a focused edit. Structural moves and renames have other destinations.
-    if (input.request.onlyPaths) {
-      const index = outOfScopeOperation(
-        compiled.operations,
-        input.request.onlyPaths,
-        requireSemanticEnvelope &&
-          isRecord(authoring?.current) &&
-          !Object.keys(authoring.current).length
-          ? schemaLayout
-          : undefined
-      );
-      if (index !== -1)
-        throw new ProposalGenerationDraftError(
-          'The generated edit exceeded the requested scope. No candidate was saved. Try specifying the fields again.',
-          [
-            {
-              code: 'OUT_OF_SCOPE',
-              path: '$.operations[' + index + ']',
-              message: 'Only the requested field paths may be changed.',
-            },
-          ]
-        );
     }
     const composed = authoring
       ? buildWorkspaceGeneration({
