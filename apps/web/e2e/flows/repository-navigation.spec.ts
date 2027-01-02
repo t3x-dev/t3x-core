@@ -67,7 +67,7 @@ test('State opens History and Commit with its inline parent Diff and a complete 
     await expect(selected.getByText('3 fields changed', { exact: true })).toBeVisible();
     await expect(selected.getByText('Examples › Good reply', { exact: true })).toBeVisible();
     await fullRecord.click();
-    await expect(selected.getByRole('button', { name: 'Structure diff' })).toBeVisible();
+    await expect(selected.getByRole('tab', { name: 'Structure diff' })).toBeVisible();
     await page.getByRole('button', { name: 'All commits', exact: true }).click();
     await expect(fullRecord).toBeVisible();
 
@@ -85,11 +85,11 @@ test('State opens History and Commit with its inline parent Diff and a complete 
     await page.getByRole('button', { name: 'Swap', exact:true }).click();
     await expect(page).toHaveURL(url => url.searchParams.get('base') === targetHash && url.searchParams.get('target') === baseHash);
     await expect(netChanges.getByText('3 fields changed', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'YAML', exact:true }).click();
-    await page.getByRole('button', { name: 'Unified' }).click();
-    await expect(page.getByRole('button', { name: 'Unified' })).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('button', { name: 'JSON', exact:true }).click();
-    await expect(page.getByRole('button', { name: 'JSON', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('tab', { name: 'YAML', exact:true }).click();
+    await page.getByRole('tab', { name: 'Unified' }).click();
+    await expect(page.getByRole('tab', { name: 'Unified' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tab', { name: 'JSON', exact:true }).click();
+    await expect(page.getByRole('tab', { name: 'JSON', exact: true })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('code').filter({ hasText: '"onlyInTarget"' })).toBeVisible();
     await page.getByRole('button', { name: 'Back to History', exact:true }).click();
     await expect(fullRecord).toBeVisible();

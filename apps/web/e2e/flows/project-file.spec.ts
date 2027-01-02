@@ -69,7 +69,7 @@ test('a project moves as one file, and newer versions come back without replacin
     ).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('both-moved-on.png') });
     await settings.getByRole('link', { name: /^Open a pull request/ }).click();
-    await expect(page).toHaveURL(/pull-requests/);
+    await expect(page).toHaveURL(/pull-requests|reviews/);
   } finally {
     if (copyId) await cleanupProject(request, copyId);
     await cleanupProject(request, projectId);

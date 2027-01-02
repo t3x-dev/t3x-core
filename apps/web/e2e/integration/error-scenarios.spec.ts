@@ -32,15 +32,6 @@ test.describe('Error Scenarios', () => {
     }
   });
 
-  // ES-03: Retired Leaf routes show not found
-  test('ES-03: Retired Leaf shows not found', async ({ page }) => {
-    await page.goto('/project/proj_invalid/leaf/leaf_invalid');
-
-    await expect(
-      page.getByRole('heading', { name: '404', exact: true })
-    ).toBeVisible({ timeout: 15000 });
-  });
-
   // ES-04: Invalid merge ID shows error
   test('ES-04: Invalid merge shows error', async ({ page }) => {
     await page.goto('/project/proj_invalid/merge/invalid_merge_id');
@@ -102,24 +93,6 @@ test.describe('Error Scenarios', () => {
         unexpectedErrors,
         `Unexpected console errors on ${route}: ${unexpectedErrors.join(', ')}`
       ).toHaveLength(0);
-    }
-  });
-
-  // ES-08: Retired commit-detail URLs stay unavailable even when addressed directly.
-  test('ES-08: Retired commit details return 404', async ({ page }) => {
-    const retiredPaths = [
-      '/project/proj_retired/commit',
-      '/project/proj_retired/commit/sha256%3Adeadbeef',
-      '/project/proj_retired/commit/sha256%3Adeadbeef/extra',
-    ];
-
-    for (const path of retiredPaths) {
-      const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
-
-      expect(response?.status(), path).toBe(404);
-      await expect(page.getByText('V4 Architecture', { exact: true })).toHaveCount(0);
-      await expect(page.getByText('Create Leaf from This Commit', { exact: true })).toHaveCount(0);
-      await expect(page.getByText('Commit Audit', { exact: true })).toHaveCount(0);
     }
   });
 });

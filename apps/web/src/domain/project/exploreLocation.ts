@@ -39,10 +39,6 @@ export function templateProjectPath(identity: {
     : undefined;
 }
 
-export function exploreProjectHref(projectId: string): string {
-  return exploreListHref(new URLSearchParams({ project: projectId }));
-}
-
 /** Only this internal destination can be carried through project creation and Studio. */
 export function safeExploreReturn(value: string | null | undefined): string | undefined {
   if (!value || /[\\\r\n]/.test(value)) return undefined;

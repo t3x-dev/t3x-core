@@ -171,7 +171,7 @@ describe('Compare committed versions', () => {
       returnTo: workspace,
     }).toString();
     render(comparison);
-    fireEvent.click(await screen.findByRole('button', { name: 'JSON' }));
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: 'JSON' }));
     expect(await screen.findByText(/onlyInTarget/)).toBeInTheDocument();
     const current = path + '?' + mocks.search;
     const link = screen.getByRole('link', { name: 'View base State' });
@@ -180,7 +180,7 @@ describe('Compare committed versions', () => {
     expect(mocks.loadCommit).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole('button', { name: 'Open pull requests' }));
     const pr = new URL(mocks.routerPush.mock.calls[0][0], origin);
-    expect(pr.pathname).toBe('/org/demo/pull-requests');
+    expect(pr.pathname).toBe('/org/demo/reviews');
     expect(pr.searchParams.get('returnTo')).toBe(current);
   });
 
@@ -200,7 +200,7 @@ describe('Compare committed versions', () => {
       target: root.hash,
     });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel selection' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Tree' }));
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Tree' }));
     expect(await screen.findByRole('table', { name: 'Content field changes' })).toHaveTextContent(
       'prd/title'
     );
@@ -264,7 +264,7 @@ describe('Compare committed versions', () => {
     render(comparison);
     expect(await screen.findByRole('alert')).toHaveTextContent('YAML and JSON unavailable');
     expect(screen.getByRole('region', { name: 'Net changes' })).toHaveTextContent('Revised');
-    fireEvent.click(screen.getByRole('button', { name: 'Target graph' }));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Target graph' }));
     expect(screen.getByRole('region', { name: 'Target graph' })).toHaveTextContent('second');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());

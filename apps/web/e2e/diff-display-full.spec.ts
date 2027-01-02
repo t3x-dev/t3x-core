@@ -186,7 +186,7 @@ test.describe('DiffDisplayView Full E2E', () => {
     );
     expect(response?.status() ?? 200).toBeLessThan(400);
 
-    await page.getByRole('button', { name: 'YAML', exact: true }).click();
+    await page.getByRole('tab', { name: 'YAML', exact: true }).click();
     await expect(page.getByTitle(commit1Hash)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTitle(commit2Hash)).toBeVisible();
     await expect(page.getByText('Added (1)', { exact: true })).toBeVisible();
@@ -197,7 +197,7 @@ test.describe('DiffDisplayView Full E2E', () => {
     await expect(body).toContainText('Meeting scheduled for Monday');
     await expect(body).toContainText('Deadline is Friday');
 
-    await page.getByRole('button', { name: 'Unified', exact: true }).click();
+    await page.getByRole('tab', { name: 'Unified', exact: true }).click();
     await expect(body).toContainText('Meeting scheduled for Monday');
     await expect(body).toContainText('Deadline is Friday');
     await page.screenshot({ path: 'test-results/diff-full-result.png' });

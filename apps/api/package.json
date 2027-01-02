@@ -19,8 +19,6 @@
     "@anthropic-ai/sdk": "^0.71.2",
     "@hono/node-server": "^2.0.5",
     "@hono/zod-openapi": "^1.2.0",
-    "@hono/zod-validator": "^0.7.6",
-    "@modelcontextprotocol/sdk": "^1.31.0",
     "@mozilla/readability": "^0.6.0",
     "@scalar/hono-api-reference": "^0.9.30",
     "@t3x-dev/api": "workspace:*",

@@ -150,8 +150,7 @@
 }
 
 .agentIcon,
-.repoIcon,
-.stateIcon {
+.repoIcon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -163,8 +162,7 @@
   color: var(--text-primary);
 }
 
-.repoIcon,
-.stateIcon {
+.repoIcon {
   border-color: transparent;
   background: var(--status-info-muted);
   color: var(--status-info);
@@ -374,7 +372,6 @@
   cursor: pointer;
 }
 
-.recommended,
 .duration {
   color: var(--text-secondary);
   font-size: 13px;

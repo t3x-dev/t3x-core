@@ -138,7 +138,7 @@ export function RunDetails({
     ? [chosen, ...currentFindings.filter((row) => row !== chosen)]
     : currentFindings;
   const facts = runOverview(record, view);
-  const explanation = selected && checkExplanation(record, selected);
+  const explanation = selected && checkExplanation(selected);
   const evidence = selected ? reviewEvidence(record, selected) : [];
   const showChecks = items.length > 1 || (missingCheck && items.length > 0);
   const singleWorkflow = record.kind === 'validation' && !trace.entries.length;
@@ -285,7 +285,7 @@ export function RunDetails({
           }}
           className={styles.panels}
         >
-          <TabsList aria-label="Run details" className={styles.tabs}>
+          <TabsList aria-label="Run details">
             {panels.map(({ id, label, count }) => (
               <TabsTrigger key={id} value={id}>
                 {label}

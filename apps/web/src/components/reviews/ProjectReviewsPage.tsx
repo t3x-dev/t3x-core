@@ -1,11 +1,13 @@
 'use client';
 
-import { ArrowRight, ClipboardCheck, RotateCw, X } from 'lucide-react';
+import { ArrowRight, ClipboardCheck, RotateCw, Search } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import page from '@/components/checks/ProjectChecksPage.module.css';
+import { RunStatus } from '@/components/checks/RunStatus';
 import { readFailure } from '@/components/layout/ApiStatus';
+import { ListStates } from '@/components/page/ListStates';
 import { ItemList, ItemRow, PageTitle } from '@/components/page/PageLayout';
 import { StartRow } from '@/components/project/RepositoryStart';
 import { Button } from '@/components/ui/button';
@@ -16,8 +18,9 @@ import {
 } from '@/domain/project/repoPath';
 import {
   type ProjectReview,
-  type ProjectReviewNeed,
+  type ProjectReviewFilter,
   type ProjectReviewState,
+  type ProjectReviewStatus,
   projectReviewHref,
   REVIEW_NEEDS,
   reviewActor,
@@ -28,47 +31,72 @@ import {
   reviewSummary,
 } from '@/domain/project/reviews';
 import { useActorLabel } from '@/hooks/accounts/useActorLabel';
+import { useRepositoryProjectDetail } from '@/hooks/projects/useProjectDetail';
 import { useProjectReviews } from '@/hooks/projects/useProjectReviews';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
 import styles from './ProjectReviewsPage.module.css';
 import { ReviewRowChanges } from './ReviewRowChanges';
-import { ReviewNote, ReviewSections } from './ReviewSections';
+
+/** The icon of a note. Any other note is a warning. */
+const NOTE_RESULTS: Partial<Record<ProjectReviewStatus, string>> = {
+  approved: 'not_observed',
+  pr_open: 'not_observed',
+  pr_checking: 'running',
+};
 
 /** The first ones that wait are open, so the page starts with what changes. */
 const STARTS_OPEN = 3;
 
-const STATES: { id: ProjectReviewState; label: string }[] = [
+const STATES = [
   { id: 'open', label: 'Open' },
   { id: 'done', label: 'Done' },
-];
+] as const;
 
+const KINDS: Record<ProjectReview['kind'], string> = {
+  'pull-request': 'Pull requests',
+  draft: 'Drafts',
+};
+
+const chosen = <T extends string>(options: Record<T, unknown>, value: string | null) =>
+  value && Object.hasOwn(options, value) ? (value as T) : undefined;
+
+/** Everything that waits for, or received, a decision: reviews of drafts and pull requests. */
 export function ProjectReviewsPage({ projectId }: { projectId: string }) {
   const pathname = usePathname();
   const search = useSearchParams();
+  const router = useRouter();
+  const canEdit = useRepositoryProjectDetail(projectId, true).project?.canEdit === true;
   const repositoryPath = getCanonicalRepositoryPath(pathname);
   const state: ProjectReviewState = search.get('state') === 'done' ? 'done' : 'open';
-  const cursor = search.get('cursor') ?? undefined;
-  const asked = search.get('need') ?? '';
-  const need =
-    state === 'open' && Object.hasOwn(REVIEW_NEEDS, asked)
-      ? (asked as ProjectReviewNeed)
-      : undefined;
-  const { data, error, isLoading, refetch } = useProjectReviews(projectId, state, cursor, need);
+  const filter: ProjectReviewFilter = {
+    state,
+    need: state === 'open' ? chosen(REVIEW_NEEDS, search.get('need')) : undefined,
+    kind: chosen(KINDS, search.get('kind')),
+    q: search.get('q')?.trim().slice(0, 200) || undefined,
+    cursor: search.get('cursor') ?? undefined,
+  };
+  const { need, kind, q, cursor } = filter;
+  const { data, error, isLoading, refetch } = useProjectReviews(projectId, filter);
   useNavigationReadyTiming('reviews', Boolean(data && !error));
   const reviews = error ? [] : (data?.reviews ?? []);
   const label = useActorLabel(
     reviews.flatMap((review) => [review.actor_id ?? undefined, review.delegator_id ?? undefined]),
     projectId
   );
-  function href(next: ProjectReviewState, before?: string, only?: ProjectReviewNeed) {
+  /** The same list with other choices. It starts at its newest review again. */
+  function href(next: Partial<ProjectReviewFilter>) {
+    const { state: shown, ...rest } = { ...filter, cursor: undefined, ...next };
     const params = new URLSearchParams();
-    if (next === 'done') params.set('state', next);
-    if (only) params.set('need', only);
-    if (before) params.set('cursor', before);
-    return `${pathname}${params.size ? `?${params}` : ''}`;
+    if (!repositoryPath) params.set('tab', 'reviews');
+    if (shown === 'done') params.set('state', shown);
+    for (const [name, value] of Object.entries(rest)) if (value) params.set(name, value);
+    return `${repositoryPath ? `${repositoryPath}/reviews` : pathname}${params.size ? `?${params}` : ''}`;
   }
+  const choose = (next: Partial<ProjectReviewFilter>) => router.push(href(next), { scroll: false });
+  const filtered = Boolean(need || kind || q);
+  const everything = href({ need: undefined, kind: undefined, q: undefined });
   return (
-    <div className={`${page.page} ${styles.page}`}>
+    <div className={page.page}>
       <PageTitle
         title="Reviews"
         action={
@@ -83,7 +111,7 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
             >
               <RotateCw size={14} aria-hidden="true" />
             </Button>
-            {repositoryPath && (
+            {canEdit && repositoryPath && (
               <Button asChild size="sm" variant="outline">
                 <Link href={`${repositoryPath}/pull-requests?new=1`} prefetch={false}>
                   New pull request
@@ -92,21 +120,75 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
             )}
           </>
         }
-      >
-        <ReviewSections repositoryPath={repositoryPath} />
-      </PageTitle>
-      <nav aria-label="Review states" className={styles.states}>
-        {STATES.map(({ id, label: name }) => (
-          <Link key={id} href={href(id)} aria-current={state === id ? 'page' : undefined}>
-            {name} {data && !error ? <span>{data.counts[id]}</span> : null}
-          </Link>
-        ))}
-        {need && (
-          <Link href={href('open')} className={styles.only}>
-            Only {REVIEW_NEEDS[need]} <X size={14} aria-label="Show all open reviews" />
-          </Link>
-        )}
-      </nav>
+      />
+      <ListStates
+        label="Review states"
+        items={STATES.map((item) => ({
+          ...item,
+          count: error ? undefined : data?.counts[item.id],
+        }))}
+        current={state}
+        href={(next) => href({ state: next, need: undefined })}
+      />
+      {(filtered || Boolean(data && data.counts.open + data.counts.done)) && (
+        <div className={page.toolbar}>
+          <form
+            className={page.search}
+            onSubmit={(event) => {
+              event.preventDefault();
+              const words = String(new FormData(event.currentTarget).get('q') ?? '').trim();
+              choose({ q: words || undefined });
+            }}
+          >
+            <label className={page.searchField}>
+              <Search size={15} aria-hidden="true" />
+              <input
+                key={q ?? ''}
+                name="q"
+                type="search"
+                aria-label="Search reviews"
+                placeholder="Search #number, title, branch or change"
+                defaultValue={q ?? ''}
+                maxLength={200}
+              />
+            </label>
+            <Button type="submit" variant="outline" size="sm">
+              Search
+            </Button>
+          </form>
+          <select
+            aria-label="Kind"
+            value={kind ?? ''}
+            onChange={(event) => choose({ kind: chosen(KINDS, event.target.value) })}
+          >
+            <option value="">All reviews</option>
+            {Object.entries(KINDS).map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+          {state === 'open' && (
+            <select
+              aria-label="Status"
+              value={need ?? ''}
+              onChange={(event) => choose({ need: chosen(REVIEW_NEEDS, event.target.value) })}
+            >
+              <option value="">Any status</option>
+              {Object.entries(REVIEW_NEEDS).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          )}
+          {filtered && reviews.length > 0 && (
+            <Link href={everything} className={page.clear}>
+              Clear filters
+            </Link>
+          )}
+        </div>
+      )}
       {error ? (
         <div role="alert" className={page.empty}>
           <h2>Reviews not loaded</h2>
@@ -126,7 +208,7 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
               repositoryPath={repositoryPath}
               review={review}
               startsOpen={state === 'open' && !cursor && index < STARTS_OPEN}
-              href={projectReviewHref(projectId, review, repositoryPath, href(state, cursor, need))}
+              href={projectReviewHref(projectId, review, repositoryPath, href({ cursor }))}
               actor={reviewActor(review, label)}
             />
           ))}
@@ -136,16 +218,16 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
           <StartRow
             icon={ClipboardCheck}
             title={
-              need
-                ? `No reviews: ${REVIEW_NEEDS[need]}`
+              filtered
+                ? 'No matching reviews'
                 : state === 'open'
                   ? 'No open reviews'
                   : 'No finished reviews'
             }
           >
-            {need ? (
-              <Link href={href('open')} data-primary>
-                Show all open reviews
+            {filtered ? (
+              <Link href={everything} data-primary>
+                Clear filters
               </Link>
             ) : (
               <Link
@@ -164,9 +246,9 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
       )}
       {cursor || data?.next_cursor ? (
         <nav className={page.pagination} aria-label="Review pagination">
-          {cursor ? <Link href={href(state, undefined, need)}>Newest reviews</Link> : <span />}
+          {cursor ? <Link href={href({})}>Newest reviews</Link> : <span />}
           {data?.next_cursor && !error ? (
-            <Link href={href(state, data.next_cursor, need)}>
+            <Link href={href({ cursor: data.next_cursor })}>
               Older reviews <ArrowRight size={14} aria-hidden="true" />
             </Link>
           ) : null}
@@ -204,7 +286,11 @@ function ReviewRow({
       onOpen={() => setOpen(!open)}
     >
       <div className={styles.details}>
-        {note && <ReviewNote status={review.status}>{note}</ReviewNote>}
+        {note && (
+          <p>
+            <RunStatus status={NOTE_RESULTS[review.status] ?? 'warning'} label={note} />
+          </p>
+        )}
         <ReviewRowChanges
           projectId={projectId}
           repositoryPath={repositoryPath}

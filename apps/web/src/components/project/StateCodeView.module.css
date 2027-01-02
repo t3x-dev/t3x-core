@@ -46,29 +46,6 @@
   gap: 8px;
   flex-wrap: wrap;
 }
-.formatTabs {
-  display: inline-flex;
-  padding: 0;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-.formatButton {
-  min-height: 30px;
-  padding: 4px 8px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.formatButton + .formatButton {
-  border-left: 1px solid var(--stroke-default);
-}
-.formatButtonActive {
-  background: var(--action-soft);
-  color: var(--action);
-  font-weight: 600;
-}
 .separator {
   display: none;
 }
@@ -123,8 +100,7 @@
   height: 15px;
 }
 .copyButton:enabled:hover,
-.findButton:hover,
-.formatButton:not(.formatButtonActive):hover {
+.findButton:hover {
   background: var(--state-control-hover, var(--hover-bg));
   color: var(--text-primary);
 }
@@ -359,9 +335,6 @@
   .controls {
     gap: 8px;
   }
-  .formatButton {
-    padding-inline: 8px;
-  }
   .wrapControl {
     gap: 4px;
     padding-left: 0;
@@ -384,10 +357,6 @@
 }
 .embeddedCard .toolbar {
   background: var(--state-panel-bg, var(--surface-panel));
-}
-.embeddedCard .formatButtonActive {
-  background: var(--state-card-bg, var(--surface-card));
-  color: var(--text-primary);
 }
 
 .embeddedCard .codeArea {

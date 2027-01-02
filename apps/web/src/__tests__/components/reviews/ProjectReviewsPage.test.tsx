@@ -7,9 +7,15 @@ import type { ProjectReview } from '@/domain/project/reviews';
 
 const state = vi.hoisted(() => ({ search: '', result: {} as Record<string, unknown> }));
 const read = vi.hoisted(() => vi.fn());
+const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({
   usePathname: () => '/team/repo/reviews',
+  useRouter: () => ({ push }),
   useSearchParams: () => new URLSearchParams(state.search),
+}));
+const project = vi.hoisted(() => ({ canEdit: true }));
+vi.mock('@/hooks/projects/useProjectDetail', () => ({
+  useRepositoryProjectDetail: () => ({ project }),
 }));
 vi.mock('@/hooks/accounts/useActorLabel', () => ({
   usePerson: () => ({}),
@@ -130,10 +136,18 @@ it('lists drafts and pull requests in one format and opens each review', () => {
   );
   fireEvent.click(first.firstElementChild!);
   expect(within(first).queryByRole('list', { name: 'Changes' })).toBeNull();
-  expect(screen.getByRole('link', { name: 'Pull requests' })).toHaveAttribute(
+});
+
+it('offers a new pull request only to a person who can edit', () => {
+  const { rerender } = render(<ProjectReviewsPage projectId="p" />);
+  expect(screen.getByRole('link', { name: 'New pull request' })).toHaveAttribute(
     'href',
-    '/team/repo/pull-requests'
+    '/team/repo/pull-requests?new=1'
   );
+  project.canEdit = false;
+  rerender(<ProjectReviewsPage projectId="p" />);
+  expect(screen.queryByRole('link', { name: 'New pull request' })).toBeNull();
+  project.canEdit = true;
 });
 
 it('keeps the chosen state while paging', () => {
@@ -147,7 +161,10 @@ it('keeps the chosen state while paging', () => {
     },
   };
   render(<ProjectReviewsPage projectId="p" />);
-  expect(read).toHaveBeenCalledWith('p', 'done', 'here', undefined);
+  expect(read).toHaveBeenCalledWith(
+    'p',
+    expect.objectContaining({ state: 'done', cursor: 'here' })
+  );
   expect(screen.getByRole('link', { name: 'Done 5' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByRole('link', { name: 'Older reviews' })).toHaveAttribute(
     'href',
@@ -170,8 +187,12 @@ it('keeps a filter from another page while paging, and clears it with one press'
     },
   };
   const { rerender } = render(<ProjectReviewsPage projectId="p" />);
-  expect(read).toHaveBeenCalledWith('p', 'open', undefined, 'blocked');
-  expect(screen.getByRole('link', { name: 'Only Blocked Show all open reviews' })).toHaveAttribute(
+  expect(read).toHaveBeenCalledWith(
+    'p',
+    expect.objectContaining({ state: 'open', need: 'blocked' })
+  );
+  expect(screen.getByRole('combobox', { name: 'Status' })).toHaveValue('blocked');
+  expect(screen.getByRole('link', { name: 'Clear filters' })).toHaveAttribute(
     'href',
     '/team/repo/reviews'
   );
@@ -181,7 +202,55 @@ it('keeps a filter from another page while paging, and clears it with one press'
   );
   state.search = 'need=anything';
   rerender(<ProjectReviewsPage projectId="p" />);
-  expect(read).toHaveBeenLastCalledWith('p', 'open', undefined, undefined);
+  expect(read).toHaveBeenLastCalledWith(
+    'p',
+    expect.objectContaining({ state: 'open', need: undefined })
+  );
+});
+
+it('finds a review by its words, its kind and its status in one list', () => {
+  state.search = 'kind=pull-request&q=approver';
+  render(<ProjectReviewsPage projectId="p" />);
+  expect(read).toHaveBeenCalledWith('p', {
+    state: 'open',
+    need: undefined,
+    kind: 'pull-request',
+    q: 'approver',
+    cursor: undefined,
+  });
+  // A choice keeps the others, and starts at the newest review again.
+  fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), {
+    target: { value: 'ready' },
+  });
+  expect(push).toHaveBeenLastCalledWith(
+    '/team/repo/reviews?need=ready&kind=pull-request&q=approver',
+    { scroll: false }
+  );
+  const search = screen.getByRole('searchbox', { name: 'Search reviews' });
+  expect(search).toHaveValue('approver');
+  fireEvent.change(search, { target: { value: ' #4 ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  expect(push).toHaveBeenLastCalledWith('/team/repo/reviews?kind=pull-request&q=%234', {
+    scroll: false,
+  });
+  // The tabs keep the search, so a finished review is found too.
+  expect(screen.getByRole('link', { name: /Done/ })).toHaveAttribute(
+    'href',
+    '/team/repo/reviews?state=done&kind=pull-request&q=approver'
+  );
+});
+
+it('tells an empty list from a filter that finds nothing', () => {
+  state.search = 'q=nothing';
+  state.result = {
+    data: { reviews: [], counts: { ...counts, open: 0, done: 0 }, finished: [], next_cursor: null },
+  };
+  render(<ProjectReviewsPage projectId="p" />);
+  expect(screen.getByRole('heading', { name: 'No matching reviews' })).toBeVisible();
+  expect(screen.getAllByRole('link', { name: 'Clear filters' })[0]).toHaveAttribute(
+    'href',
+    '/team/repo/reviews'
+  );
 });
 
 it('says when nothing waits, and never shows an error as an empty list', () => {

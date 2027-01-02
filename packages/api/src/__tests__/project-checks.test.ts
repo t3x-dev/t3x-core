@@ -213,6 +213,12 @@ describe('Project checks read surface', () => {
       `pull-request:${older.pullRequestId}`,
     ]);
     expect(next.data.next_cursor).toBeNull();
+    const found = await read('kind=pull-request&q=first');
+    expect(found.data).toMatchObject({
+      reviews: [{ title: 'First' }],
+      counts: { open: 1, done: 0 },
+    });
+    expect((await read('kind=draft')).data.reviews).toEqual([]);
     const invalid = await app.request(`/v1/projects/${otherProjectId}/reviews?cursor=nope`);
     expect(invalid.status).toBe(400);
     expect((await app.request('/v1/projects/missing/reviews')).status).toBe(404);

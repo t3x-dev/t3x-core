@@ -1,8 +1,6 @@
-import type { TransitionProtocolValue } from '@t3x-dev/api-client';
 import { stepsBetween, type YValue } from '@t3x-dev/yops';
 import { CORE_SCHEMA, loadAll, Type } from 'js-yaml';
 import { isConfigFileName } from '@/domain/project/stateDirectory';
-import { composeValuesEqual } from './composeObjectChanges';
 import { inSection, placeOf, stepsInside } from './draftPlaces';
 import type { DraftYOp, DraftYValue } from './draftStructure';
 
@@ -51,8 +49,6 @@ const COMPARISON_LIMIT = 100_000;
 
 const isMapping = (value: unknown): value is Mapping =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
-const equal = (left: unknown, right: unknown) =>
-  composeValuesEqual(left as TransitionProtocolValue, right as TransitionProtocolValue);
 const written = (keys: readonly string[]) => keys.join('/');
 export const pathNames = (path: string) =>
   path

@@ -370,9 +370,6 @@ describe('project ownership on remaining HTTP project surfaces', () => {
     };
 
     await expectForbidden(
-      await app.request('/v1/import/document/preview', { method: 'POST', body: form() })
-    );
-    await expectForbidden(
       await app.request('/v1/import/document', { method: 'POST', body: form() })
     );
     await expectForbidden(

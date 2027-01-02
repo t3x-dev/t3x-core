@@ -9,10 +9,7 @@ import {
   CircleDashed,
   GitBranch,
   GitPullRequest,
-  GitPullRequestArrow,
   RotateCw,
-  Search,
-  SearchX,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -20,10 +17,10 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { RunStatus } from '@/components/checks/RunStatus';
 import { IssueToFix } from '@/components/issues/FixedIssues';
 import { readFailure } from '@/components/layout/ApiStatus';
-import { ItemList, ItemRow, PageTitle, StatusLabel } from '@/components/page/PageLayout';
-import { ReviewNote, ReviewSections } from '@/components/reviews/ReviewSections';
+import { PageTitle, StatusLabel } from '@/components/page/PageLayout';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { changeHeadline } from '@/domain/changes/changePresentation';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { shortHash } from '@/domain/format/formatters';
@@ -49,8 +46,6 @@ import {
 } from '@/domain/project/repoPath';
 import { REVIEW_STATES } from '@/domain/project/reviews';
 import { prReportHref } from '@/domain/project/runNavigation';
-import { useActorName } from '@/hooks/accounts/useActorLabel';
-import { PR_LIST_FRESH_MS, pullRequestListKey } from '@/hooks/projects/usePrefetchPullRequestList';
 import { useProjectOriginal, useSendToOriginal } from '@/hooks/projects/useProjectOriginal';
 import type {
   ApiProjectPullRequest,
@@ -62,22 +57,19 @@ import { useProjectPullRequestsApi } from '@/hooks/projects/useProjectPullReques
 import { usePullRequestChangePreview } from '@/hooks/projects/usePullRequestChangePreview';
 import { usePullRequestCommits } from '@/hooks/projects/usePullRequestCommits';
 import { usePullRequestReading } from '@/hooks/projects/usePullRequestReading';
-import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
-import { invalidateQueries, useQuery } from '@/hooks/shared/useQuery';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { cn } from '@/utils/cn';
 import { DeleteBranch } from './DeleteBranch';
 import { FirstPullRequest } from './FirstPullRequest';
-import createStyles from './ProjectReviewsCreate.module.css';
-import detailStyles from './ProjectReviewsDetail.module.css';
-import listStyles from './ProjectReviewsList.module.css';
 import { PullRequestByline } from './PullRequestByline';
 import { PullRequestChangePreview, previewChanges } from './PullRequestChangePreview';
 import { type PullRequestCheck, PullRequestChecksPanel } from './PullRequestChecksPanel';
 import { PullRequestClose, PullRequestReopen } from './PullRequestClose';
 import type { CommentActions } from './PullRequestComments';
 import { PullRequestCommits } from './PullRequestCommits';
+import createStyles from './PullRequestCreate.module.css';
+import detailStyles from './PullRequestDetail.module.css';
 import { PullRequestFinishActions } from './PullRequestFinishActions';
 import {
   type MergeDecisionSaveState,
@@ -87,14 +79,13 @@ import {
   type PullRequestMergeReviewPanelProps,
 } from './PullRequestMergeReviewPanel';
 import { PullRequestOverview } from './PullRequestOverview';
+import pageStyles from './PullRequestPage.module.css';
 import { PullRequestTitle } from './PullRequestTitle';
 
 type PullRequestStatus = 'draft' | 'open' | 'checking' | 'ready' | 'blocked' | 'merged' | 'closed';
-type PullRequestListMode = 'open' | 'merged' | 'closed';
-type PullRequestView = 'list' | 'create' | 'detail';
+type PullRequestView = 'create' | 'detail';
 type PullRequestDetailTab = (typeof PR_DETAIL_TABS)[number];
 type PullRequestCompareStatus = ApiProjectPullRequestCompareCandidate['status'];
-const PR_LIST_MODES = ['open', 'merged', 'closed'] as const;
 const PR_DETAIL_TABS = ['overview', 'commits', 'checks', 'structured-diff'] as const;
 
 interface ProjectPullRequest {
@@ -338,12 +329,12 @@ function resultCommitHref(pr: ProjectPullRequest, projectId: string, repositoryP
   });
 }
 
-export function ProjectReviewsTab({
+/** One pull request, or the form for a new one. Their list is the page Reviews. */
+export function PullRequestPage({
   projectId,
   canEdit = true,
   repositoryPath,
   initialPullRequestNumber,
-  startNew = false,
   startFrom,
   startIntoOriginal = false,
   reviewSource,
@@ -351,13 +342,12 @@ export function ProjectReviewsTab({
   initialCheckId,
   onDetailTabChange,
   onPullRequestNumberChange,
+  onBack,
 }: {
   projectId: string;
   canEdit?: boolean;
   repositoryPath?: string;
   initialPullRequestNumber?: number;
-  /** Open the form for a new pull request instead of the list. */
-  startNew?: boolean;
   /** The branch that the new pull request brings in. */
   startFrom?: string;
   /** Send the changes of this copy to the project it came from. */
@@ -366,7 +356,9 @@ export function ProjectReviewsTab({
   initialDetailTab?: string;
   initialCheckId?: string;
   onDetailTabChange?: (tab: PullRequestDetailTab) => void;
-  onPullRequestNumberChange?: (number?: number) => void;
+  onPullRequestNumberChange?: (number: number) => void;
+  /** Back to the list of reviews. */
+  onBack: () => void;
 }) {
   const {
     closePullRequest: closeProjectPullRequest,
@@ -377,39 +369,16 @@ export function ProjectReviewsTab({
     fetchCompareCandidates,
     fetchMergeReview,
     fetchPullRequest: fetchProjectPullRequest,
-    fetchPullRequests,
     mergePullRequest: mergeProjectPullRequest,
     reopenPullRequest: reopenProjectPullRequest,
     rerunReadiness: rerunProjectPullRequestReadiness,
     saveMergeDecision,
   } = useProjectPullRequestsApi();
   const [pullRequests, setPullRequests] = useState<ProjectPullRequest[]>([]);
-  const [openRowId, setOpenRowId] = useState<string>();
-  const listId = useId();
-  const searchInput = useRef<HTMLInputElement>(null);
   const [baseBranches, setBaseBranches] = useState<string[]>([]);
   const [compareCandidates, setCompareCandidates] = useState<PullRequestCompareCandidate[]>([]);
   const scope = { projectId };
-  const {
-    value: mode,
-    select: selectMode,
-    show: showMode,
-  } = useViewPreference({
-    key: 't3x.pr-list',
-    scope,
-    options: PR_LIST_MODES,
-    defaultValue: 'open',
-  });
-  const status = useViewPreference({
-    key: 't3x.pr-status',
-    scope,
-    options: ['all', 'draft', 'open', 'checking', 'ready', 'blocked'],
-    defaultValue: 'all',
-  });
-  const statusFilter = mode === 'open' ? status.value : 'all';
-  const [view, setView] = useState<PullRequestView>(
-    initialPullRequestNumber ? 'detail' : startNew && canEdit ? 'create' : 'list'
-  );
+  const [view, setView] = useState<PullRequestView>(initialPullRequestNumber ? 'detail' : 'create');
   const [selectedId, setSelectedId] = useState('');
   // The former merge tab now lives in Changes, and activity in the conversation.
   const requestedTab =
@@ -435,76 +404,8 @@ export function ProjectReviewsTab({
   useEffect(() => {
     if (!requestedTab && hasPreferredDetailTab) setDetailTab(preferredDetailTab);
   }, [requestedTab, preferredDetailTab, hasPreferredDetailTab]);
-  const [query, setQuery] = useState('');
-  const [listQuery, setListQuery] = useState('');
-  const searchTerm = query.trim();
-  useEffect(() => {
-    if (searchTerm === listQuery) return;
-    const timer = window.setTimeout(() => setListQuery(searchTerm), 250);
-    return () => window.clearTimeout(timer);
-  }, [listQuery, searchTerm]);
   const userId = useSessionUserId();
   const readEpoch = useSessionReadEpoch();
-  const listPrefix = `project-pull-request-pages:${projectId}`;
-  const listScope = JSON.stringify([userId, projectId, mode, statusFilter, listQuery]);
-  const [path, setPath] = useState<{ scope: string; cursors: number[] }>();
-  const cursors = path?.scope === listScope ? path.cursors : [];
-  const [listVersion, setListVersion] = useState(0);
-  const everLoaded = useRef(false);
-  const listRead = useQuery({
-    enabled: view === 'list',
-    queryKey: pullRequestListKey(
-      projectId,
-      mode,
-      statusFilter,
-      listQuery,
-      cursors.at(-1),
-      listVersion
-    ),
-    staleTime: PR_LIST_FRESH_MS,
-    queryFn: (signal) =>
-      fetchPullRequests(projectId, {
-        limit: 20,
-        before: cursors.at(-1),
-        status: mode === 'open' ? 'active' : 'merged',
-        state: mode === 'open' ? (statusFilter === 'all' ? undefined : statusFilter) : mode,
-        query: listQuery || undefined,
-        signal,
-      }),
-  });
-  const listLoading = listRead.isLoading || searchTerm !== listQuery;
-  const listError = listRead.error?.message;
-  const displayScope = JSON.stringify([
-    userId,
-    readEpoch,
-    projectId,
-    mode,
-    statusFilter,
-    listVersion,
-  ]);
-  const [previousPage, setPreviousPage] = useState<{
-    scope: string;
-    data: NonNullable<typeof listRead.data>;
-  }>();
-  useEffect(() => {
-    if (listRead.data && !listRead.isLoading && !listRead.error) {
-      setPreviousPage({ scope: displayScope, data: listRead.data });
-    }
-  }, [displayScope, listRead.data, listRead.error, listRead.isLoading]);
-  const displayPage =
-    listRead.data ??
-    (listLoading && !listError && previousPage?.scope === displayScope ? previousPage.data : null);
-  const page = listRead.data?.page;
-  useNavigationReadyTiming(
-    'reviews',
-    Boolean(view === 'list' && !listLoading && !listError && listRead.data)
-  );
-
-  function invalidateList() {
-    invalidateQueries(listPrefix);
-    setListVersion((version) => version + 1);
-    setPath(undefined);
-  }
   const [justMerged, setJustMerged] = useState<string>();
   const [detailGeneration, refreshComparison] = useState(0);
   const [closeError, setCloseError] = useState<CommandProblem | null>(null);
@@ -514,7 +415,7 @@ export function ProjectReviewsTab({
   const [readinessError, setReadinessError] = useState<string | null>(null);
   const [rerunningId, setRerunningId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [compareLoading, setCompareLoading] = useState(false);
+  const [compareLoading, setCompareLoading] = useState(!initialPullRequestNumber);
   const [compareError, setCompareError] = useState<string | null>(null);
   const [comparisonStale, setComparisonStale] = useState(false);
   const editedCreateFields = useRef({ title: false, description: false });
@@ -551,7 +452,7 @@ export function ProjectReviewsTab({
     if (openedDeepLink.current === key) return;
     openedDeepLink.current = key;
     if (!key || !initialPullRequestNumber) {
-      setView('list');
+      setView('create');
       setDetailError(null);
       return;
     }
@@ -582,30 +483,6 @@ export function ProjectReviewsTab({
       if (openedDeepLink.current === key) openedDeepLink.current = null;
     };
   }, [fetchProjectPullRequest, initialPullRequestNumber, projectId]);
-
-  useEffect(() => {
-    const data = listRead.data;
-    if (!data) return;
-    everLoaded.current = true;
-    setPullRequests((current) => {
-      const listed = data.pull_requests.map((item) => {
-        const previous = current.find((entry) => entry.number === item.number);
-        return previous?.checks &&
-          previous.id === item.id &&
-          previous.status === item.status &&
-          previous.sourceCommitId === item.source_commit_id &&
-          previous.targetBaseCommitId === item.target_base_commit_id &&
-          previous.readinessCurrent === item.readiness_current &&
-          previous.updatedAtIso === item.updated_at
-          ? previous
-          : toProjectPullRequest(item);
-      });
-      const selected = current.find((entry) => entry.id === selectedId && entry.checks);
-      return selected && !listed.some((entry) => entry.id === selected.id)
-        ? [selected, ...listed]
-        : listed;
-    });
-  }, [listRead.data, selectedId]);
 
   useEffect(() => {
     if (view !== 'create') return;
@@ -679,78 +556,7 @@ export function ProjectReviewsTab({
     };
   }, [projectId]);
 
-  const openPullRequests = pullRequests.filter((item) =>
-    ['draft', 'open', 'checking', 'ready', 'blocked'].includes(item.status)
-  );
-  const closedPullRequests = pullRequests.filter((item) => item.status === 'closed');
-  const mergedPullRequests = pullRequests.filter((item) => item.status === 'merged');
   const selectedPullRequest = pullRequests.find((item) => item.id === selectedId);
-
-  const visiblePullRequests = useMemo(() => {
-    if (displayPage?.page) {
-      return displayPage.pull_requests.map(toProjectPullRequest);
-    }
-    const source =
-      mode === 'open'
-        ? openPullRequests
-        : mode === 'merged'
-          ? mergedPullRequests
-          : closedPullRequests;
-    const normalized = query.toLowerCase().trim();
-    return source.filter((item) => {
-      if (mode === 'open' && statusFilter !== 'all' && item.status !== statusFilter) return false;
-      if (!normalized) return true;
-      if (/^#\d+$/.test(normalized)) return item.number === Number(normalized.slice(1));
-      if (normalized === String(item.number)) return true;
-      return [
-        item.title,
-        item.description,
-        item.sourceBranch,
-        item.targetBranch,
-        item.author,
-        item.reviewOwner,
-        item.steward,
-        item.workspace,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-        .includes(normalized);
-    });
-  }, [
-    closedPullRequests,
-    displayPage,
-    mergedPullRequests,
-    mode,
-    openPullRequests,
-    pullRequests,
-    query,
-    statusFilter,
-  ]);
-  const actorName = useActorName(
-    visiblePullRequests.map((pr) => pr.author),
-    projectId
-  );
-
-  const counts = page?.state_counts ?? {
-    open: openPullRequests.length,
-    merged: mergedPullRequests.length,
-    closed: closedPullRequests.length,
-  };
-  const listCount = counts[mode];
-  const hasAnyPullRequests = counts.open + counts.merged + counts.closed > 0;
-  const hasListFilters = Boolean(query.trim()) || (mode === 'open' && statusFilter !== 'all');
-  const listUnavailable = listLoading || Boolean(listError);
-  const filterUnavailable = Boolean(!everLoaded.current && listUnavailable);
-  const changeListMode = (nextMode: PullRequestListMode) => {
-    selectMode(nextMode);
-    status.show();
-  };
-  const clearListFilters = () => {
-    setQuery('');
-    status.select('all');
-    searchInput.current?.focus();
-  };
 
   const visibleCompareCandidates = useMemo(
     () =>
@@ -914,9 +720,7 @@ export function ProjectReviewsTab({
         editedCreateFields.current = { title: false, description: false };
         const mapped = toProjectPullRequestDetail(created);
         setPullRequests((items) => [mapped, ...items]);
-        invalidateList();
         markCompareCandidateOpened(mapped.sourceBranch, mapped.targetBranch, mapped.number);
-        showMode('open');
         openPullRequest(mapped);
       })
       .catch((err) => {
@@ -937,7 +741,6 @@ export function ProjectReviewsTab({
 
   /** The page stays, and now says who finished it, when and in which commit. */
   const showFinishedPullRequest = (finished: ProjectPullRequest) => {
-    invalidateList();
     setPullRequests((items) =>
       items.map((item) =>
         item.id === finished.id || item.number === finished.number ? finished : item
@@ -1003,8 +806,12 @@ export function ProjectReviewsTab({
     setCloseError(null);
 
     closeProjectPullRequest(projectId, { number: pullRequest.number })
-      .then((closed) => {
-        showFinishedPullRequest(toProjectPullRequest(closed));
+      .then(async (closed) => {
+        // The answer has no history or checks, so the page reads the finished pull request again.
+        const detail = await fetchProjectPullRequest(projectId, closed.number).catch(() => null);
+        showFinishedPullRequest(
+          detail ? toProjectPullRequestDetail(detail) : toProjectPullRequest(closed)
+        );
       })
       .catch((err) => {
         setCloseError(commandProblem(err, 'close'));
@@ -1016,7 +823,6 @@ export function ProjectReviewsTab({
 
   const showUpdated = (updated: ApiProjectPullRequestDetail) => {
     const mapped = toProjectPullRequestDetail(updated);
-    invalidateList();
     setPullRequests((items) => items.map((item) => (item.id === mapped.id ? mapped : item)));
   };
 
@@ -1037,7 +843,6 @@ export function ProjectReviewsTab({
     showUpdated(await reopenProjectPullRequest(projectId, { number }));
     setConflictDecision(null);
     setConflictProgress(null);
-    showMode('open');
   };
 
   const rerunReadiness = (pullRequest: ProjectPullRequest) => {
@@ -1056,7 +861,6 @@ export function ProjectReviewsTab({
     rerunProjectPullRequestReadiness(projectId, { number: pullRequest.number })
       .then((updated) => {
         const mapped = toProjectPullRequestDetail(updated);
-        invalidateList();
         setPullRequests((items) => items.map((item) => (item.id === mapped.id ? mapped : item)));
         setConflictDecision(null);
         setConflictProgress(null);
@@ -1069,24 +873,7 @@ export function ProjectReviewsTab({
       });
   };
 
-  const firstPullRequest = (
-    <div className={listStyles.listFrame}>
-      <FirstPullRequest
-        key={JSON.stringify([userId, readEpoch, projectId, compareRefreshKey])}
-        projectId={projectId}
-        base={repositoryPath ?? getProjectIdRepoPath(projectId)}
-        canEdit={canEdit}
-        preferredBase={createForm.targetBranch}
-        onCompare={(targetBranch) => {
-          setApiError(null);
-          setCreateForm((form) => ({ ...form, targetBranch }));
-          setView('create');
-        }}
-      />
-    </div>
-  );
-
-  const onlyOneBranch = baseBranches.length === 1 && !compareCandidates.length;
+  const onlyOneBranch = baseBranches.length < 2 && !compareCandidates.length;
   // A copy can also send its changes to the project it came from.
   if (
     view === 'create' &&
@@ -1102,20 +889,33 @@ export function ProjectReviewsTab({
         mainHasChanges={original.data.changes > 0}
         startFrom={startFrom}
         ownBranches={baseBranches.filter((branch) => branch !== 'main')}
-        onBack={() => setView('list')}
+        onBack={onBack}
         onChooseOwn={() => setIntoOriginal(false)}
       />
     );
   }
   if (view === 'create' && original.isLoading && (startIntoOriginal || onlyOneBranch)) {
-    return <output className={listStyles.page}>Comparing with the original…</output>;
+    return <output className={pageStyles.notice}>Comparing with the original…</output>;
   }
   // With one branch there is nothing to compare, so the form would only be a dead end.
   if (view === 'create' && !compareLoading && !compareError && onlyOneBranch) {
     return (
-      <section className={listStyles.listPage}>
+      <section className={pageStyles.page}>
         <PageTitle title="New pull request" />
-        {firstPullRequest}
+        <div className={pageStyles.frame}>
+          <FirstPullRequest
+            key={JSON.stringify([userId, readEpoch, projectId, compareRefreshKey])}
+            projectId={projectId}
+            base={repositoryPath ?? getProjectIdRepoPath(projectId)}
+            canEdit={canEdit}
+            preferredBase={createForm.targetBranch}
+            onCompare={(targetBranch) => {
+              setApiError(null);
+              setCreateForm((form) => ({ ...form, targetBranch }));
+              setCompareRefreshKey((key) => key + 1);
+            }}
+          />
+        </div>
       </section>
     );
   }
@@ -1134,7 +934,7 @@ export function ProjectReviewsTab({
         creating={creating}
         error={apiError}
         form={createForm}
-        onBack={() => setView('list')}
+        onBack={onBack}
         onChange={(next) => {
           if (next.title !== createForm.title) editedCreateFields.current.title = true;
           if (next.description !== createForm.description) {
@@ -1163,22 +963,12 @@ export function ProjectReviewsTab({
     );
   }
 
-  if (view === 'detail' && !selectedPullRequest && detailLoadingId) {
-    return <output className={listStyles.page}>Loading pull request…</output>;
-  }
-
   if (view === 'detail' && !selectedPullRequest && detailError) {
     return (
-      <section className={listStyles.page}>
+      <section className={pageStyles.notice}>
         <p role="alert">{detailError}</p>
-        <button
-          onClick={() => {
-            onPullRequestNumberChange?.(undefined);
-            setView('list');
-          }}
-          type="button"
-        >
-          Back to pull requests
+        <button onClick={onBack} type="button">
+          Back to reviews
         </button>
       </section>
     );
@@ -1238,10 +1028,7 @@ export function ProjectReviewsTab({
         fetchMergeReview={fetchMergeReview}
         merging={mergingId === selectedPullRequest.id}
         onResolutionChange={handleResolutionChange}
-        onBack={() => {
-          onPullRequestNumberChange?.(undefined);
-          setView('list');
-        }}
+        onBack={onBack}
         onClose={() => closePullRequest(selectedPullRequest)}
         onEdit={(words) => editPullRequest(selectedPullRequest, words)}
         onReopen={() => reopenPullRequest(selectedPullRequest)}
@@ -1275,342 +1062,7 @@ export function ProjectReviewsTab({
     );
   }
 
-  function renderChecks(pullRequest: ProjectPullRequest) {
-    const summary = describeCheckStates(pullRequest);
-    return (
-      <Link
-        className={listStyles.checkLink}
-        aria-label={`Checks for PR #${pullRequest.number}`}
-        aria-description={summary}
-        title={
-          pullRequest.checkStates
-            ?.filter((check) => check.status !== 'passed')
-            .map((check) => `${check.kind.replaceAll('_', ' ')} · ${check.status}`)
-            .join('\n') || summary
-        }
-        prefetch={false}
-        href={`${repositoryPath ? `${repositoryPath}/pull-requests?` : `/project/${encodeURIComponent(projectId)}?tab=pull-requests&`}pr=${pullRequest.number}&prTab=checks`}
-      >
-        {summary}
-      </Link>
-    );
-  }
-
-  function renderRow(pullRequest: ProjectPullRequest) {
-    const { id, number, title, description, readinessCurrent } = pullRequest;
-    const outdated =
-      (pullRequest.status === 'ready' || pullRequest.status === 'blocked') &&
-      readinessCurrent === false;
-    const state = outdated ? 'pr_outdated' : (`pr_${pullRequest.status}` as const);
-    const { status, outcome, note } = REVIEW_STATES[state];
-    const open = openRowId === id;
-    return (
-      <ItemRow
-        key={id}
-        name={title}
-        value={outcome ?? `${pullRequest.sourceBranch} into ${pullRequest.targetBranch}`}
-        quiet={!!outcome}
-        who={authorName(pullRequest, actorName)}
-        whoTitle={pullRequest.author}
-        status={status}
-        time={pullRequest.updatedAtIso}
-        open={open}
-        onOpen={() => setOpenRowId(open ? undefined : id)}
-      >
-        <div className={listStyles.details}>
-          {note && <ReviewNote status={state}>{note}</ReviewNote>}
-          {description && <p className={listStyles.description}>{description}</p>}
-          <footer>
-            <Button
-              size="sm"
-              aria-label={`View PR #${number}: ${title}`}
-              onClick={() => openPullRequest(pullRequest)}
-            >
-              Open pull request
-              <ArrowRight aria-hidden="true" />
-            </Button>
-            <span>PR #{number}</span>
-            {outcome && (
-              <span>
-                {pullRequest.sourceBranch} into {pullRequest.targetBranch}
-              </span>
-            )}
-            {renderChecks(pullRequest)}
-          </footer>
-        </div>
-      </ItemRow>
-    );
-  }
-
-  // Only the unfiltered, repository-wide counts prove that there is no PR
-  // history. A blank tab, filtered page or failed read keeps its list controls.
-  if (
-    view === 'list' &&
-    page?.state_counts &&
-    !listUnavailable &&
-    !hasListFilters &&
-    !hasAnyPullRequests &&
-    !cursors.length &&
-    page.total === 0 &&
-    !displayPage?.pull_requests.length
-  ) {
-    return (
-      <section className={listStyles.listPage}>
-        <PageTitle title="Pull requests">
-          <ReviewSections repositoryPath={repositoryPath} pullRequests />
-        </PageTitle>
-        {firstPullRequest}
-      </section>
-    );
-  }
-  return (
-    <section className={listStyles.listPage}>
-      <PageTitle
-        title="Pull requests"
-        action={
-          canEdit && !filterUnavailable ? (
-            <Button
-              aria-label="Create PR"
-              size="sm"
-              onClick={() => {
-                setApiError(null);
-                setView('create');
-              }}
-              type="button"
-            >
-              New pull request
-            </Button>
-          ) : !canEdit ? (
-            <RunStatus status="not_applicable" label="Read only" />
-          ) : null
-        }
-      >
-        <ReviewSections repositoryPath={repositoryPath} pullRequests />
-      </PageTitle>
-      <div className={listStyles.controls}>
-        <div
-          aria-label="Pull request states"
-          className={listStyles.modes}
-          onKeyDown={(event) => {
-            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-            const tabs = Array.from(
-              event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')
-            );
-            const index = tabs.indexOf(event.target as HTMLButtonElement);
-            if (index < 0) return;
-            event.preventDefault();
-            const nextIndex =
-              event.key === 'Home'
-                ? 0
-                : event.key === 'End'
-                  ? tabs.length - 1
-                  : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
-            tabs[nextIndex]?.focus();
-            tabs[nextIndex]?.click();
-          }}
-          role="tablist"
-        >
-          <ModeButton
-            active={mode === 'open'}
-            controlsId={`${listId}-panel`}
-            count={listUnavailable ? null : counts.open}
-            id={`${listId}-open`}
-            label="Open"
-            onClick={() => changeListMode('open')}
-          />
-          <ModeButton
-            active={mode === 'merged'}
-            controlsId={`${listId}-panel`}
-            count={listUnavailable ? null : counts.merged}
-            id={`${listId}-merged`}
-            label="Merged"
-            onClick={() => changeListMode('merged')}
-          />
-          <ModeButton
-            active={mode === 'closed'}
-            controlsId={`${listId}-panel`}
-            count={listUnavailable ? null : counts.closed}
-            id={`${listId}-closed`}
-            label="Closed"
-            onClick={() => changeListMode('closed')}
-          />
-        </div>
-        <div className={listStyles.filters}>
-          <label className={listStyles.search}>
-            <Search aria-hidden="true" />
-            <input
-              aria-label="Search pull requests"
-              disabled={filterUnavailable}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search #number, title, author, or branch"
-              ref={searchInput}
-              type="search"
-              value={query}
-            />
-          </label>
-          {mode === 'open' ? (
-            <label className={listStyles.statusSelect}>
-              <select
-                aria-label="Pull request status"
-                disabled={filterUnavailable}
-                onChange={(event) => status.select(event.target.value as typeof status.value)}
-                value={statusFilter}
-              >
-                <option value="all">All open PRs</option>
-                <option value="ready">Ready</option>
-                <option value="checking">Checks running</option>
-                <option value="open">Waiting for checks</option>
-                <option value="blocked">Blocked</option>
-                <option value="draft">Draft</option>
-              </select>
-            </label>
-          ) : null}
-          {hasListFilters && !listUnavailable ? (
-            <button className={listStyles.clearFilters} onClick={clearListFilters} type="button">
-              Clear filters
-            </button>
-          ) : null}
-          <output aria-live="polite" className={listStyles.resultCount}>
-            {listLoading
-              ? displayPage?.pull_requests.length
-                ? 'Updating results…'
-                : 'Loading…'
-              : listError
-                ? ''
-                : hasListFilters
-                  ? `${page?.total ?? visiblePullRequests.length} of ${listCount}`
-                  : `${listCount} pull request${listCount === 1 ? '' : 's'}`}
-          </output>
-        </div>
-      </div>
-
-      <div
-        aria-busy={listLoading}
-        aria-labelledby={`${listId}-${mode}`}
-        className={listStyles.tableWrap}
-        id={`${listId}-panel`}
-        role="tabpanel"
-      >
-        {listLoading && !displayPage?.pull_requests.length ? (
-          <div aria-hidden="true">
-            {[0, 1, 2].map((index) => (
-              <div className={listStyles.loadingRow} key={index}>
-                <span className={listStyles.skeletonTitle} />
-                <span className={listStyles.skeletonMeta} />
-              </div>
-            ))}
-          </div>
-        ) : listError ? (
-          <section className={listStyles.empty} role="alert">
-            <CircleAlert aria-hidden="true" />
-            <h2>Pull requests not loaded</h2>
-            <p>{listError}</p>
-            <Button onClick={listRead.refetch} type="button" variant="outline">
-              Try again
-            </Button>
-          </section>
-        ) : visiblePullRequests.length > 0 ? (
-          <ItemList label="Pull requests" columns={['Name', 'Branches', 'Who', 'Status', 'Time']}>
-            {visiblePullRequests.map(renderRow)}
-          </ItemList>
-        ) : (
-          <section className={listStyles.empty}>
-            {hasListFilters ? (
-              <SearchX aria-hidden="true" />
-            ) : (
-              <GitPullRequestArrow aria-hidden="true" />
-            )}
-            <h2>
-              {hasListFilters
-                ? `No matching ${mode} pull requests`
-                : !hasAnyPullRequests
-                  ? 'No pull requests'
-                  : `No ${mode} pull requests`}
-            </h2>
-          </section>
-        )}
-      </div>
-      {cursors.length > 0 || page?.next_before ? (
-        <nav aria-label="Pull request pages" className="flex items-center justify-end gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={cursors.length === 0}
-            onClick={() => setPath({ scope: listScope, cursors: cursors.slice(0, -1) })}
-          >
-            Previous page
-          </Button>
-          <span>Page {cursors.length + 1}</span>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!page?.next_before}
-            onClick={() => {
-              if (page?.next_before)
-                setPath({ scope: listScope, cursors: [...cursors, page.next_before] });
-            }}
-          >
-            Next page
-          </Button>
-        </nav>
-      ) : null}
-    </section>
-  );
-}
-
-function ModeButton({
-  active,
-  controlsId,
-  count,
-  id,
-  label,
-  onClick,
-}: {
-  active: boolean;
-  controlsId: string;
-  count: number | null;
-  id: string;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      aria-controls={controlsId}
-      aria-label={count === null ? label : `${count} ${label}`}
-      aria-selected={active}
-      className={cn(listStyles.mode, active && listStyles.modeActive)}
-      id={id}
-      onClick={onClick}
-      role="tab"
-      tabIndex={active ? 0 : -1}
-      type="button"
-    >
-      <span>{label}</span>
-      <span className={listStyles.modeCount}>{count ?? '—'}</span>
-    </button>
-  );
-}
-
-function describeCheckStates(pr: ProjectPullRequest) {
-  const recorded: readonly { kind?: string; status: string }[] | undefined =
-    pr.checkStates ?? pr.checks;
-  if (!recorded) return 'View checks';
-  const states = contentChecks(recorded);
-  if (checksRan(recorded) && !states.length) return 'No checks';
-  if (!states.length)
-    return pr.status === 'open' || pr.status === 'checking' ? 'No results yet' : 'None recorded';
-  if (pr.readinessCurrent === false && (pr.status === 'ready' || pr.status === 'blocked'))
-    return 'Checks outdated';
-  const passed = states.filter((check) => check.status === 'passed').length;
-  return `${passed} of ${states.length} checks passed`;
-}
-
-/** Demo and older records already hold a display name. */
-function authorName(
-  pullRequest: ProjectPullRequest,
-  actorName: (id: string) => string | undefined
-) {
-  return actorName(pullRequest.author) ?? pullRequest.author;
+  return <output className={pageStyles.notice}>Loading pull request…</output>;
 }
 
 function compareCommitLabel(hash: string | null | undefined, number?: string): string {
@@ -1966,7 +1418,7 @@ function PullRequestCreateView({
     <section className={createStyles.page}>
       <nav aria-label="Breadcrumb" className={createStyles.breadcrumb}>
         <button disabled={creating} onClick={onBack} type="button">
-          Pull requests
+          Reviews
         </button>
         <span aria-hidden="true">/</span>
         <span aria-current="page">New</span>
@@ -2289,7 +1741,7 @@ function PullRequestCreateView({
               onClick={onBack}
               type="button"
             >
-              Back to pull requests
+              Back to reviews
             </button>
             {acrossProjects?.onChooseOwn && (
               <button
@@ -2421,7 +1873,6 @@ function PullRequestDetailView({
   rerunning: boolean;
   saveMergeDecision: PullRequestMergeReviewPanelProps['saveMergeDecision'];
 }) {
-  const tabsId = useId();
   const [reopening, setReopening] = useState(false);
   const [reopenError, setReopenError] = useState<string>();
   // Keep one review session across tabs so pending decision saves are not discarded.
@@ -2739,7 +2190,7 @@ function PullRequestDetailView({
             onClick={onBack}
             type="button"
           >
-            <ArrowLeft aria-hidden="true" /> Pull requests / <strong>#{pullRequest.number}</strong>
+            <ArrowLeft aria-hidden="true" /> Reviews / <strong>#{pullRequest.number}</strong>
           </button>
         </div>
         <div className={detailStyles.titleRow}>
@@ -2889,55 +2340,28 @@ function PullRequestDetailView({
           </span>
         </output>
       ) : null}
-      <div aria-label="Pull request detail" className={detailStyles.tabs} role="tablist">
-        {DETAIL_TABS.map((tab, index) => (
-          <button
-            aria-controls={`${tabsId}-panel-${tab.id}`}
-            aria-selected={detailTab === tab.id}
-            className={detailTab === tab.id ? detailStyles.tabActive : undefined}
-            id={`${tabsId}-tab-${tab.id}`}
-            key={tab.id}
-            onClick={() => onChangeTab(tab.id)}
-            onKeyDown={(event) => {
-              const next =
-                event.key === 'Home'
-                  ? 0
-                  : event.key === 'End'
-                    ? DETAIL_TABS.length - 1
-                    : event.key === 'ArrowRight'
-                      ? (index + 1) % DETAIL_TABS.length
-                      : event.key === 'ArrowLeft'
-                        ? (index + DETAIL_TABS.length - 1) % DETAIL_TABS.length
-                        : -1;
-              if (next < 0) return;
-              event.preventDefault();
-              onChangeTab(DETAIL_TABS[next].id);
-              document.getElementById(`${tabsId}-tab-${DETAIL_TABS[next].id}`)?.focus();
-            }}
-            role="tab"
-            tabIndex={detailTab === tab.id ? 0 : -1}
-            type="button"
-          >
-            {tab.label}
-            {counts[tab.id] ? (
-              <span aria-hidden="true" className={detailStyles.tabCount}>
-                {counts[tab.id]}
-              </span>
-            ) : null}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        value={detailTab}
+        onValueChange={(tab) => onChangeTab(tab as PullRequestDetailTab)}
+        className={detailStyles.parts}
+      >
+        <TabsList aria-label="Pull request detail" className={detailStyles.tabs}>
+          {DETAIL_TABS.map((tab) => (
+            <TabsTrigger key={tab.id} value={tab.id}>
+              {tab.label}
+              {counts[tab.id] ? <span aria-hidden="true">{counts[tab.id]}</span> : null}
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
-      <div className={detailStyles.content}>
         {DETAIL_TABS.map((tab) => (
-          <div
-            aria-labelledby={`${tabsId}-tab-${tab.id}`}
+          // Every part stays, so an unsaved decision in Changes is never lost.
+          <TabsContent
+            className={detailStyles.content}
+            forceMount
             hidden={detailTab !== tab.id}
-            id={`${tabsId}-panel-${tab.id}`}
             key={tab.id}
-            role="tabpanel"
-            // biome-ignore lint/a11y/noNoninteractiveTabindex: Tab panels must remain keyboard reachable when their content has no focusable controls.
-            tabIndex={0}
+            value={tab.id}
           >
             {detailLoading ? (
               detailTab === tab.id ? (
@@ -3047,9 +2471,9 @@ function PullRequestDetailView({
                 saveMergeDecision={saveMergeDecision}
               />
             )}
-          </div>
+          </TabsContent>
         ))}
-      </div>
+      </Tabs>
     </section>
   );
 }

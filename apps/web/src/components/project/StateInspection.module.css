@@ -47,18 +47,6 @@
   min-height: 30px;
   margin-bottom: 4px;
 }
-.versionActions:empty {
-  display: none;
-}
-.versionActions.versionActions > button {
-  min-height: 28px;
-  height: auto;
-  padding: 4px 8px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  background: transparent;
-  border-color: transparent;
-}
 .viewNavigation {
   display: flex;
   border-bottom: 1px solid var(--state-divider, var(--stroke-divider));
@@ -105,20 +93,8 @@
   .versionRow:has(.versionTrigger:only-child) .headerContext {
     gap: 4px 8px;
   }
-  .versionRow > .versionActions {
-    margin-inline-start: auto;
-  }
-  .versionActions:has(.versionTrigger:only-child) {
-    flex-shrink: 0;
-  }
   .versionTrigger span {
     display: none;
-  }
-  .versionActions > button.versionTrigger {
-    width: 32px;
-    min-height: 32px;
-    border-color: var(--stroke-default);
-    background: var(--state-control-bg, var(--surface-card));
   }
   .versionTrigger svg {
     width: 16px;
@@ -411,7 +387,6 @@ button.fileName:hover {
   padding: 0 16px 16px;
 }
 .crumb svg,
-.lnk svg,
 .tnote svg {
   width: 14px;
   height: 14px;
@@ -439,8 +414,7 @@ button.fileName:hover {
   flex: 1;
 }
 .big,
-.sc,
-.lc {
+.sc {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--stroke-divider);
@@ -454,10 +428,6 @@ button.fileName:hover {
 .v {
   font-size: 14px;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.ctr {
-  font-size: 13px;
   overflow-wrap: anywhere;
 }
 .ev + .ev {
@@ -480,17 +450,6 @@ button.fileName:hover {
   margin-top: 12px;
   font-size: 13px;
   overflow-wrap: anywhere;
-}
-.lnk {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  margin-top: 8px;
-  font-size: 13px;
-  color: var(--accent-commit);
-  text-decoration: var(--link-line);
-  text-underline-offset: 3px;
 }
 .surface summary:focus-visible,
 .surface button:focus-visible,
@@ -732,13 +691,6 @@ button.fileName:hover {
 }
 .fieldDetails h4 {
   font-weight: 500;
-}
-.fieldLine {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 4px 8px;
 }
 .fieldDetails > output {
   display: block;
