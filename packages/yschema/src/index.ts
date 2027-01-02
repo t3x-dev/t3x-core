@@ -62,10 +62,12 @@ export { compileYSchemaCompositionV2 } from './composition-v2';
 export type { YSchemaContractChange, YSchemaContractChangeKind } from './diff';
 export { diffYSchemas } from './diff';
 export type {
+  ConditionRuleSchema,
   ContentKind,
   DiffValidationResultsInput,
   FixProposal,
   MissingRelation,
+  NeededWhenRuleSchema,
   NodeSchema,
   PromptContract,
   PromptNodeContract,
@@ -84,6 +86,8 @@ export type {
   SchemaFitIssue,
   SchemaFormat,
   SchemaMode,
+  SemanticWords,
+  SlotLimits,
   SlotSchema,
   SlotType,
   UnrelateYOp,
@@ -125,3 +129,30 @@ export {
   t3xSkillP0Fixtures,
   validateTree,
 } from './p0';
+export type {
+  FieldRule,
+  RuleExampleResult,
+  RuleExpression,
+  RuleFinding,
+  RuleFunction,
+  RuleLevel,
+  RuleResult,
+  RuleSchema,
+  RuleType,
+  RuleWords,
+  Semantic,
+  TranslatedSchema,
+} from './rules';
+export {
+  checkRules,
+  movePartInRules,
+  RULE_COMPARISONS,
+  RULE_OPERATIONS,
+  RuleSchemaError,
+  readRuleSchema,
+  runRuleExamples,
+  runRuleFunction,
+  SCHEMA_RULE_GUIDE,
+  translateYSchema,
+  uncheckedFormats,
+} from './rules';

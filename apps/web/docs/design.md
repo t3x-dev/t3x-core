@@ -527,15 +527,18 @@ field in it. Between stages, only the stage and its next action change.
   just added opens ready to edit, because adding is the request. Someone who may not
   edit sees the same details without the button.
 - **Give a rule an outline.** A schema holds and a change moves, so they look different.
-  A value is a filled box with round corners. A rule is an outline with square corners, in
-  grays only. The line says how hard it holds, for the whole schema or for one section:
-  **Strict** is a closed wall, **Guided** has corners and openings, **Free** is dots.
-  [`SchemaLevel`](../src/components/schemas/SchemaLevel.tsx) draws the mark and the
-  outline. Each rule has its own outline: a check is strict, an explanation is guided and
-  what is left open is free. The outline says it, so do not explain the three levels on the
-  page. A rule that changed has the red and green of every edit inside its outline:
-  pass `rule` to the change row. In a story, the outline turns red when the new value
-  breaks the rule, with **Does not fit** beside it.
+  A value is a filled box with round corners. A rule is an outline with square corners. A
+  rule is an error, with a closed black line, or a warning, with a gray dashed line and a
+  warning sign. While people edit, each rule has one switch for it at its top right,
+  [`LevelSwitch`](../src/components/schemas/SchemaLevel.tsx). Say **Error** and **Warning** and
+  nothing about commits, because a schema only says what has to hold. Rules
+  stand on top. What a place means, such as its description, stands below them as plain text
+  without a frame, because nothing checks it. Every rule has the same frame,
+  [`RuleBox`](../src/components/schemas/RuleBox.tsx): its name, and after a click its values in
+  slots and one small example. Never describe a rule there, because the docs do. A row shows
+  only the names. In a change, a condition between fields reads as one sentence. A rule that changed has the red and green of every edit inside its
+  outline: pass `rule` to the change row. In a story, the outline turns red when the new
+  value breaks the rule, with **Does not fit** beside it.
 - **Tell the story on demand.** The story opens under its row, in one layout:
   [`ChangeStory`](../src/components/project/ChangeStory.tsx) for two branches,
   [`VersionStory`](../src/components/diff/VersionStory.tsx) for two commits and

@@ -18,8 +18,12 @@ function placed(content: unknown, keys: readonly string[], value: unknown): unkn
   return { ...mapping, [key]: placed(mapping[key], rest, value) };
 }
 
-const issues = ({ errors, gaps }: ValidationResult) =>
-  [...errors, ...gaps].map(({ path, message }) => ({ path: String(path), message }));
+const places = (found: readonly { path: string; message: string }[]) =>
+  found.map(({ path, message }) => ({ path: String(path), message }));
+const issues = ({ errors, gaps }: ValidationResult) => places([...errors, ...gaps]);
+/** What only warns. A field that the schema does not name is allowed, so it is no warning. */
+const warnings = (result: ValidationResult) =>
+  places((result.warnings ?? []).filter(({ code }) => code !== 'UNDECLARED_FIELD'));
 
 /** Few people read a pattern. The schema itself still shows it. */
 const plain = (message: string) =>
@@ -34,7 +38,7 @@ function checker(project: Content, schema: Schema) {
   const definition = schema.definition as unknown as YSchema;
   const wrapped = Object.keys(project.wrap({}) as object)[0];
   return {
-    check(document: unknown) {
+    check(document: unknown, read = issues) {
       const whole = project.wrap(document);
       const [root, ...more] = isMapping(whole) ? Object.keys(whole) : [];
       // The content sits inside one name. Most schemas describe what is inside that name.
@@ -42,7 +46,7 @@ function checker(project: Content, schema: Schema) {
       const tree = inside ? (whole as Mapping)[root] : whole;
       return {
         prefix: inside ? `${root}/` : '',
-        problems: issues(validateTree({ schema: definition, tree: (tree ?? {}) as YValue })),
+        problems: read(validateTree({ schema: definition, tree: (tree ?? {}) as YValue })),
       };
     },
     /** The first problem at a path or below it. */
@@ -105,20 +109,24 @@ export function contentThatDoesNotFit(
   }
 }
 
-/** Why one value would stop a commit under the schema in use. */
+/** Why one value would stop a commit under the schema in use, or what it only warns about. */
 export function valueThatDoesNotFit(
   keys: readonly string[],
   value: DraftYValue,
   project: Content,
   schema: Schema
-): string | undefined {
+): { stops?: string; warns?: string } {
   try {
     const schemaCheck = checker(project, schema);
-    if (!schemaCheck) return undefined;
+    if (!schemaCheck) return {};
     const next = withField(project.document as DraftYValue, keys, value);
-    return schemaCheck.at(schemaCheck.check(next), keys.join('/'));
+    const path = keys.join('/');
+    return {
+      stops: schemaCheck.at(schemaCheck.check(next), path),
+      warns: schemaCheck.at(schemaCheck.check(next, warnings), path),
+    };
   } catch {
-    return undefined;
+    return {};
   }
 }
 

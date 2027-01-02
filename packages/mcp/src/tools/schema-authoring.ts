@@ -4,6 +4,7 @@ import {
   StudioPreviewInputSchema,
   T3xApiError,
 } from '@t3x-dev/api-client';
+import { SCHEMA_RULE_GUIDE } from '@t3x-dev/yschema';
 import { isSafeBusinessIdentifier, isSafeWorkspaceIdentifier } from '../business-capabilities.js';
 import { withTransitionApi } from './transition/index.js';
 import type { ToolDef, ToolHandler } from './types.js';
@@ -28,6 +29,8 @@ export const schemaCandidateDef: ToolDef = {
           'Preview accepts schemaEditCandidate {candidateId, revision} for a saved revision and returns its reviewHash.',
           'Save requires ifRevision (candidate revision, 0 for initial save), retryKey, intent, and localContribution.',
           'For a complete definition, pass schemaDefinition and baseSchemaHash from its exact preview base. Set rebase explicitly when changing the editing base.',
+          SCHEMA_RULE_GUIDE,
+          'In a complete definition, rules is a list whose entries also have an id, and functions is an object by name.',
           'Saving records a candidate only. Use the signed-in Web Workspace for adoption.',
         ].join(' '),
       },

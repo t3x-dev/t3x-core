@@ -102,6 +102,8 @@ export interface ChangeCheckRow {
   status: ChangeCheckStatus;
   summary: string;
   findings: ChangeCheckFinding[];
+  /** Broken rules that only warn. They never stop a commit. */
+  warnings?: ChangeCheckFinding[];
 }
 
 export interface ChangeDecisionBlocker {
@@ -134,6 +136,7 @@ export function changeCheckRows(
 ): ChangeCheckRow[] {
   const { checks } = view;
   const required = new Set(view.capabilities.accept.reasons.map((reason) => reason.code));
+  const warnings = ruleWarnings(view);
   const contentExempt =
     contentValidation !== undefined &&
     checks.validation.observation === 'no_statement_observed' &&
@@ -171,6 +174,7 @@ export function changeCheckRows(
         : validation === 'missing' && required.has('VALIDATION_REQUIRED')
           ? 'Required Schema validation has no recorded evidence.'
           : validationSummary(view, validation),
+      ...(warnings.length && { warnings }),
       findings: groupFindings(
         checks.validation.runs.flatMap((run) =>
           run.predicate.outcome === 'failed'
@@ -337,16 +341,14 @@ function explainReason(
           title: 'A value needs a source that a person checked',
           detail:
             'Open the change, check its source and mark it as verified. If it has none, type the value yourself or add the file it comes from. Then review the changes again.' +
-            (overrideAllowed
-              ? ' The branch also permits a commit with a recorded override reason.'
-              : ''),
+            (overrideAllowed ? ' You can also commit it without a source and say why.' : ''),
         };
       return {
         code: reason.code,
         title: 'Schema validation failed',
         detail: overrideAllowed
           ? 'You can still commit by recording why the failing check is acceptable.'
-          : 'Fix the reported fields in the draft, then prepare the review again.',
+          : 'Fix these values, or change the rule on the Schema page, for example to a warning. Then review the changes again.',
       };
     case 'VALIDATION_REQUIRED':
       return {
@@ -431,6 +433,18 @@ function validationSummary(view: TransitionGraphViewV1, status: ChangeCheckStatu
     return status === 'passed' ? 'The result matches its schema.' : 'Schema validation failed.';
   const count = failed.predicate.errors.length + failed.predicate.gaps.length;
   return `${count} ${count === 1 ? 'issue' : 'issues'} against the bound schema.`;
+}
+
+/** What the rules that only warn say. A field that the schema does not name is allowed, so it is
+ * no warning. */
+function ruleWarnings(view: TransitionGraphViewV1): ChangeCheckFinding[] {
+  return groupFindings(
+    view.checks.validation.runs.flatMap(({ predicate }) =>
+      predicate.outcome === 'passed' || predicate.outcome === 'failed'
+        ? (predicate.warnings ?? []).filter(({ code }) => code !== 'UNDECLARED_FIELD')
+        : []
+    )
+  );
 }
 
 function groupFindings(

@@ -1,4 +1,5 @@
 import type { YOp as GenericYOp, YValue } from '@t3x-dev/yops';
+import type { RuleFunction } from '../rules/types';
 
 export type YSchemaKey = string;
 export type YSchemaPath = string;
@@ -15,7 +16,31 @@ export interface YOpsHint {
   slot?: YSchemaKey;
 }
 
-export interface SlotSchema {
+/** The limits of a value that can also only warn. */
+export type SlotLimits = Pick<
+  SlotSchema,
+  | 'enum'
+  | 'const'
+  | 'minimum'
+  | 'maximum'
+  | 'minLength'
+  | 'maxLength'
+  | 'maxWords'
+  | 'pattern'
+  | 'format'
+>;
+
+/** What a part means, beside its description, guidance, examples and question. Never checked. */
+export interface SemanticWords {
+  /** Other words that people use for it. */
+  synonyms?: string[];
+  /** Propose this part only when somebody talks about one of these things. */
+  mentioned?: string[];
+  /** The meaning of each allowed value. */
+  choices?: Record<string, string>;
+}
+
+export interface SlotSchema extends SemanticWords {
   type?: SlotType;
   enum?: YValue[];
   const?: YValue;
@@ -41,6 +66,8 @@ export interface SlotSchema {
   /** Contracts for the properties of an `object` value. Names may use any case. */
   properties?: Record<string, SlotSchema>;
   requiredProperties?: string[];
+  /** Limits that only warn. They never stop a commit. */
+  warn?: SlotLimits;
 }
 
 /**
@@ -51,7 +78,9 @@ export interface SlotSchema {
  */
 export type SchemaMode = 'strict' | 'guided' | 'free';
 
-export interface NodeSchema {
+export interface NodeSchema extends Omit<SemanticWords, 'choices'> {
+  /** What is expected and only warns when it is missing: this part, or some of its slots. */
+  warn?: { required?: boolean; requiredSlots?: YSchemaKey[] };
   /** Overrides the mode for this node and everything inside it. */
   mode?: SchemaMode;
   required?: boolean;
@@ -88,7 +117,36 @@ export interface RequiredRelationRuleSchema {
   description?: string;
 }
 
-export type YSchemaRuleSchema = ReservedRuleSchema | RequiredRelationRuleSchema;
+interface PlacedRule {
+  id: string;
+  /** The part that the rule stands in, such as `trip` or `days/*`. Leave it out for the top. */
+  at?: string;
+  /** `warn` only tells about a broken rule. Without it, a broken rule stops a commit. */
+  level?: 'warn';
+  description?: string;
+}
+
+/** A condition between fields: a comparison, `points_to`, or an own function of the schema. */
+export interface ConditionRuleSchema extends PlacedRule {
+  kind: 'condition';
+  check: string;
+  /** Places inside `at`. A place that starts with a slash starts at the top of the document. */
+  fields: string[];
+}
+
+/** A field that is needed only when another field is filled in, or has one of some values. */
+export interface NeededWhenRuleSchema extends PlacedRule {
+  kind: 'needed_when';
+  field: YSchemaKey;
+  when: YSchemaKey;
+  is?: YValue[];
+}
+
+export type YSchemaRuleSchema =
+  | ReservedRuleSchema
+  | RequiredRelationRuleSchema
+  | ConditionRuleSchema
+  | NeededWhenRuleSchema;
 
 export interface YSchema {
   yschema: '0.1';
@@ -101,6 +159,8 @@ export interface YSchema {
   nodes: Record<YSchemaKey, NodeSchema>;
   relationTypes?: Record<YSchemaKey, RelationTypeSchema>;
   rules?: YSchemaRuleSchema[];
+  /** Own functions, by name. A rule of the kind `condition` uses them. */
+  functions?: Record<string, RuleFunction>;
 }
 
 export interface YSchemaRelation {
@@ -125,9 +185,14 @@ export interface PromptContract {
   description?: string;
   nodes: PromptNodeContract[];
   relationTypes?: PromptRelationTypeContract[];
+  /** Conditions between fields. */
+  conditions?: (ConditionRuleSchema | NeededWhenRuleSchema)[];
+  /** What each own function says, without its code. */
+  functions?: Record<string, Pick<RuleFunction, 'says' | 'takes'>>;
 }
 
-export interface PromptNodeContract {
+export interface PromptNodeContract extends Omit<SemanticWords, 'choices'> {
+  warn?: NodeSchema['warn'];
   path: YSchemaPath;
   contentKind?: ContentKind;
   /** Set only where the node or its parent chooses a mode explicitly. */
@@ -142,7 +207,8 @@ export interface PromptNodeContract {
   slots: PromptSlotContract[];
 }
 
-export interface PromptSlotContract {
+export interface PromptSlotContract extends SemanticWords {
+  warn?: SlotLimits;
   path: YSchemaPath;
   key: YSchemaKey;
   type?: SlotType;
@@ -198,6 +264,7 @@ export type ValidationErrorCode =
   | 'REQUIRED_RELATION_MISSING'
   | 'UNEXPECTED_NODE'
   | 'UNEXPECTED_SLOT'
+  | 'RULE_BROKEN'
   | 'INVALID_SCHEMA';
 
 export type ValidationGapCode =
@@ -224,7 +291,7 @@ export interface ValidationGap {
   details?: Record<string, unknown>;
 }
 
-/** A mismatch the active mode allows. Never affects `valid` or `ready`. */
+/** A broken rule that only warns, or a mismatch the active mode allows. Never affects `valid` or `ready`. */
 export interface ValidationWarning {
   code: 'UNDECLARED_FIELD' | ValidationErrorCode | ValidationGapCode;
   path: ValidationLocation;
@@ -252,7 +319,7 @@ export interface ValidationResult {
   errors: ValidationError[];
   gaps: ValidationGap[];
   fixes: FixProposal[];
-  /** Present only when a guided or free part of the schema allowed a mismatch. */
+  /** Present only when a value breaks a rule that does not stop a commit. */
   warnings?: ValidationWarning[];
 }
 

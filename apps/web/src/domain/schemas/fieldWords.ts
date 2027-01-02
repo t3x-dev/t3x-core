@@ -2,58 +2,55 @@ import type { YValue } from '@t3x-dev/yops';
 import { canonicalJson } from '@t3x-dev/yops/canonical';
 import type { SchemaMode } from '@t3x-dev/yschema';
 import type { ChangeKind, NamedChange } from '@/domain/changes/changePresentation';
-import { reviewChangedFields } from '@/domain/workspaces/reviewComparison';
 import { fieldFormat, fieldTypeLabel } from './fieldTypes';
-import { fieldConstraintLabels } from './fieldValidation';
 import { patternWords } from './patternWords';
-import { type SchemaDefinition, type SchemaFieldRow, schemaFieldRows } from './schemaFieldEditing';
-import { schemaModeLabels } from './schemaRestrictions';
+import { limitNames, limitWords, meaningNames, named, said, settingNames } from './ruleNames';
+import {
+  type SchemaDefinition,
+  type SchemaFieldRow,
+  schemaFieldRows,
+  schemaRecord,
+} from './schemaFieldEditing';
+import { otherFieldWords } from './schemaRestrictions';
 
 /** What a field holds, in the words a person would use. */
 export function typeWords({ kind, definition }: Pick<SchemaFieldRow, 'kind' | 'definition'>) {
-  if (kind === 'node') return definition.repeated === true ? 'Many items' : 'One item';
+  if (kind === 'node') return definition.repeated === true ? 'Repeated section' : 'Section';
   return fieldTypeLabel(definition);
 }
 
-const said = (value: unknown): string =>
-  typeof value === 'string' ? value : JSON.stringify(value);
+/** The limits on a value, each with its name. Required has its own column. */
+export const ruleWords = ({ definition }: Pick<SchemaFieldRow, 'definition'>): string[] => [
+  ...limitWords(definition),
+  ...(definition.provenanceRequired === true ? [settingNames.provenanceRequired] : []),
+];
 
-function range(from: unknown, to: unknown, unit = '') {
-  const last = to === undefined ? from : to;
-  const end = unit && ` ${last === 1 ? unit.replace(/s$/, '') : unit}`;
-  if (from !== undefined && to !== undefined) return `${said(from)} to ${said(to)}${end}`;
-  if (from !== undefined) return `At least ${said(from)}${end}`;
-  return to === undefined ? '' : `Up to ${said(to)}${end}`;
-}
+/** A pattern by the shape that people know. Any other pattern is only named in a short place. */
+export const patternRule = (pattern: unknown) => {
+  const shape = patternWords(pattern);
+  return shape ? named('pattern', shape) : limitNames.pattern;
+};
 
-/** The limits on a value, in plain words. Required has its own column. */
-export function ruleWords({ definition }: Pick<SchemaFieldRow, 'definition'>): string[] {
-  const { enum: choices } = definition;
+/** The limits that only warn, in plain words. */
+export function warnWords({ definition }: Pick<SchemaFieldRow, 'definition'>): string[] {
+  const { pattern, ...limits } = schemaRecord(definition.warn);
+  const own = { type: definition.type, ...limits };
   return [
-    definition.const === undefined ? '' : `Always ${said(definition.const)}`,
-    Array.isArray(choices) && choices.length
-      ? choices.length === 1
-        ? `Always ${said(choices[0])}`
-        : `${choices.slice(0, -1).map(said).join(', ')} or ${said(choices.at(-1))}`
-      : '',
-    range(definition.minimum, definition.maximum),
-    range(
-      definition.minLength,
-      definition.maxLength,
-      definition.type === 'array' ? 'items' : 'characters'
-    ),
-    range(undefined, definition.maxWords, 'words'),
-    typeof definition.pattern === 'string' ? `Matches ${definition.pattern}` : '',
-    definition.provenanceRequired === true ? 'Needs a source' : '',
+    fieldFormat(own)?.label ?? '',
+    pattern === undefined ? '' : patternRule(pattern),
+    ...ruleWords({ definition: own }),
   ].filter(Boolean);
 }
 
 /** What the row itself holds. Its fields and child sections are rows of their own. */
-export function rowRule({ definition, required }: SchemaFieldRow) {
-  const { slots: _slots, requiredSlots: _required, children, ...own } = definition;
+export function rowRule({ kind, definition, required, expected }: SchemaFieldRow) {
+  const { slots: _slots, requiredSlots: _required, children, warn, ...own } = definition;
   const entries = Object.entries({
     ...own,
     required,
+    expected,
+    // What a section expects of its fields belongs to the rows of those fields.
+    warn: kind === 'slot' ? warn : undefined,
     children: children === 'any' ? 'any' : undefined,
   }).filter(([, value]) => value !== undefined && value !== false);
   return canonicalJson(Object.fromEntries(entries) as YValue);
@@ -94,35 +91,53 @@ export function schemaRowChanges(
   return { rows: changed, all };
 }
 
-const examples = (value: unknown) =>
-  `Example: ${(Array.isArray(value) ? value : [value]).map(said).join(', ')}`;
+/** Whether a value has to be there. */
+export const needWords = ({ required, expected }: { required?: boolean; expected?: boolean }) =>
+  required ? 'Required' : expected ? 'Required (warning)' : 'Optional';
+
+/** The meaning of a part, with its name. */
+export const meaningWords = (key: string, value: unknown) =>
+  named(
+    key,
+    key === 'choices'
+      ? Object.entries(schemaRecord(value)).map(([choice, words]) => `${choice}: ${said(words)}`)
+      : value
+  );
 
 /** Everything a row says about itself, on one line. */
 export function fieldSummary(
-  row: Pick<SchemaFieldRow, 'kind' | 'definition'> & { required?: boolean }
+  row: Pick<SchemaFieldRow, 'kind' | 'definition' | 'expected'> & { required?: boolean }
 ) {
-  const { slots: _slots, requiredSlots: _required, required: _own, ...rest } = row.definition;
+  const {
+    slots: _slots,
+    requiredSlots: _required,
+    required: _own,
+    warn: _warn,
+    ...rest
+  } = row.definition;
   const others = Object.entries(rest).filter(
     ([key, value]) =>
       !['type', 'repeated', 'provenanceRequired'].includes(key) &&
       !(key === 'format' && fieldFormat(row.definition)) &&
-      !(key in fieldConstraintLabels) &&
+      !(key in limitNames) &&
       (key !== 'children' || value === 'any')
   );
   return [
     typeWords(row),
     // The items of a list are neither.
-    row.required === undefined ? '' : row.required ? 'Required' : 'Optional',
+    row.required === undefined ? '' : needWords(row),
     ...ruleWords(row),
+    ...warnWords(row).map((words) => `${words} (warning)`),
     ...others.map(([key, value]): string => {
       if (key === 'description') return said(value);
-      if (key === 'examples') return examples(value);
-      if (key === 'mode') return schemaModeLabels[value as SchemaMode]?.name ?? said(value);
+      if (key === 'examples' || key === 'itemKey') return named(key, value);
+      if (key === 'mode') return otherFieldWords[value as SchemaMode] ?? said(value);
+      if (key in meaningNames) return meaningWords(key, value);
       if (key === 'items' && value && typeof value === 'object' && !Array.isArray(value))
-        return `Each: ${fieldSummary({
+        return `${settingNames.items}: ${fieldSummary({
           kind: 'slot',
           definition: value as SchemaDefinition,
-        }).replaceAll(' · ', ', ')}`;
+        }).replaceAll(' · ', '; ')}`;
       return `${key[0].toUpperCase()}${key.slice(1).replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)}: ${said(value)}`;
     }),
   ]
@@ -135,13 +150,15 @@ export function readerWords({
   kind,
   definition,
   required,
-}: Pick<SchemaFieldRow, 'kind' | 'definition' | 'required'>): string[] {
+  expected,
+}: Pick<SchemaFieldRow, 'kind' | 'definition' | 'required' | 'expected'>): string[] {
   const { pattern, minLength, ...rules } = definition;
   return [
     typeWords({ kind, definition }),
-    required ? 'Required' : 'Optional',
+    needWords({ required, expected }),
     ...ruleWords({ definition: minLength === 1 ? rules : { ...rules, minLength } }),
-    pattern === undefined ? '' : (patternWords(pattern) ?? 'In a set format'),
+    pattern === undefined ? '' : patternRule(pattern),
+    ...warnWords({ definition }).map((words) => `${words} (warning)`),
   ].filter(Boolean);
 }
 
@@ -152,54 +169,7 @@ export interface SchemaFieldChange {
   after?: unknown;
 }
 
-const isEmpty = (value: unknown) =>
+export const isEmpty = (value: unknown) =>
   value === undefined ||
   value === false ||
   (value !== null && typeof value === 'object' && !Object.keys(value).length);
-
-/** A new Schema also stores its format, a name that T3X made and empty lists. Nobody wrote those. */
-function isWritten({ node, before, after }: ReturnType<typeof reviewChangedFields>[number]) {
-  const values = [before?.value, after?.value];
-  return !(
-    node.path === 'yschema' ||
-    (node.path === 'name' &&
-      values.every((name) => name === undefined || String(name).startsWith('studio:'))) ||
-    values.every(isEmpty)
-  );
-}
-
-/** One change for each section or field, then the relations and shared rules. */
-export function schemaFieldChanges(
-  before: SchemaDefinition,
-  after: SchemaDefinition
-): SchemaFieldChange[] {
-  const next = schemaFieldRows(after);
-  const { rows: changed } = schemaRowChanges(next, before);
-  const kept = new Set(next.map((row) => row.path));
-  const changes: SchemaFieldChange[] = next.flatMap((row) => {
-    const change = changed.get(row.path);
-    if (!change) return [];
-    const { kind, before: prior } = change;
-    return [
-      {
-        path: row.semanticPath,
-        kind,
-        before: prior && fieldSummary(prior),
-        after: fieldSummary(row),
-      },
-    ];
-  });
-  for (const row of schemaFieldRows(before))
-    if (!kept.has(row.path))
-      changes.push({ path: row.semanticPath, kind: 'removed', before: fieldSummary(row) });
-  const { nodes: _before, ...beforeRest } = before;
-  const { nodes: _after, ...afterRest } = after;
-  for (const row of reviewChangedFields(beforeRest, afterRest).filter(isWritten))
-    changes.push({
-      path: row.node.path,
-      kind: row.kind === 'added' || row.kind === 'removed' ? row.kind : 'edited',
-      before: row.before?.value,
-      after: row.after?.value,
-    });
-  return changes;
-}

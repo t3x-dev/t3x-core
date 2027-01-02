@@ -226,7 +226,7 @@ describe('validateTree P0 result semantics', () => {
       {
         code: 'INVALID_ENUM',
         path: 'requirements/review_gate/priority',
-        details: { allowed: ['must', 'should', 'could'], actual: 'critical' },
+        details: { expected: ['must', 'should', 'could'], actual: 'critical' },
       },
       {
         code: 'INVALID_TYPE',
@@ -364,8 +364,8 @@ describe('validateTree P0 result semantics', () => {
 
     expect(result.valid).toBe(false);
     expect(result.errors.map((error) => [error.code, error.path])).toEqual([
-      ['UNEXPECTED_NODE', 'appendix'],
       ['UNEXPECTED_SLOT', 'summary/solution'],
+      ['UNEXPECTED_NODE', 'appendix'],
     ]);
   });
 

@@ -334,6 +334,30 @@ describe('policy evaluation and immutable Decisions', () => {
     expect(allowed).toMatchObject({ permitted: true, requestedOutcome: 'overridden' });
     expect(allowed.failures.map((failure) => failure.code)).toEqual(['VALIDATION_FAILED']);
 
+    const onlySources = createAcceptancePolicyResource({
+      policy: policy({
+        override: { ...policy().override, allowFailedValidation: 'missing_sources' },
+      }),
+      uri: 't3x://project/policies/default',
+    });
+    const withSources = (code: string) => {
+      const statement = structuredClone(validation(subject.result, 'failed'));
+      Object.assign(statement.predicate, {
+        errors: [],
+        gaps: [{ code, path: 'summary/problem', message: 'Missing' }],
+      });
+      return evaluateAcceptance({
+        ...base,
+        effect: subject.effect,
+        proposal: subject.proposal,
+        policy: onlySources.policy,
+        policyResource: onlySources.resource,
+        statements: [observe(replay(subject.effect)), observe(statement)],
+      }).permitted;
+    };
+    expect(withSources('REQUIRED_EVIDENCE_MISSING')).toBe(true);
+    expect(withSources('REQUIRED_SLOT_MISSING')).toBe(false);
+
     const missingRationale = evaluateAcceptance({
       ...base,
       effect: subject.effect,

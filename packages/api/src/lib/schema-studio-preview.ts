@@ -209,7 +209,7 @@ export async function compileStudioSelection(
           view.kind === 'schema'
             ? Object.fromEntries(
                 Object.entries(view.manifest.schema as Record<string, unknown>).filter(
-                  ([key]) => !['nodes', 'relationTypes', 'rules'].includes(key)
+                  ([key]) => !['nodes', 'relationTypes', 'rules', 'functions'].includes(key)
                 )
               )
             : undefined,
@@ -250,6 +250,7 @@ export async function compileStudioSelection(
       nodes: compiled.schema.nodes,
       relationTypes: compiled.schema.relationTypes,
       rules: compiled.schema.rules,
+      functions: compiled.schema.functions,
     };
     compiled.schema = compiled.report.valid ? normalizeYSchemaObject(derived) : derived;
     compiled.compiledSchemaHash = await sha256CompositionValue(compiled.schema);
@@ -768,14 +769,14 @@ function studioLocalContribution(
   identity?: { id: string; revision: number }
 ): YSchemaLocalContributionV2 | undefined {
   if (!value || Object.keys(value).length === 0) return undefined;
-  const allowed = new Set(['nodes', 'relationTypes', 'rules']);
+  const allowed = new Set(['nodes', 'relationTypes', 'rules', 'functions']);
   const unsupported = Object.keys(value).filter((key) => !allowed.has(key));
   if (unsupported.length)
     throw new StudioError(
       'INVALID_REQUEST',
       `Local Schema contribution contains unsupported fields: ${unsupported.join(', ')}.`
     );
-  for (const key of ['nodes', 'relationTypes'] as const) {
+  for (const key of ['nodes', 'relationTypes', 'functions'] as const) {
     const item = value[key];
     if (item !== undefined && (!item || typeof item !== 'object' || Array.isArray(item)))
       throw new StudioError('INVALID_REQUEST', `Local contribution ${key} must be a mapping.`);

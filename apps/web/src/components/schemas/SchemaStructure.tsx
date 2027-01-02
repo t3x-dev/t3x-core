@@ -314,9 +314,17 @@ export function SchemaStructure({
       onClose={wide ? () => choose(active) : undefined}
     >
       {valueRow(active).kind === 'node' ? (
-        <RuleGroups rules={[...placeRules(active, level), ...related]} />
+        <RuleGroups
+          key={`rules ${active.path}`}
+          rules={[...placeRules(active, level), ...related]}
+        />
       ) : (
-        <FieldRules row={valueRow(active)} level={level} more={related} />
+        <FieldRules
+          key={`rules ${active.path}`}
+          row={valueRow(active)}
+          level={level}
+          more={related}
+        />
       )}
       {onShowRules && related.length > 0 && (
         <button
@@ -411,7 +419,7 @@ export function SchemaStructure({
         </div>
         {!yaml &&
           ((wide && details) || (
-            <RuleFrame over="Whole schema" title="Rules">
+            <RuleFrame over="Schema" title="Whole schema">
               <RuleGroups rules={wholeRules(definition, rows)} />
             </RuleFrame>
           ))}

@@ -406,6 +406,8 @@ describe('Pull request routes', () => {
       behind: 1,
       total: 2,
     });
+    expect(await read('schema')).toMatchObject({ status: 200, schema: null });
+    expect((await read('schema', { at: 'nowhere' })).status).toBe(404);
     expect(await read('files', { query: 'refund' })).toMatchObject({ status: 200, total: 0 });
 
     expect((await read('content', { at: 'nowhere' })).status).toBe(404);

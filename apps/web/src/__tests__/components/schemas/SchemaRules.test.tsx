@@ -41,7 +41,7 @@ it('distinguishes required connections, written advice and constraints with exac
   fireEvent.click(shared.getByText('needs_link'));
   fireEvent.click(shared.getByRole('button', { name: 'Open tasks in the fields' }));
   expect(go).toHaveBeenCalledWith('tasks');
-  expect(screen.getByText(/At least 1/)).toBeVisible();
+  expect(screen.getByText(/Minimum length: 1/)).toBeVisible();
   rerender(<SchemaRules definition={definition} ruleField="tasks/owner" onInspectField={go} />);
   expect(screen.queryByText('needs_link')).not.toBeInTheDocument();
   fireEvent.click(shared.getByText('guidance'));
@@ -93,4 +93,89 @@ it('opens a rule to read it, and shows its inputs only after Edit', () => {
   fireEvent.click(shared.getByText('needs_link'));
   expect(shared.queryByRole('textbox')).not.toBeInTheDocument();
   expect(shared.getByRole('button', { name: 'Edit rule needs_link' })).toBeVisible();
+});
+it('fills in a condition as a sentence, and makes it a warning', () => {
+  const changed = vi.fn();
+  const trip = {
+    nodes: {
+      trip: {
+        slots: {
+          start: { type: 'string', format: 'date' },
+          end: { type: 'string', format: 'date' },
+          status: { type: 'string', enum: ['open', 'paid'] },
+          code: { type: 'string' },
+        },
+      },
+    },
+    rules: [] as Record<string, unknown>[],
+  };
+  function Editor() {
+    const [schema, setSchema] = useState<SchemaDefinition>(trip);
+    return (
+      <SchemaRules
+        definition={schema}
+        onChange={(next) => {
+          setSchema(next);
+          changed(next);
+        }}
+      />
+    );
+  }
+  render(<Editor />);
+  const rule = () => (changed.mock.lastCall![0].rules as unknown[])[0];
+  const choose = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+  choose('kind for rule new_rule', 'condition');
+  expect(rule()).toEqual({
+    id: 'new_rule',
+    kind: 'condition',
+    at: 'trip',
+    check: 'on_or_after',
+    fields: ['end', 'start'],
+  });
+  expect(screen.getByText('Compare: end on or after start')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Warning' }));
+  expect(rule()).toMatchObject({ level: 'warn' });
+  choose('Question for rule new_rule', 'needed_when');
+  choose('First field for rule new_rule', 'code');
+  choose('Second field for rule new_rule', 'status');
+  fireEvent.click(screen.getByLabelText('paid'));
+  expect(rule()).toEqual({
+    id: 'new_rule',
+    kind: 'needed_when',
+    at: 'trip',
+    field: 'code',
+    when: 'status',
+    is: ['paid'],
+    level: 'warn',
+  });
+  expect(screen.getByText('Needed when: code, if status is paid')).toBeVisible();
+});
+it('shows an own function with its examples, and keeps a broken one from being saved', () => {
+  const changed = vi.fn();
+  const schema = {
+    nodes: { trip: { slots: { goal: { type: 'string' } } } },
+    rules: [{ id: 'goal', kind: 'condition', at: 'trip', check: 'filled', fields: ['goal'] }],
+    functions: {
+      filled: {
+        says: 'The goal must not be empty.',
+        takes: ['text'],
+        check: { '!!': { var: 'text' } },
+        examples: { fits: [['See Kyoto']], breaks: [['']] },
+      },
+    },
+  };
+  render(<SchemaRules definition={schema} onChange={changed} />);
+  const own = within(screen.getByRole('region', { name: 'Own functions' }));
+  fireEvent.click(own.getByText('filled'));
+  expect(own.getByText('See Kyoto')).toBeVisible();
+  expect(own.getByText('empty text')).toBeVisible();
+  fireEvent.click(own.getByRole('button', { name: 'Edit function filled' }));
+  expect(own.getByRole('button', { name: 'Remove function' })).toBeDisabled();
+  const text = own.getByLabelText('Function filled');
+  fireEvent.change(text, { target: { value: '{"says": "Broken"}' } });
+  fireEvent.blur(text);
+  expect(own.getByRole('alert')).toHaveTextContent('It is not saved yet.');
+  expect(changed).not.toHaveBeenCalled();
 });

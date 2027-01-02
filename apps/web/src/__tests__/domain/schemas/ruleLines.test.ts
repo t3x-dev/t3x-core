@@ -26,54 +26,75 @@ const code = field({
 });
 
 describe('the rules of one field', () => {
-  it('gives each rule its own line in plain words', () => {
+  it('gives each rule its own line and its name', () => {
     expect(words(code)).toEqual([
       'Text',
-      'Optional, may be left out',
-      '6 to 8 characters',
-      'Matches the pattern',
-      'Needs a source',
+      'Optional',
+      'Minimum length: 6',
+      'Maximum length: 8',
+      'Pattern',
+      'Source required',
     ]);
-    expect(ruleLines(code)[3].exact).toBe('^[A-Z]{2}-[0-9]+$');
     expect(words(field({ type: 'string', minLength: 1 }, true))).toEqual([
       'Text',
       'Required',
-      'Not empty',
+      'Minimum length: 1',
     ]);
     expect(words(field({ type: 'array', items: { type: 'string', minLength: 1 } }))).toEqual([
       'List',
-      'Optional, may be left out',
-      'Each item: Text, not empty',
+      'Optional',
+      'Items: Text; Minimum length: 1',
     ]);
   });
 
   it('says which of several rules a value breaks', () => {
     expect(attempt(code, 'KY-2028')).toEqual({
       fits: true,
-      results: [true, true, true, true, undefined],
+      warns: false,
+      results: [true, true, true, true, true, undefined],
       reason: undefined,
     });
     expect(attempt(code, 'kyoto')).toMatchObject({
       fits: false,
-      results: [true, true, false, false, undefined],
+      results: [true, true, false, true, false, undefined],
     });
     expect(attempt(code, 'kyoto-1')).toMatchObject({
       fits: false,
-      results: [true, true, true, false, undefined],
+      results: [true, true, true, true, false, undefined],
     });
+  });
+
+  it('holds a limit that only warns against the value, and the value still fits', () => {
+    const goal = field({ type: 'string', maxWords: 4, warn: { maxWords: 2 } });
+    expect(ruleLines(goal).map(({ words, warn }) => [words, !!warn])).toEqual([
+      ['Text', false],
+      ['Optional', false],
+      ['Maximum words: 4', false],
+      ['Maximum words: 2', true],
+    ]);
+    expect(attempt(goal, 'see the sea')).toMatchObject({
+      fits: true,
+      warns: true,
+      results: [true, true, true, false],
+      reason: undefined,
+    });
+    expect(attempt(goal, 'see the sea every day')).toMatchObject({ fits: false, warns: false });
   });
 
   it('checks only the kind when the kind is wrong', () => {
     const budget = field({ type: 'integer', minimum: 0, maximum: 9000 }, true);
     expect(attempt(budget, 'a lot')).toMatchObject({
       fits: false,
-      results: [false, undefined, undefined],
+      results: [false, undefined, undefined, undefined],
     });
-    expect(attempt(budget, '12000')).toMatchObject({ fits: false, results: [true, true, false] });
+    expect(attempt(budget, '12000')).toMatchObject({
+      fits: false,
+      results: [true, true, true, false],
+    });
     expect(attempt(budget, '4200').fits).toBe(true);
     expect(attempt(budget, '42.5')).toMatchObject({
       fits: false,
-      results: [false, undefined, undefined],
+      results: [false, undefined, undefined, undefined],
     });
   });
 

@@ -44,7 +44,7 @@ export function mergeSchemaDraft(
   const definition = structuredClone(incoming);
   const keys = preserveRootEdits
     ? new Set([...Object.keys(base), ...Object.keys(current), ...Object.keys(incoming)])
-    : ['nodes', 'relationTypes', 'rules'];
+    : ['nodes', 'relationTypes', 'rules', 'functions'];
   for (const key of keys) {
     const result = merge(base[key], current[key], incoming[key], key);
     if (result === undefined) delete definition[key];

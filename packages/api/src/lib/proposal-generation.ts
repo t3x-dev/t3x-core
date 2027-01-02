@@ -133,6 +133,14 @@ binding. It is the authoritative placement of every schema node inside authoring
   required slot when creating a node or item.
 - schemaLayout.slots, when present, lists single values that are slots of the root tree itself. Set
   them at schemaLayout.slotsPath, never as child trees.
+- limits are checked: a value outside them stops the commit. warn is also checked, and only gives a
+  warning: stay within it unless the source clearly says something else, and then keep the source.
+- conditions are checked between fields, and functions say in words what an own function asks. A
+  condition with the level "warn" only gives a warning.
+- meaning says what a field or section is for. Use description, synonyms and contentGuidance to find
+  the right field for the user's words, choices to pick the right allowed value, and examples for the
+  form of a value, never as facts. Fill in a field with mentioned only when the source talks about
+  one of those things.
 - A repeated node is a collection, not an array value: each item is one child tree at itemPath,
   with "<item_key>" replaced by a new unique key matching itemKeyPattern; the item's fields are
   that child tree's slots. Never place items directly under "/content/trees", beside their

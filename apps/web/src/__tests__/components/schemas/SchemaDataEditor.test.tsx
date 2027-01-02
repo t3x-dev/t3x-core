@@ -832,7 +832,7 @@ it('edits the field in its own row without saving or losing sibling settings', (
     />
   );
   fireEvent.click(schemaRow('checklist/title'));
-  expect(schemaRow('checklist/title')).toHaveTextContent('Up to 100 characters');
+  expect(schemaRow('checklist/title')).toHaveTextContent('Maximum length');
   // The page is in Edit already, so the field needs no second Edit.
   expect(screen.getByLabelText('Name checklist/title')).toHaveValue('title');
   fireEvent.change(screen.getByLabelText('Type checklist/title'), {
@@ -891,18 +891,16 @@ it('shows the rules of a field first, and a place to try a value below them', ()
   expect(screen.getByRole('button', { name: 'Add section' })).toBeVisible();
   // Before a person opens a place, the card has the rules of the whole schema.
   const card = () => within(screen.getByRole('complementary', { name: 'Rules' }));
-  expect(card().getByRole('heading', { name: 'Rules' })).toBeVisible();
-  // The levels are explained nowhere. Each one only names its own rules.
-  expect(card().queryByText(/A broken rule needs/)).not.toBeInTheDocument();
+  expect(card().getByRole('heading', { name: 'Whole schema' })).toBeVisible();
   expect(card().queryByRole('button')).not.toBeInTheDocument();
   openSchemaRow('checklist/title');
   expect(card().getByRole('heading', { name: 'title' })).toBeVisible();
   expect(card().getByLabelText('Type checklist/title')).toHaveValue('string');
   fireEvent.change(card().getByLabelText('Try a value'), { target: { value: 'Pack' } });
   expect(card().getByText('Fits')).toBeVisible();
-  // A person can still commit a value that breaks a rule, with a recorded reason.
+  // A broken rule has no way around it: the value or the rule has to change.
   fireEvent.change(card().getByLabelText('Try a value'), { target: { value: 'x'.repeat(101) } });
-  expect(card().getByText('Does not fit. Fix it, or commit with a reason.')).toBeVisible();
+  expect(card().getByText('Does not fit')).toBeVisible();
   // Another field starts empty.
   openSchemaRow('checklist');
   openSchemaRow('checklist/title');

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { filesThatDoNotFit, isSchemaFile } from '@/domain/workspaces/fileFit';
+import { filesThatDoNotFit, isSchemaFile, valueThatDoesNotFit } from '@/domain/workspaces/fileFit';
 import { readProjectFiles } from '@/domain/workspaces/projectFiles';
 
 const budget = {
@@ -35,7 +35,7 @@ it('names the reason in a project from a template, whose schema describes the in
   ]);
   const missing = [{ path: 'budget.yaml', value: { currency: 'AUD' } }];
   expect([...filesThatDoNotFit(missing, trip, schema(nodes)).values()]).toEqual([
-    'limit is required before commit.',
+    'limit is required.',
   ]);
 });
 
@@ -60,4 +60,26 @@ it('stays quiet about what the schema allows', () => {
 it('knows a T3X schema by what it holds, not by its name', () => {
   expect(isSchemaFile({ yschema: '0.1', name: 'a', nodes: {} })).toBe(true);
   expect(isSchemaFile({ $schema: 'https://example.com/a.json', type: 'object' })).toBe(false);
+});
+
+it('tells a value that stops a commit from one that only warns', () => {
+  const definition = {
+    yschema: '0.1',
+    name: 'Trip',
+    nodes: {
+      trip: {
+        slots: { goal: { type: 'string', maxWords: 6, warn: { maxWords: 2 } } },
+      },
+    },
+  };
+  const project = { document: { trip: { goal: 'Rest' } }, wrap: (document: unknown) => document };
+  const schema = { status: 'bound', definition } as never;
+  const fit = (goal: string) =>
+    valueThatDoesNotFit(['trip', 'goal'], goal, project as never, schema);
+  expect(fit('Rest')).toEqual({ stops: undefined, warns: undefined });
+  expect(fit('See the cherry trees')).toMatchObject({
+    stops: undefined,
+    warns: expect.stringContaining('2 words'),
+  });
+  expect(fit('See all of the cherry trees in bloom').stops).toContain('6 words');
 });

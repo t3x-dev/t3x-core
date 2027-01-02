@@ -3,11 +3,47 @@ import {
   AssistantSchemaSettingsInputSchema,
 } from '@t3x-dev/api-client';
 import { compileWorkspaceSchemaDefinition } from '@t3x-dev/core';
-import { isSchemaKey, normalizeYSchemaObject } from '@t3x-dev/yschema';
+import {
+  isSchemaKey,
+  movePartInRules,
+  normalizeYSchemaObject,
+  type YSchemaRuleSchema,
+} from '@t3x-dev/yschema';
 
 type Definition = Record<string, unknown>;
 const record = (value: unknown): Definition =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Definition) : {};
+
+/** The own function of a rule travels inside the rule, so that a person decides both at once. */
+function withFunction(rule: Definition, functions: Definition): Definition {
+  const own = typeof rule.check === 'string' && Object.hasOwn(functions, rule.check);
+  return own ? { ...rule, function: functions[rule.check as string] } : rule;
+}
+
+/** Puts the own function of a changed rule into the Schema, and returns the rule without it. */
+function takeFunction(rule: Definition, schema: Definition, others: Definition[]): Definition {
+  const { function: own, ...rest } = rule;
+  if (own === undefined) return rest;
+  const name = rest.check;
+  if (rest.kind !== 'condition' || typeof name !== 'string')
+    throw new TypeError(
+      'INVALID_SCHEMA: an own function belongs to a rule of the kind condition, and check is its name'
+    );
+  const functions = record(schema.functions);
+  const before = Object.hasOwn(functions, name) ? functions[name] : undefined;
+  if (before !== undefined && JSON.stringify(before) === JSON.stringify(own)) return rest;
+  if (before !== undefined && others.some((other) => other.check === name))
+    throw new TypeError(
+      `INVALID_SCHEMA: another rule uses the function ${name}. Give the new function its own name`
+    );
+  const { fits, breaks } = record(record(own).examples);
+  if (!Array.isArray(fits) || !fits.length || !Array.isArray(breaks) || !breaks.length)
+    throw new TypeError(
+      `INVALID_SCHEMA: the function ${name} needs examples: at least one that fits and one that breaks`
+    );
+  schema.functions = { ...functions, [name]: own };
+  return rest;
+}
 
 function patchNode(base: Definition, patch: Definition): Definition {
   const result = { ...base, ...patch };
@@ -59,7 +95,12 @@ export function schemaChangeTarget(baseInput: unknown, raw: AssistantSchemaSetti
     }
   }
   const exists = Object.hasOwn(owner, input.name);
-  const before = exists ? structuredClone(record(owner[input.name])) : undefined;
+  const before = exists
+    ? withFunction(
+        structuredClone(record(owner[input.name])),
+        kind === 'rule' ? record(schema.functions) : {}
+      )
+    : undefined;
   const currentRequired =
     kind === 'slot' && Array.isArray(parent?.requiredSlots)
       ? parent.requiredSlots.includes(input.name)
@@ -69,6 +110,7 @@ export function schemaChangeTarget(baseInput: unknown, raw: AssistantSchemaSetti
     throw new TypeError(
       adding ? 'This definition already exists.' : 'The selected definition does not exist.'
     );
+  let movedPart: { from: string; to: string } | undefined;
   let pathMapping: { from: string; to: string } | undefined;
   if (input.action.startsWith('remove_')) delete owner[input.name];
   else if (input.action.startsWith('move_')) {
@@ -97,6 +139,7 @@ export function schemaChangeTarget(baseInput: unknown, raw: AssistantSchemaSetti
     destination[name] = owner[input.name];
     if (target) target[field] = destination;
     delete owner[input.name];
+    movedPart = { from, to: [input.targetNodePath, name].filter(Boolean).join('/') };
     if (kind === 'slot' && target) {
       const required = new Set((target.requiredSlots ?? []) as string[]);
       if (input.required ?? currentRequired) required.add(name);
@@ -110,6 +153,12 @@ export function schemaChangeTarget(baseInput: unknown, raw: AssistantSchemaSetti
     if (Object.hasOwn(owner, input.newName)) throw new TypeError('The new name already exists.');
     owner[input.newName] = owner[input.name];
     delete owner[input.name];
+    if (kind === 'node' || kind === 'slot') {
+      movedPart = {
+        from: [input.nodePath, input.name].filter(Boolean).join('/'),
+        to: [input.nodePath, input.newName].filter(Boolean).join('/'),
+      };
+    }
     if (kind === 'node') {
       pathMapping = {
         from: [input.nodePath, input.name].filter(Boolean).join('/'),
@@ -123,10 +172,20 @@ export function schemaChangeTarget(baseInput: unknown, raw: AssistantSchemaSetti
         : kind === 'node'
           ? patchNode(before ?? {}, input.definition)
           : { ...before, ...input.definition };
+    // Another check leaves the function of the rule behind.
+    if (
+      kind === 'rule' &&
+      next.check !== before?.check &&
+      !Object.hasOwn(input.definition, 'function')
+    )
+      delete next.function;
     for (const key of input.unsetAttributes ?? []) delete next[key];
     if (kind === 'node' && input.required !== undefined) next.required = input.required;
     if (kind === 'rule') next.id = input.name;
-    owner[input.name] = next;
+    const others = Object.entries(owner).flatMap(([name, rule]) =>
+      name === input.name ? [] : [record(rule)]
+    );
+    owner[input.name] = kind === 'rule' ? takeFunction(next, schema, others) : next;
   }
   if (pathMapping) {
     const { from, to } = pathMapping;
@@ -151,12 +210,21 @@ export function schemaChangeTarget(baseInput: unknown, raw: AssistantSchemaSetti
     if (parent.requiredSlots !== undefined || required.size > 0)
       parent.requiredSlots = [...required];
   }
+  if (movedPart && schema.rules)
+    schema.rules = movePartInRules(
+      schema.rules as YSchemaRuleSchema[],
+      movedPart.from,
+      movedPart.to
+    );
   if (kind === 'rule') schema.rules = Object.values(owner);
   return {
     schema,
     currentDefinition: before,
     currentRequired,
-    proposedDefinition: record(owner[input.newName ?? input.name]),
+    proposedDefinition: withFunction(
+      record(owner[input.newName ?? input.name]),
+      kind === 'rule' ? record(schema.functions) : {}
+    ),
   };
 }
 

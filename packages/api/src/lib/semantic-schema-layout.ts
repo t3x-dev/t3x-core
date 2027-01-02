@@ -7,8 +7,10 @@ import {
   yopsPlaceOfPath,
 } from '@t3x-dev/core';
 import {
+  generatePromptContract,
   ITEM_KEY_PATTERN,
   type NodeSchema,
+  type PromptContract,
   type SchemaMode,
   type SlotSchema,
   validateTree,
@@ -17,6 +19,36 @@ import {
 import { readGeneratedEdit } from './proposal-operation-intent';
 import { schemaRootKeyFromBinding } from './yschema-registry';
 
+const LIMITS = [
+  'minimum',
+  'maximum',
+  'minLength',
+  'maxLength',
+  'maxWords',
+  'pattern',
+  'format',
+  'provenanceRequired',
+] as const;
+const MEANING = [
+  'synonyms',
+  'contentGuidance',
+  'examples',
+  'gapQuestion',
+  'mentioned',
+  'choices',
+] as const;
+
+/** The chosen attributes that are set, or nothing. */
+function picked<T extends object, K extends keyof T>(
+  value: T,
+  keys: readonly K[]
+): Pick<T, K> | undefined {
+  const found = keys.filter((key) => value[key] !== undefined);
+  return found.length
+    ? (Object.fromEntries(found.map((key) => [key, value[key]])) as Pick<T, K>)
+    : undefined;
+}
+
 export interface SemanticSchemaLayoutSlot {
   key: string;
   required: boolean;
@@ -24,6 +56,11 @@ export interface SemanticSchemaLayoutSlot {
   enum?: unknown[];
   const?: unknown;
   description?: string;
+  /** The limits of the value. What `warn` holds never stops a commit. */
+  limits?: Pick<SlotSchema, (typeof LIMITS)[number]>;
+  warn?: SlotSchema['warn'] | { required: true };
+  /** What the field means. It helps to fill it in, and is never checked. */
+  meaning?: Pick<SlotSchema, (typeof MEANING)[number]>;
   items?: SlotSchema;
   itemKey?: string;
   properties?: Record<string, SlotSchema>;
@@ -44,6 +81,7 @@ export interface SemanticSchemaLayoutNode {
   slots: SemanticSchemaLayoutSlot[];
   /** Present when the schema chooses a mode for this node or a parent. */
   mode?: SchemaMode;
+  meaning?: Pick<NodeSchema, 'synonyms' | 'contentGuidance' | 'mentioned'>;
   /** Child trees beyond the declared schema nodes are allowed. */
   openChildren?: true;
   description?: string;
@@ -62,11 +100,23 @@ export interface SemanticSchemaLayout {
   slotsPath?: string;
   slots?: SemanticSchemaLayoutSlot[];
   nodes: SemanticSchemaLayoutNode[];
+  /** Rules between fields. Those with the level `warn` never stop a commit. */
+  conditions?: PromptContract['conditions'];
+  /** What the own functions in `conditions` say. */
+  functions?: PromptContract['functions'];
 }
 
 const ITEM_KEY_PLACEHOLDER = '<item_key>';
 
-function layoutSlot(key: string, slot: SlotSchema, required: boolean): SemanticSchemaLayoutSlot {
+function layoutSlot(
+  key: string,
+  slot: SlotSchema,
+  required: boolean,
+  expected = false
+): SemanticSchemaLayoutSlot {
+  const limits = picked(slot, LIMITS);
+  const meaning = picked(slot, MEANING);
+  const warn = { ...slot.warn, ...(expected ? { required: true as const } : {}) };
   return {
     key,
     required,
@@ -74,6 +124,9 @@ function layoutSlot(key: string, slot: SlotSchema, required: boolean): SemanticS
     ...(slot.enum ? { enum: slot.enum } : {}),
     ...(slot.const !== undefined ? { const: slot.const } : {}),
     ...(slot.description ? { description: slot.description } : {}),
+    ...(limits ? { limits } : {}),
+    ...(Object.keys(warn).length ? { warn } : {}),
+    ...(meaning ? { meaning } : {}),
     ...(slot.items ? { items: slot.items } : {}),
     ...(slot.itemKey ? { itemKey: slot.itemKey } : {}),
     ...(slot.properties ? { properties: slot.properties } : {}),
@@ -101,6 +154,8 @@ function layoutNodes(
     const itemPath = repeated ? `${path}/children/[key=${ITEM_KEY_PLACEHOLDER}]` : undefined;
     const mode = node.mode ?? parentMode;
     const requiredSlots = new Set(node.requiredSlots ?? []);
+    const expectedSlots = new Set(node.warn?.requiredSlots ?? []);
+    const meaning = picked(node, ['synonyms', 'contentGuidance', 'mentioned']);
     const entry: SemanticSchemaLayoutNode = {
       node: nodePath,
       path,
@@ -110,13 +165,14 @@ function layoutNodes(
       slotsPath: `${itemPath ?? path}/slots`,
       slots: [
         ...Object.entries(node.slots ?? {}).map(([slotKey, slot]) =>
-          layoutSlot(slotKey, slot, requiredSlots.has(slotKey))
+          layoutSlot(slotKey, slot, requiredSlots.has(slotKey), expectedSlots.has(slotKey))
         ),
         ...(node.children && node.children !== 'any' ? valueSlots(node.children) : []),
       ],
       ...(mode ? { mode } : {}),
       ...(node.children === 'any' ? { openChildren: true as const } : {}),
       ...(node.description ? { description: node.description } : {}),
+      ...(meaning ? { meaning } : {}),
     };
     const children =
       node.children && node.children !== 'any'
@@ -138,6 +194,7 @@ export function workspaceSemanticSchemaLayout(
 export function semanticSchemaLayout(schema: YSchema, rootKey: string): SemanticSchemaLayout {
   const rootPath = `content/trees/[key=${rootKey}]`;
   const slots = valueSlots(schema.nodes);
+  const { conditions, functions } = generatePromptContract(schema);
   return {
     schema: 't3x.dev/semantic-schema-layout/v1',
     rootKey,
@@ -145,6 +202,8 @@ export function semanticSchemaLayout(schema: YSchema, rootKey: string): Semantic
     itemKeyPattern: ITEM_KEY_PATTERN,
     ...(slots.length ? { slotsPath: `${rootPath}/slots`, slots } : {}),
     nodes: layoutNodes(schema.nodes, '', rootPath, schema.mode),
+    ...(conditions ? { conditions } : {}),
+    ...(functions ? { functions } : {}),
   };
 }
 

@@ -114,3 +114,26 @@
 .guidance select {
   max-width: 380px;
 }
+.examples {
+  display: grid;
+  gap: 4px;
+}
+.examples li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.examples svg[aria-label="Fits"] {
+  color: var(--status-success);
+}
+.examples svg[aria-label="Breaks the rule"] {
+  color: var(--status-error);
+}
+.code {
+  width: 100%;
+  overflow-x: auto;
+  padding: 12px;
+  border: 1px solid var(--stroke-divider);
+  background: var(--surface-panel);
+  font-size: 12px;
+}

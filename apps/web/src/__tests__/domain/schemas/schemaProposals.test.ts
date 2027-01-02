@@ -33,6 +33,26 @@ const change = (
 });
 
 describe('Schema changes proposed in a chat', () => {
+  it('says a rule with its own function in the sentence of that function', () => {
+    const [row] = schemaProposals(
+      change({
+        action: 'add_rule',
+        nodePath: '',
+        name: 'long_trip',
+        definition: {
+          kind: 'condition',
+          check: 'rest_on_long_trip',
+          fields: ['start', 'end'],
+          function: { says: 'A long trip needs a rest day', takes: ['from', 'to'] },
+        },
+      })
+    );
+    expect(row).toMatchObject({
+      kind: 'added',
+      after: 'Own function: A long trip needs a rest day',
+    });
+  });
+
   it('says each kind of change in the words its own row uses', () => {
     const rows = [
       change({}),

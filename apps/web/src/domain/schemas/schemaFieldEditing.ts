@@ -1,4 +1,7 @@
+import type { YSchemaRuleSchema } from '@t3x-dev/yschema';
+import { movePartInRules } from '@t3x-dev/yschema/conditions';
 import { isSchemaKey } from '@t3x-dev/yschema/names';
+import { conditionPlaces, isCondition } from './conditionRules';
 
 export type SchemaDefinition = Record<string, unknown>;
 export type SchemaFieldRow = {
@@ -12,6 +15,8 @@ export type SchemaFieldRow = {
   name: string;
   definition: SchemaDefinition;
   required: boolean;
+  /** Should be there, and only warns when it is missing. */
+  expected?: boolean;
   expandable: boolean;
 };
 
@@ -48,9 +53,14 @@ export function schemaFieldRows(schema: SchemaDefinition): SchemaFieldRow[] {
         name,
         definition,
         required: definition.required === true,
+        ...(definition.required !== true &&
+          schemaRecord(definition.warn).required === true && { expected: true }),
         expandable: !!(Object.keys(slots).length || Object.keys(children).length),
       });
+      const names = (value: unknown, name: string) => Array.isArray(value) && value.includes(name);
+      const expected = schemaRecord(definition.warn).requiredSlots;
       for (const [slotName, slot] of Object.entries(slots)) {
+        const required = names(definition.requiredSlots, slotName);
         const slotLocation = [...location, 'slots', slotName];
         rows.push({
           path: JSON.stringify(slotLocation),
@@ -62,8 +72,8 @@ export function schemaFieldRows(schema: SchemaDefinition): SchemaFieldRow[] {
           kind: 'slot',
           name: slotName,
           definition: schemaRecord(slot),
-          required:
-            Array.isArray(definition.requiredSlots) && definition.requiredSlots.includes(slotName),
+          required,
+          ...(!required && names(expected, slotName) && { expected: true }),
           expandable: false,
         });
       }
@@ -85,7 +95,13 @@ function at(schema: SchemaDefinition, path: string[]) {
 
 /** Refuse ambiguous rewrites; users can edit the referring rule/relation first. */
 function guardReferences(schema: SchemaDefinition, row: SchemaFieldRow) {
-  const references = [schema.relationTypes, schema.rules];
+  const rules = Array.isArray(schema.rules) ? schema.rules.map(schemaRecord) : [];
+  const inside = (place: string) =>
+    place === row.semanticPath || place.startsWith(`${row.semanticPath}/`);
+  const condition = rules.find((rule) => conditionPlaces(rule).some(inside));
+  if (condition)
+    throw new Error(`The rule ${condition.id} reads this field. Change or remove that rule first.`);
+  const references = [schema.relationTypes, rules.filter((rule) => !isCondition(rule))];
   const matches = (value: unknown): boolean => {
     if (typeof value === 'string') {
       const path = row.semanticPath;
@@ -104,17 +120,52 @@ function guardReferences(schema: SchemaDefinition, row: SchemaFieldRow) {
     );
 }
 
+/** Conditions follow a part that gets a new name or a new place. Other rules are only text. */
+function moveInConditions(schema: SchemaDefinition, from: string, to: string): SchemaDefinition {
+  if (from === to || !Array.isArray(schema.rules)) return schema;
+  const rules = schema.rules.map((rule) =>
+    isCondition(schemaRecord(rule))
+      ? movePartInRules([rule as YSchemaRuleSchema], from, to)[0]
+      : rule
+  );
+  return { ...schema, rules };
+}
+
+/** The names in a list with one of them renamed, added or taken out. */
+function changedNames(value: unknown, old: string, name: string, included: boolean) {
+  const names = (Array.isArray(value) ? (value as string[]) : []).flatMap((key) =>
+    key === old ? (included ? [name] : []) : [key]
+  );
+  if (included && !names.includes(name)) names.push(name);
+  return names.length ? names : undefined;
+}
+
+/** Keeps `warn` only while it says something. */
+function setWarn(node: SchemaDefinition, key: string, value: unknown) {
+  const warn = { ...schemaRecord(node.warn), [key]: value };
+  if (value === undefined) delete warn[key];
+  if (Object.keys(warn).length) node.warn = warn;
+  else delete node.warn;
+}
+
 export function changeSchemaField(
   schema: SchemaDefinition,
   row: SchemaFieldRow,
   name: string,
   definition: SchemaDefinition | undefined,
-  required = row.required
+  required = row.required,
+  /** Should be there, and only warns when it is missing. */
+  expected = !required && row.expected === true
 ): SchemaDefinition {
   if (!isSchemaKey(name))
     throw new Error('Start with a letter, then use only letters, numbers, _ or -.');
-  if (name !== row.name || definition === undefined) guardReferences(schema, row);
-  const next = structuredClone(schema);
+  const moved = moveInConditions(
+    schema,
+    row.semanticPath,
+    [...row.semanticPath.split('/').slice(0, -1), name].join('/')
+  );
+  if (name !== row.name || definition === undefined) guardReferences(moved, row);
+  const next = structuredClone(moved);
   const container = at(next, row.location.slice(0, -1));
   if (name !== row.name && Object.hasOwn(container, name))
     throw new Error('This name is already in use.');
@@ -127,17 +178,24 @@ export function changeSchemaField(
   parent[row.location.at(-2)!] = Object.fromEntries(entries);
   if (row.kind === 'slot') {
     const node = at(next, row.owner);
-    const names = (Array.isArray(node.requiredSlots) ? node.requiredSlots : []).flatMap((key) =>
-      key === row.name ? (definition !== undefined && required ? [name] : []) : [key]
-    );
-    if (definition !== undefined && required && !names.includes(name)) names.push(name);
-    if (names.length) node.requiredSlots = names;
+    const kept = definition !== undefined;
+    const names = changedNames(node.requiredSlots, row.name, name, kept && required);
+    if (names) node.requiredSlots = names;
     else delete node.requiredSlots;
-  } else if (definition !== undefined && required !== row.required) {
+    setWarn(
+      node,
+      'requiredSlots',
+      changedNames(schemaRecord(node.warn).requiredSlots, row.name, name, kept && expected)
+    );
+  } else if (
+    definition !== undefined &&
+    (required !== row.required || expected !== (row.expected === true))
+  ) {
     // Node required and Slot requiredSlots have different representations.
     const node = at(next, [...row.location.slice(0, -1), name]);
     if (required) node.required = true;
     else delete node.required;
+    setWarn(node, 'required', expected || undefined);
   }
   return next;
 }
@@ -193,17 +251,25 @@ export function moveSchemaField(
   if (JSON.stringify(row.location.slice(0, -1)) === JSON.stringify(location))
     return name === row.name ? schema : changeSchemaField(schema, row, name, row.definition);
   validateName(name);
-  const next = changeSchemaField(schema, row, row.name, undefined);
+  const place = target ? `${target.semanticPath}/${name}` : name;
+  const followed = moveInConditions(schema, row.semanticPath, place);
+  // A field is needed because of another one only inside their own section.
+  const apart = (Array.isArray(followed.rules) ? followed.rules : [])
+    .map(schemaRecord)
+    .some((rule) => rule.kind === 'needed_when' && `${rule.field} ${rule.when}`.includes('/'));
+  const next = changeSchemaField(apart ? schema : followed, row, row.name, undefined);
   const destination = at(next, location);
   if (Object.hasOwn(destination, name)) throw new SchemaNameConflict(name);
   destination[name] = structuredClone(row.definition);
-  if (row.kind === 'slot' && row.required && target) {
-    const node = at(next, target.location);
-    node.requiredSlots = [
-      ...new Set([...(Array.isArray(node.requiredSlots) ? node.requiredSlots : []), name]),
-    ];
-  }
+  if (row.kind === 'slot' && target) requireIn(at(next, target.location), row, name);
   return next;
+}
+
+/** A field stays required, or expected, in its new section. */
+function requireIn(node: SchemaDefinition, row: SchemaFieldRow, name: string) {
+  const warn = schemaRecord(node.warn).requiredSlots;
+  if (row.required) node.requiredSlots = changedNames(node.requiredSlots, name, name, true);
+  else if (row.expected) setWarn(node, 'requiredSlots', changedNames(warn, name, name, true));
 }
 
 export class SchemaNameConflict extends Error {
@@ -239,11 +305,6 @@ export function importSchemaField(
     container = at(next, location.slice(0, -1));
   if (Object.hasOwn(container, name)) throw new SchemaNameConflict(name);
   container[name] = structuredClone(row.definition);
-  if (target && row.kind === 'slot' && row.required) {
-    const node = at(next, target.location);
-    node.requiredSlots = [
-      ...new Set([...(Array.isArray(node.requiredSlots) ? node.requiredSlots : []), name]),
-    ];
-  }
+  if (target && row.kind === 'slot') requireIn(at(next, target.location), row, name);
   return { definition: next, location };
 }

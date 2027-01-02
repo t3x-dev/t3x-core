@@ -1,41 +1,10 @@
 import type { YValue } from '@t3x-dev/yops';
 import { normalizeYSchemaObject, validateTree } from '@t3x-dev/yschema';
+import { limitNames } from './ruleNames';
 import type { SchemaDefinition } from './schemaFieldEditing';
 
-export const fieldConstraintLabels: Record<string, string> = {
-  enum: 'Allowed values',
-  const: 'Always this value',
-  minimum: 'Lowest number',
-  maximum: 'Highest number',
-  minLength: 'Fewest characters',
-  maxLength: 'Most characters',
-  maxWords: 'Most words',
-  pattern: 'Pattern',
-};
-
-/** The name of each setting of a section or field. */
-export const fieldPropertyLabels: Record<string, string> = {
-  description: 'Description',
-  contentGuidance: 'Content guidance',
-  contentKind: 'Content structure',
-  provenanceRequired: 'Needs a source',
-  enum: 'Allowed values',
-  const: 'Fixed value',
-  default: 'Default value',
-  examples: 'Examples',
-  minimum: 'Minimum value',
-  maximum: 'Maximum value',
-  minLength: 'Minimum length',
-  maxLength: 'Maximum length',
-  maxWords: 'Maximum words',
-  pattern: 'Text pattern (regex)',
-  format: 'Format hint',
-  gapQuestion: 'Prompt for missing information',
-  repeated: 'Allow multiple items',
-};
-
 export function fieldConstraintCount(definition: SchemaDefinition) {
-  return Object.keys(fieldConstraintLabels).filter((key) => definition[key] !== undefined).length;
+  return Object.keys(limitNames).filter((key) => definition[key] !== undefined).length;
 }
 
 export function schemaDefinitionError(definition: SchemaDefinition): string | undefined {
@@ -70,4 +39,20 @@ export function testSchemaFieldValue(
     message: issue.message.replaceAll('probe/value', path),
   }));
   return { passed: issues.length === 0, issues, needsEvidence: contextGaps.length > 0 };
+}
+
+/** What is wrong with an own function, or nothing. T3X also runs its examples. */
+export function functionProblem(name: string, value: unknown): string | undefined {
+  try {
+    normalizeYSchemaObject({
+      yschema: '0.1',
+      name: 'Own function',
+      nodes: {},
+      functions: { [name]: value },
+    });
+    return undefined;
+  } catch (error) {
+    const words = error instanceof Error ? error.message : 'This is not a function.';
+    return words.replace(/^INVALID_SCHEMA: (functions\/[^/ ]+\/?)?/, '');
+  }
 }
