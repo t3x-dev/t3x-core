@@ -79,7 +79,7 @@ test('edit → Save → one commit → edit again, with a review in between and 
     await page.getByText('Version details', { exact: true }).click();
     const versions = page.getByRole('region', { name: 'Workspace Review' });
     await expect(versions.locator('dd').filter({ hasText: proposedHash })).toBeVisible();
-    await page.getByRole('navigation', { name: 'Review subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
+    await page.getByRole('tablist', { name: 'Review subject' }).getByRole('tab', { name: 'Schema', exact: true }).click();
     const typeChange = page.getByRole('table', { name: 'Schema field changes' }).getByRole('row').filter({
       has: page.getByRole('button', { name: 'Inspect nodes/item/slots/title/type', exact: true }),
     });

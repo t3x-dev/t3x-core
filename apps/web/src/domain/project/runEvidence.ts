@@ -1,7 +1,7 @@
 import { historyTime } from '@/domain/format/formatters';
 import { type CheckItem, type CheckRecord, object, textValue } from './checks';
 
-export function checkExplanation(record: CheckRecord, item: CheckItem) {
+export function checkExplanation(item: CheckItem) {
   const summary = item.summary.trim();
   // The name says what was checked, and the tag says how it went.
   if (item.status === 'passed' || item.status === 'not_observed') return '';

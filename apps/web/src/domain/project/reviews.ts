@@ -8,7 +8,7 @@ import { getProjectIdRepoPath, pullRequestsHref } from './repoPath';
 import { operationHeading } from './runRecords';
 
 export type ProjectReviewState = 'open' | 'done';
-/** The numbers above the list. Each one also filters it. */
+/** What an open review can wait for. The list can show only one of them. */
 export const REVIEW_NEEDS = {
   needs_decision: 'Needs decision',
   blocked: 'Blocked',
@@ -53,6 +53,14 @@ export interface ProjectReview {
   actor_id: string | null;
   delegator_id: string | null;
   updated_at: string;
+}
+/** What a list of reviews is narrowed to. Each part is also in the address of the page. */
+export interface ProjectReviewFilter {
+  state: ProjectReviewState;
+  need?: ProjectReviewNeed;
+  kind?: ProjectReview['kind'];
+  q?: string;
+  cursor?: string;
 }
 export interface ProjectReviewPage {
   reviews: ProjectReview[];

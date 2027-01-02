@@ -615,14 +615,6 @@
     {
       "source": "import.openapi.ts",
       "method": "POST",
-      "path": "/v1/import/document/preview",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "import.openapi.ts",
-      "method": "POST",
       "path": "/v1/import/document/stream",
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",
@@ -632,14 +624,6 @@
       "source": "import.openapi.ts",
       "method": "POST",
       "path": "/v1/import/platform",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "import.openapi.ts",
-      "method": "POST",
-      "path": "/v1/import/platform/preview",
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",
       "action": "project:edit"

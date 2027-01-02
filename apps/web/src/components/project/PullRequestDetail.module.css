@@ -97,36 +97,12 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.parts {
+  flex: 1;
+  gap: 0;
+}
 .tabs {
-  display: flex;
-  gap: 24px;
   padding: 0 var(--page-gutter);
-  border-bottom: 1px solid var(--stroke-default);
-}
-.tabs button {
-  min-height: 44px;
-  border-bottom: 2px solid transparent;
-  padding: 8px 0 8px;
-  color: var(--text-secondary);
-  font-size: 14px;
-}
-.tabs button:hover {
-  color: var(--text-primary);
-}
-.tabs .tabActive {
-  border-bottom-color: var(--accent-commit);
-  color: var(--text-primary);
-  font-weight: 600;
-}
-.tabCount {
-  margin-left: 4px;
-  padding: 0 4px;
-  border-radius: var(--radius-full);
-  background: var(--surface-panel);
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
 }
 .content {
   flex: 1;
@@ -279,25 +255,6 @@
   flex-wrap: wrap;
   gap: 8px 16px;
   font-size: 13px;
-}
-.viewSwitch {
-  display: flex;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-mark);
-  padding: 2px;
-  background: var(--surface-panel);
-}
-.viewSwitch button {
-  min-height: 28px;
-  padding: 4px 8px;
-  border-radius: var(--corner-mark);
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-.viewSwitch .viewActive {
-  background: var(--surface-card);
-  color: var(--text-primary);
-  box-shadow: 0 0 0 1px var(--stroke-default);
 }
 .treeWrap {
   overflow-x: auto;
@@ -595,9 +552,6 @@
   }
 }
 @media (max-width: 640px) {
-  .tabs {
-    gap: 24px;
-  }
   .content {
     padding: 20px var(--page-gutter) 24px;
   }

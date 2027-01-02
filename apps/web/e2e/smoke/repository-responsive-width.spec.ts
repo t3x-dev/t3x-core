@@ -87,7 +87,7 @@ test('Repository pages align, the Schema editor included', async ({ page, reques
         ['branches/main/history', header('History')],
         ['checks', header('Run')],
         ['reviews', header('Reviews')],
-        ['pull-requests', header('Pull requests')],
+        ['pull-requests?new=1', header('New pull request')],
         ['community', header('Community')],
         ['settings', page.locator('[data-repository-settings]')],
       ] as const) {

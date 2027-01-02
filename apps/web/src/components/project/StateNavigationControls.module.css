@@ -1,43 +1,3 @@
-.segments.segments {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  height: 32px;
-  padding: 4px;
-  gap: 2px;
-  border: 0;
-  border-radius: var(--corner-surface);
-  background: var(--surface-panel);
-  box-shadow: none;
-}
-.segments.segments button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  min-width: 0;
-  height: 26px;
-  padding: 0 12px;
-  gap: 8px;
-  border: 0;
-  border-radius: var(--corner-control);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 20px;
-  white-space: nowrap;
-  box-shadow: none;
-}
-.segments.segments button[aria-selected="true"] {
-  background: var(--action-soft);
-  color: var(--action);
-  box-shadow: var(--shadow-line);
-}
-.segments.segments svg {
-  width: 14px;
-  height: 14px;
-}
 .branch.branch.branch {
   display: inline-flex;
   align-items: center;
@@ -115,7 +75,6 @@
 }
 .heading,
 .search,
-.tabs,
 .list button,
 .list small {
   display: flex;
@@ -156,17 +115,6 @@
   background: transparent;
   color: var(--text-primary);
   font-size: 14px;
-}
-.tabs button {
-  border-radius: var(--corner-mark);
-  padding: 4px 8px;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-.tabs button[aria-selected="true"] {
-  color: var(--action);
-  background: var(--action-soft);
-  font-weight: 600;
 }
 .list {
   max-height: 216px;

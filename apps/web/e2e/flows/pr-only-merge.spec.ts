@@ -92,9 +92,9 @@ for (const side of ['source', 'target'] as const) {
           );
           await expect(page.getByRole('button', { name: 'Start Merge' })).toHaveCount(0);
           await page.getByRole('button', { name: 'Open pull requests' }).click();
-          await expect(page).toHaveURL(/\/pull-requests(?:\?|$)/);
+          await expect(page).toHaveURL(/\/reviews\?kind=pull-request/);
           await page.goto(root + '/merge/old-draft');
-          await expect(page).toHaveURL(/\/pull-requests(?:\?|$)/);
+          await expect(page).toHaveURL(/\/reviews\?kind=pull-request/);
           await page.goto('/project/' + projectId + '/merge/' + draftId + '?pullRequest=' + number);
           await expect(page.getByRole('button', { name: 'Use change: r.a' })).toBeVisible();
           await page.goto(root + '/merge/other-draft?pullRequest=' + number);
@@ -250,12 +250,9 @@ for (const side of ['source', 'target'] as const) {
         const commit = await read(hash);
         expect(commit.parents).toEqual([target, source]);
         expect(commit.content.trees[0].slots).toEqual({ a: side === 'source' ? 2 : 3, b: 9 });
-        const resultLink = page.getByRole('link', { name: /Result commit/ });
+        const resultLink = page.getByRole('link', { name: /^Commit / });
         await expect(resultLink).toHaveAttribute('title', hash);
-        await expect(page).toHaveURL((u) => !u.searchParams.has('pr'));
-        await expect(page.getByRole('list', { name: 'Pull requests' })).toBeVisible();
         await capture('receipt');
-        await page.getByRole('button', { name: 'View PR #' + number, exact: true }).click();
         await page.getByRole('tab', { name: 'Overview' }).click();
         await expect(resultLink).toHaveAttribute('title', hash);
         await expect(merge).toHaveCount(0);

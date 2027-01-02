@@ -3,6 +3,7 @@
 import { Check, ChevronDown, ChevronUp, Code2, Copy, GitBranch, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { JsonCodeView } from '@/components/shared/JsonView';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import type { StateYamlReviewLine } from '@/domain/diff/stateYamlReview';
 import { jsonFromYaml, jsonLinePaths, matchingCodeLines } from '@/domain/format/json';
 import { useClipboard } from '@/hooks/shared/useClipboard';
@@ -180,27 +181,14 @@ export function WorkspaceReviewCodeView({
             </div>
           ) : null}
           <div className="ml-auto flex shrink-0 items-center gap-2">
-            <div
-              aria-label="Code format"
-              className="hidden h-8 items-center rounded-xs border border-[var(--stroke-divider)] bg-[var(--surface-app)] p-[2px] text-xs font-medium leading-4 sm:inline-flex"
-              role="toolbar"
-            >
-              {STATE_CODE_MODES.map((mode) => (
-                <button
-                  aria-pressed={codeMode === mode.id}
-                  className={cn(
-                    'h-full rounded-xs px-3 text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-panel)] hover:text-[var(--text-primary)]',
-                    codeMode === mode.id &&
-                      'border border-[var(--stroke-divider)] bg-[var(--surface-card)] text-[var(--text-primary)] shadow-[var(--fx-shadow-sm)]'
-                  )}
-                  key={mode.id}
-                  onClick={() => setCodeMode(mode.id)}
-                  type="button"
-                >
-                  {mode.label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              ariaLabel="Code format"
+              className="hidden sm:inline-flex"
+              itemClassName="min-w-0 px-3"
+              items={STATE_CODE_MODES.map(({ id, label }) => ({ value: id, label }))}
+              onValueChange={setCodeMode}
+              value={codeMode}
+            />
             <button
               aria-label={
                 copied

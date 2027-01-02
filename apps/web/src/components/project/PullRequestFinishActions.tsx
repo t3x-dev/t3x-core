@@ -4,7 +4,7 @@ import { GitMerge } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { shortHash } from '@/domain/format/formatters';
 import { MergeDirection } from './MergeDirection';
-import styles from './ProjectReviewsDetail.module.css';
+import styles from './PullRequestDetail.module.css';
 
 type Props = {
   number: number;

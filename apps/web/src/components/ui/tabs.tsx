@@ -1,11 +1,14 @@
 'use client';
 
 import * as TabsPrimitive from '@radix-ui/react-tabs';
-import { cva, type VariantProps } from 'class-variance-authority';
 import type * as React from 'react';
 
 import { cn } from '@/utils/cn';
 
+/**
+ * The parts of a page: words on a line, as on every list and detail page. For a small choice inside
+ * a card, such as Split or Unified, use SegmentedControl.
+ */
 function Tabs({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Root>) {
   return (
     <TabsPrimitive.Root
@@ -16,70 +19,31 @@ function Tabs({ className, ...props }: React.ComponentProps<typeof TabsPrimitive
   );
 }
 
-const tabsListVariants = cva('inline-flex w-fit items-center justify-center', {
-  variants: {
-    variant: {
-      default:
-        'h-7 gap-[3px] rounded-xs bg-[var(--surface-app)] p-[1.5px] text-[var(--text-secondary)]',
-      pill: 'h-9 rounded-full border border-border/60 bg-muted/80 p-1 backdrop-blur-md',
-    },
-  },
-  defaultVariants: {
-    variant: 'default',
-  },
-});
-
-interface TabsListProps
-  extends React.ComponentProps<typeof TabsPrimitive.List>,
-    VariantProps<typeof tabsListVariants> {}
-
-function TabsList({ className, variant, ...props }: TabsListProps) {
+function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.List>) {
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
-      data-variant={variant}
-      className={cn(tabsListVariants({ variant }), className)}
+      className={cn(
+        'flex flex-wrap items-center gap-x-[22px] border-b border-[var(--stroke-default)]',
+        className
+      )}
       {...props}
     />
   );
 }
 
-const tabsTriggerVariants = cva(
-  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4',
-  {
-    variants: {
-      variant: {
-        default: cn(
-          'h-full flex-1 rounded-xs border border-transparent px-3 text-xs text-[var(--text-secondary)]',
-          'hover:bg-[var(--surface-panel)] hover:text-[var(--text-primary)]',
-          'data-[state=active]:border-primary/30 data-[state=active]:bg-[var(--surface-elevated)] data-[state=active]:text-primary',
-          'focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-        ),
-        pill: cn(
-          'h-full flex-1 rounded-full px-5 text-xs font-semibold leading-none',
-          'text-muted-foreground hover:text-foreground',
-          'data-[state=active]:bg-primary data-[state=active]:text-[var(--on-accent)]',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
-          'transition-colors duration-[var(--duration-quick)]'
-        ),
-      },
-    },
-    defaultVariants: {
-      variant: 'default',
-    },
-  }
-);
-
-interface TabsTriggerProps
-  extends React.ComponentProps<typeof TabsPrimitive.Trigger>,
-    VariantProps<typeof tabsTriggerVariants> {}
-
-function TabsTrigger({ className, variant, ...props }: TabsTriggerProps) {
-  // Inherit variant from parent TabsList if not specified
+function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
   return (
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
-      className={cn(tabsTriggerVariants({ variant }), className)}
+      className={cn(
+        '-mb-px inline-flex h-11 items-center gap-2 whitespace-nowrap border-b-2 border-transparent text-[13px] font-medium text-[var(--text-secondary)]',
+        'hover:text-[var(--text-primary)] disabled:pointer-events-none disabled:opacity-50',
+        'data-[state=active]:border-[var(--accent-commit)] data-[state=active]:text-[var(--text-primary)]',
+        'focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[var(--ring)]',
+        '[&>span]:font-normal [&>span]:tabular-nums [&>span]:text-[var(--text-secondary)] [&_svg]:size-3.5 [&_svg]:shrink-0',
+        className
+      )}
       {...props}
     />
   );
@@ -95,4 +59,4 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
   );
 }
 
-export { Tabs, TabsList, TabsTrigger, TabsContent };
+export { Tabs, TabsContent, TabsList, TabsTrigger };

@@ -130,12 +130,6 @@
   opacity: 0.65;
 }
 
-.readOnly {
-  color: var(--text-tertiary);
-  font-size: 13px;
-  text-align: right;
-}
-
 .row:hover .actions,
 .row:focus-within .actions,
 .row[data-selected="true"] .actions {
@@ -161,8 +155,7 @@
   color: var(--status-error);
 }
 
-.editor,
-.picker {
+.editor {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -179,8 +172,7 @@
 
 .editor input,
 .editor select,
-.editor textarea,
-.picker input {
+.editor textarea {
   min-width: 0;
   height: 28px;
   flex: 1 1 120px;
@@ -192,23 +184,7 @@
   font-size: 13px;
 }
 
-.keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  width: 100%;
-}
-
-.keys label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.editor button,
-.picker button {
+.editor button {
   height: 28px;
   border-radius: var(--corner-control);
   padding: 0 8px;
@@ -218,8 +194,7 @@
   font-weight: 600;
 }
 
-.editor button[data-quiet="true"],
-.picker button[data-quiet="true"] {
+.editor button[data-quiet="true"] {
   background: transparent;
   color: var(--text-secondary);
 }
@@ -230,20 +205,6 @@
   place-items: center;
   color: var(--text-tertiary);
   font-size: 13px;
-}
-
-.editorHeading {
-  display: grid;
-  gap: 4px;
-  width: 100%;
-  color: var(--text-primary);
-  font-size: 13px;
-}
-
-.editorHeading code {
-  overflow-wrap: anywhere;
-  color: var(--text-tertiary);
-  font: 13px var(--font-mono);
 }
 
 .editor textarea {

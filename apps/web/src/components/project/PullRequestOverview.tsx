@@ -1,7 +1,7 @@
 import type { PullRequestComment } from '@t3x-dev/api-client';
 import { GitBranch, ListChecks } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
-import { ChangesCard } from '@/components/changes/ChangesCard';
+import { ChangeBox } from '@/components/changes/ChangeBox';
 import { FixedIssues } from '@/components/issues/FixedIssues';
 import { NumberedWords } from '@/components/issues/NumberedWords';
 import { CheckBlocks, Fact, Facts } from '@/components/page/Facts';
@@ -113,7 +113,7 @@ export function PullRequestOverview({
           text={[pullRequest.title, pullRequest.description, pullRequest.linkedWork].join('\n')}
         />
       )}
-      <ChangesCard
+      <ChangeBox
         label="Changes in this pull request"
         title={title}
         onOpen={review || !terminal ? openChanges : undefined}
@@ -148,7 +148,7 @@ export function PullRequestOverview({
             Show all {items.length} changes
           </button>
         )}
-      </ChangesCard>
+      </ChangeBox>
       <Facts label="Pull request">
         <Fact
           name={terminal ? 'Checks then' : 'Checks'}

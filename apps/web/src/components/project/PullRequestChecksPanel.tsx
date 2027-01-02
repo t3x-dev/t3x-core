@@ -26,8 +26,8 @@ import type {
   ApiProjectPullRequestCheck,
   ApiProjectPullRequestDetail,
 } from '@/hooks/projects/useProjectPullRequestsApi';
-import detailStyles from './ProjectReviewsDetail.module.css';
 import styles from './PullRequestChecksPanel.module.css';
+import detailStyles from './PullRequestDetail.module.css';
 
 export interface PullRequestCheck {
   kind?: ApiProjectPullRequestCheck['kind'];

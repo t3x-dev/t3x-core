@@ -3,6 +3,7 @@
 import type { WorkspaceFullSchemaReview } from '@t3x-dev/api-client';
 import { ChevronRight, Code2, Eye, GitCompareArrows } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import styles from './WorkspaceReviewWorkbench.module.css';
@@ -158,24 +159,22 @@ export function WorkspaceReviewWorkbench({
         <>
           {!hideNavigation ? (
             <div className={styles.toolbar} data-design-tools>
-              <nav className={styles.subjects} aria-label="Review subject">
-                {SUBJECTS.map((item) => (
-                  <button
-                    type="button"
-                    key={item}
-                    aria-pressed={subject === item && subjectChanges[item]}
-                    disabled={loading || !subjectChanges[item]}
-                    title={
-                      !loading && !subjectChanges[item]
-                        ? `No ${item === 'content' ? 'Content' : 'Schema'} changes available to review`
-                        : undefined
-                    }
-                    onClick={() => onSubjectChange(item)}
-                  >
-                    {item === 'content' ? 'Content' : 'Schema'}
-                  </button>
-                ))}
-              </nav>
+              <SegmentedControl
+                ariaLabel="Review subject"
+                itemClassName="min-w-0 px-3"
+                items={SUBJECTS.map((item) => {
+                  const label = item === 'content' ? 'Content' : 'Schema';
+                  const empty = !loading && !subjectChanges[item];
+                  return {
+                    value: item,
+                    label,
+                    disabled: loading || !subjectChanges[item],
+                    title: empty ? `No ${label} changes available to review` : undefined,
+                  };
+                })}
+                onValueChange={onSubjectChange}
+                value={subject}
+              />
               {viewAction}
               <nav className={styles.views} aria-label="Review views">
                 {VIEWS.map(({ id, label, detail, icon: Icon }) => (

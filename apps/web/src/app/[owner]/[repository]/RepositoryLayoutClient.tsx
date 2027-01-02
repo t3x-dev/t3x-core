@@ -34,7 +34,6 @@ import {
 import { repositoryBranch, repositoryBranchRoute } from '@/domain/project/repoPath';
 import { isRetiredRepositoryLocation } from '@/domain/project/repositoryLocation';
 import { schemaDocumentScope } from '@/domain/schemas/schemaDocumentRoute';
-import { usePrefetchPullRequestList } from '@/hooks/projects/usePrefetchPullRequestList';
 import { useRepositoryAddress } from '@/hooks/projects/useRepositoryAddress';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import type { SchemaDocumentStartup } from '@/server/schemaDocument';
@@ -221,9 +220,6 @@ function RepositoryLayoutContent({
     !query.has('candidate') &&
     query.get('schemaView') !== 'review';
   const view = viewSuffix.slice(1);
-  usePrefetchPullRequestList(
-    view === 'pull-requests' && address && !address.redirect && !query.get('pr') ? projectId : null
-  );
   // Old Workspace links and fixed reviews keep the shared frame under the Workspace tab.
   const hasProjectTab =
     !view ||

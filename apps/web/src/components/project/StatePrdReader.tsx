@@ -33,6 +33,8 @@ import { StatePaneResizeHandle } from '@/components/project/StatePaneResizeHandl
 import { StateScrollArea } from '@/components/project/StateScrollArea';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type {
   PrdRenderEvidence,
   PrdRenderModel,
@@ -405,35 +407,19 @@ export function StatePrdReader({
             <PanelRight aria-hidden="true" className="size-3.5" />
             Inspector
           </Button>
-          <div
-            aria-label="Preview representation"
-            className="inline-flex h-7 items-stretch gap-[3px] rounded-xs bg-[var(--surface-app)] p-[1.5px]"
-            role="tablist"
-          >
-            {readerModes.map((nextMode) => (
-              <button
-                aria-selected={mode === nextMode}
-                className={cn(
-                  'min-w-[76px] rounded-xs border border-transparent px-3 text-xs font-medium capitalize text-[var(--text-secondary)] transition-colors',
-                  mode === nextMode &&
-                    'border-[var(--stroke-divider)] bg-[var(--surface-elevated)] text-[var(--text-primary)]'
-                )}
-                key={nextMode}
-                onClick={() => {
-                  setMode(nextMode);
-                  if (nextMode === 'raw') {
-                    setInspectorOpen(false);
-                    setOutlineOpen(false);
-                  }
-                }}
-                role="tab"
-                tabIndex={mode === nextMode ? 0 : -1}
-                type="button"
-              >
-                {nextMode}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            ariaLabel="Preview representation"
+            itemClassName="min-w-[76px] px-3 capitalize"
+            items={readerModes.map((value) => ({ value, label: value }))}
+            onValueChange={(nextMode) => {
+              setMode(nextMode);
+              if (nextMode === 'raw') {
+                setInspectorOpen(false);
+                setOutlineOpen(false);
+              }
+            }}
+            value={mode}
+          />
         </div>
       </header>
 
@@ -1176,29 +1162,17 @@ function PrdOutline({
               </Button>
             </div>
             {schemaNavigation ? (
-              <div
-                aria-label="PRD navigation view"
-                className="mt-3 grid h-7 w-full grid-cols-2 gap-[3px] rounded-xs bg-[var(--surface-app)] p-[1.5px]"
-                role="tablist"
-              >
-                {(['modules', 'outline'] as const).map((nextView) => (
-                  <button
-                    aria-selected={activeView === nextView}
-                    className={cn(
-                      'h-full min-w-0 truncate rounded-xs border border-transparent px-2 text-xs font-medium capitalize text-[var(--text-secondary)] transition-colors',
-                      activeView === nextView &&
-                        'border-[var(--stroke-divider)] bg-[var(--surface-elevated)] text-[var(--text-primary)] font-semibold'
-                    )}
-                    key={nextView}
-                    onClick={() => setView(nextView)}
-                    role="tab"
-                    tabIndex={activeView === nextView ? 0 : -1}
-                    type="button"
-                  >
-                    {nextView}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                ariaLabel="PRD navigation view"
+                className="mt-3 flex w-full"
+                itemClassName="min-w-0 px-2 capitalize"
+                items={(['modules', 'outline'] as const).map((value) => ({
+                  value,
+                  label: value,
+                }))}
+                onValueChange={setView}
+                value={activeView}
+              />
             ) : null}
           </header>
 
@@ -1389,62 +1363,57 @@ function PrdInspector({
           : 'hidden 2xl:flex'
       )}
     >
-      <header
-        aria-label="Inspector views"
-        className="flex min-h-[54px] shrink-0 items-center gap-1 border-b border-[var(--stroke-divider)] bg-[var(--surface-card)] px-3"
-        role="tablist"
+      <Tabs
+        className="contents"
+        onValueChange={(tab) => onSelectTab(tab as InspectorTab)}
+        value={activeTab}
       >
-        {(['node', 'evidence', 'changes'] as const).map((tab) => (
-          <button
-            aria-selected={activeTab === tab}
-            className={cn(
-              'h-[54px] border-b-2 border-transparent px-2 text-xs font-bold capitalize text-[var(--text-tertiary)]',
-              activeTab === tab && 'border-[var(--source)] text-[var(--source)]'
-            )}
-            key={tab}
-            onClick={() => onSelectTab(tab)}
-            role="tab"
-            tabIndex={activeTab === tab ? 0 : -1}
+        <header className="flex min-h-[54px] shrink-0 items-end gap-1 border-b border-[var(--stroke-divider)] bg-[var(--surface-card)] px-3">
+          <TabsList aria-label="Inspector views" className="border-b-0">
+            {(['node', 'evidence', 'changes'] as const).map((tab) => (
+              <TabsTrigger className="capitalize" key={tab} value={tab}>
+                {tab}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <Button
+            className="ml-auto 2xl:hidden"
+            onClick={onClose}
+            size="icon-sm"
             type="button"
+            variant="canvas-ghost"
           >
-            {tab}
-          </button>
-        ))}
-        <Button
-          className="ml-auto 2xl:hidden"
-          onClick={onClose}
-          size="icon-sm"
-          type="button"
-          variant="canvas-ghost"
-        >
-          <X aria-hidden="true" />
-          <span className="sr-only">Close inspector</span>
-        </Button>
-      </header>
+            <X aria-hidden="true" />
+            <span className="sr-only">Close inspector</span>
+          </Button>
+        </header>
 
-      <StateScrollArea
-        className="min-h-0 flex-1"
-        label={isPrdDocument ? 'PRD inspector content' : 'State document inspector content'}
-      >
-        {activeTab === 'node' ? (
-          <NodeInspector
-            model={model}
-            node={selectedNode}
-            validationLabel={validationLabel}
-            validationReady={validationReady}
-          />
-        ) : null}
-        {activeTab === 'evidence' ? (
-          <EvidenceInspector evidence={selectedEvidence} model={model} />
-        ) : null}
-        {activeTab === 'changes' ? (
-          <ChangesInspector
-            model={model}
-            validationLabel={validationLabel}
-            validationReady={validationReady}
-          />
-        ) : null}
-      </StateScrollArea>
+        <StateScrollArea
+          className="min-h-0 flex-1"
+          label={isPrdDocument ? 'PRD inspector content' : 'State document inspector content'}
+        >
+          <TabsContent value={activeTab}>
+            {activeTab === 'node' ? (
+              <NodeInspector
+                model={model}
+                node={selectedNode}
+                validationLabel={validationLabel}
+                validationReady={validationReady}
+              />
+            ) : null}
+            {activeTab === 'evidence' ? (
+              <EvidenceInspector evidence={selectedEvidence} model={model} />
+            ) : null}
+            {activeTab === 'changes' ? (
+              <ChangesInspector
+                model={model}
+                validationLabel={validationLabel}
+                validationReady={validationReady}
+              />
+            ) : null}
+          </TabsContent>
+        </StateScrollArea>
+      </Tabs>
     </aside>
   );
 }

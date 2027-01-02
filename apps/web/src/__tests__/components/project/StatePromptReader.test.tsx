@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { StatePromptReader } from '@/components/project/StatePromptReader';
 import type { PromptRenderModel } from '@/domain/project/stateViewModel';
@@ -190,7 +190,7 @@ function renderReader() {
 }
 
 describe('StatePromptReader', () => {
-  it('defaults to ordered messages with exact validation, provenance, and latest YOp details', () => {
+  it('defaults to ordered messages with exact validation, provenance, and latest YOp details', async () => {
     renderReader();
 
     const messagesTab = screen.getByRole('tab', { name: 'Messages' });
@@ -198,9 +198,9 @@ describe('StatePromptReader', () => {
     messagesTab.focus();
     fireEvent.keyDown(messagesTab, { key: 'ArrowRight' });
     const variablesTab = screen.getByRole('tab', { name: 'Variables' });
-    expect(variablesTab).toHaveFocus();
+    await waitFor(() => expect(variablesTab).toHaveFocus());
     fireEvent.keyDown(variablesTab, { key: 'ArrowLeft' });
-    expect(screen.getByRole('tab', { name: 'Messages' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Messages' })).toHaveFocus());
     const messageButtons = screen
       .getAllByRole('button')
       .filter((button) =>
@@ -236,7 +236,7 @@ describe('StatePromptReader', () => {
   it('keeps output-only resources out of the model context section and splits checks from evals', () => {
     renderReader();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Context & Resources' }));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Context & Resources' }));
     const modelContextSection = screen
       .getByRole('heading', { name: 'Context resources' })
       .closest('section');
@@ -254,7 +254,7 @@ describe('StatePromptReader', () => {
     expect(within(excludedSection as HTMLElement).getByText('response_schema')).toBeInTheDocument();
     expect(within(excludedSection as HTMLElement).getByText('output_only')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Checks & Evals' }));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Checks & Evals' }));
     expect(screen.getByRole('heading', { name: 'Blocking checks' })).toBeInTheDocument();
     expect(screen.getByText('compile_templates')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Non-blocking quality evals' })).toBeInTheDocument();

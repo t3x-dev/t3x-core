@@ -543,7 +543,7 @@ field in it. Between stages, only the stage and its next action change.
   [`ChangeStory`](../src/components/project/ChangeStory.tsx) for two branches,
   [`VersionStory`](../src/components/diff/VersionStory.tsx) for two commits and
   [`DraftStory`](../src/components/changes/DraftStory.tsx) for a draft and for every
-  change of a schema. An opened row in All reviews has the same rows and cards as the
+  change of a schema. An opened row in Reviews has the same rows and cards as the
   review or the pull request. The rules of a field have the same lines for who set them
   and who approved them. The words that led to it are on a quiet panel at the left,
   and beside them one line for each branch, the earlier value and the Schema rule.
