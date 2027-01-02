@@ -377,20 +377,137 @@ declare const YOPS_ERRORS: {
 };
 type YOpsErrorCode = (typeof YOPS_ERRORS)[keyof typeof YOPS_ERRORS];
 
+type Scalar = string | number | boolean | null;
+
 /**
- * @yops-dev/core — YAML Parse / Serialize
- *
- * parseYOpsYaml: string → YOp[]
- * formatYOps:    YOp[] → string
- *
- * The spec's normative root is `{ yops: [...] }`. The parser also accepts
- * a bare YAML array for ergonomics and backwards compatibility; the
- * serializer always emits the keyed form.
+ * A place is a JSON Pointer (RFC 6901). Inside a list, a step may also name the item:
+ * `[date=2027-04-10]` is the item whose field `date` has that value, and `[=spring]` is that text.
+ */
+type Place = string;
+type PlaceProblem = {
+    code: 'INVALID_PLACE' | 'NOT_FOUND' | 'NOT_UNIQUE';
+    message: string;
+};
+interface ItemName {
+    /** The field that names the item. Empty when the item is a plain value and names itself. */
+    field: string | null;
+    value: Scalar;
+}
+declare const fieldStep: (name: string) => string;
+declare function itemStep({ field, value }: ItemName): string;
+/** Reads `[field=value]`. The step is already unescaped. */
+declare function readItemStep(step: string): ItemName | undefined;
+declare function readPlace(place: unknown): {
+    steps: string[];
+} | PlaceProblem;
+
+interface ItemKeys {
+    /** The field that names the items of the list at this place, from the schema. */
+    itemKey?: (list: Place) => string | undefined;
+}
+
+/** The five words. A change is a list of them, done in order: all of them, or none. */
+type Step = {
+    set: Place;
+    to: YValue;
+    was?: YValue;
+} | {
+    add: YValue;
+    in: Place;
+    name?: string;
+    before?: Place;
+    after?: Place;
+} | {
+    remove: Place;
+    was?: YValue;
+} | {
+    rename: Place;
+    to: Scalar;
+} | {
+    move: Place;
+    in?: Place;
+    name?: string;
+    before?: Place;
+    after?: Place;
+};
+declare const STEP_ERRORS: readonly ["INVALID_STEP", "INVALID_PLACE", "INVALID_VALUE", "NOT_FOUND", "NOT_UNIQUE", "ALREADY_EXISTS", "WRONG_KIND", "WAS_DIFFERENT", "INSIDE_ITSELF"];
+type StepErrorCode = (typeof STEP_ERRORS)[number];
+interface StepError {
+    code: StepErrorCode;
+    /** The number of the step that failed, from 0. Missing when the document itself is refused. */
+    step?: number;
+    message: string;
+}
+type StepsResult = {
+    ok: true;
+    document: YValue;
+} | {
+    ok: false;
+    error: StepError;
+};
+/** The words and the fields that each one needs or may have. */
+declare const STEP_WORDS: Readonly<Record<string, {
+    needs: string[];
+    may: string[];
+}>>;
+/** What is wrong with a step that no document can correct, such as a missing field. */
+declare function stepProblem(step: unknown): {
+    code: StepErrorCode;
+    message: string;
+} | undefined;
+/** Repeats the steps on a copy. The same document and steps always give the same answer. */
+declare function applySteps(document: unknown, steps: readonly unknown[]): StepsResult;
+
+/**
+ * Writes the difference between two documents as steps, for a file that was edited elsewhere.
+ * It never writes `rename`, because two documents cannot show what a person meant.
+ */
+declare function stepsBetween(before: YValue, after: YValue, { itemKey }?: ItemKeys): Step[];
+
+/** True for one of the five words. An operation of version 1 has an object behind its name. */
+declare function isStep(value: unknown): value is Step;
+type StepsFromOperations = {
+    ok: true;
+    steps: Step[];
+    document: YValue;
+} | {
+    ok: false;
+    index: number;
+    code: string;
+    message: string;
+};
+/**
+ * Writes operations of version 1 as the five words, with the same result. Renames and moves stay
+ * what they are. Everything else is written as the difference that it makes.
+ */
+declare function stepsFromOperations(document: YValue, operations: readonly (YOp | Step)[], options?: ItemKeys): StepsFromOperations;
+
+/**
+ * A place as a path of version 1, for pages and records that still name things that way. An item
+ * that such a path cannot name is shown by its list.
+ */
+declare function pathOfPlace(place: Place): string;
+/** A path of version 1 as a place. Its item names are text, as they are written in the path. */
+declare function placeOfPath(path: string): Place;
+/**
+ * Where a field was and is after a rename or a move. Nothing for other steps, and nothing for an
+ * item of a list, because its new number depends on the document.
+ */
+declare function relocationOfStep(step: Step): {
+    from: Place;
+    to: Place;
+} | undefined;
+/** The places that a step touches, as paths of version 1. */
+declare function pathsOfStep(step: Step): string[];
+
+/**
+ * Reads a list of steps from YAML: `{ yops: [...] }`, or only the list. Operations of version 1 are
+ * read as well. It does not check them; doing them does.
  */
 
 interface ParseOk {
     ok: true;
-    ops: YOp[];
+    ops: (Step | YOp)[];
 }
 interface ParseError {
     ok: false;
@@ -398,7 +515,6 @@ interface ParseError {
 }
 type ParseResult = ParseOk | ParseError;
 declare function parseYOpsYaml(yamlStr: string): ParseResult;
-declare function formatYOps(ops: YOp[]): string;
 
 declare function registerAllHandlers(registry: OpRegistry): void;
 
@@ -469,7 +585,7 @@ declare function resolvePath(doc: YValue, path: string): YValue | undefined;
 /**
  * @yops-dev/core — Zod Schema Validation
  *
- * Provides Zod schemas for all 18 YOp types and a validateOps() helper.
+ * Provides Zod schemas for all 18 YOp types.
  */
 
 declare const YOpSchema: z.ZodUnion<readonly [z.ZodObject<{
@@ -877,239 +993,6 @@ declare const YOpSchema: z.ZodUnion<readonly [z.ZodObject<{
         }>>;
     }, z.core.$strip>], "type">>;
 }, z.core.$strict>]>;
-interface ValidationResult {
-    valid: boolean;
-    errors?: Array<{
-        message: string;
-        op_index: number;
-    }>;
-}
-declare function validateOps(ops: unknown[]): ValidationResult;
-
-type Scalar = string | number | boolean | null;
-
-/**
- * A place is a JSON Pointer (RFC 6901). Inside a list, a step may also name the item:
- * `[date=2027-04-10]` is the item whose field `date` has that value, and `[=spring]` is that text.
- */
-type Place = string;
-type PlaceProblem = {
-    code: 'INVALID_PLACE' | 'NOT_FOUND' | 'NOT_UNIQUE';
-    message: string;
-};
-interface ItemName {
-    /** The field that names the item. Empty when the item is a plain value and names itself. */
-    field: string | null;
-    value: Scalar;
-}
-declare const fieldStep: (name: string) => string;
-declare function itemStep({ field, value }: ItemName): string;
-/** Reads `[field=value]`. The step is already unescaped. */
-declare function readItemStep(step: string): ItemName | undefined;
-declare function readPlace(place: unknown): {
-    steps: string[];
-} | PlaceProblem;
-
-interface ItemKeys {
-    /** The field that names the items of the list at this place, from the schema. */
-    itemKey?: (list: Place) => string | undefined;
-}
-
-/** The five words. A change is a list of them, done in order: all of them, or none. */
-type Step = {
-    set: Place;
-    to: YValue;
-    was?: YValue;
-} | {
-    add: YValue;
-    in: Place;
-    name?: string;
-    before?: Place;
-    after?: Place;
-} | {
-    remove: Place;
-    was?: YValue;
-} | {
-    rename: Place;
-    to: Scalar;
-} | {
-    move: Place;
-    in?: Place;
-    name?: string;
-    before?: Place;
-    after?: Place;
-};
-declare const STEP_ERRORS: readonly ["INVALID_STEP", "INVALID_PLACE", "INVALID_VALUE", "NOT_FOUND", "NOT_UNIQUE", "ALREADY_EXISTS", "WRONG_KIND", "WAS_DIFFERENT", "INSIDE_ITSELF"];
-type StepErrorCode = (typeof STEP_ERRORS)[number];
-interface StepError {
-    code: StepErrorCode;
-    /** The number of the step that failed, from 0. Missing when the document itself is refused. */
-    step?: number;
-    message: string;
-}
-type StepsResult = {
-    ok: true;
-    document: YValue;
-} | {
-    ok: false;
-    error: StepError;
-};
-/** The words and the fields that each one needs or may have. */
-declare const STEP_WORDS: Readonly<Record<string, {
-    needs: string[];
-    may: string[];
-}>>;
-/** What is wrong with a step that no document can correct, such as a missing field. */
-declare function stepProblem(step: unknown): {
-    code: StepErrorCode;
-    message: string;
-} | undefined;
-/** Repeats the steps on a copy. The same document and steps always give the same answer. */
-declare function applySteps(document: unknown, steps: readonly unknown[]): StepsResult;
-
-/**
- * Writes the difference between two documents as steps, for a file that was edited elsewhere.
- * It never writes `rename`, because two documents cannot show what a person meant.
- */
-declare function stepsBetween(before: YValue, after: YValue, { itemKey }?: ItemKeys): Step[];
-
-/** True for one of the five words. An operation of version 1 has an object behind its name. */
-declare function isStep(value: unknown): value is Step;
-type StepsFromOperations = {
-    ok: true;
-    steps: Step[];
-    document: YValue;
-} | {
-    ok: false;
-    index: number;
-    code: string;
-    message: string;
-};
-/**
- * Writes operations of version 1 as the five words, with the same result. Renames and moves stay
- * what they are. Everything else is written as the difference that it makes.
- */
-declare function stepsFromOperations(document: YValue, operations: readonly (YOp | Step)[], options?: ItemKeys): StepsFromOperations;
-
-/**
- * A place as a path of version 1, for pages and records that still name things that way. An item
- * that such a path cannot name is shown by its list.
- */
-declare function pathOfPlace(place: Place): string;
-/** A path of version 1 as a place. Its item names are text, as they are written in the path. */
-declare function placeOfPath(path: string): Place;
-/**
- * Where a field was and is after a rename or a move. Nothing for other steps, and nothing for an
- * item of a list, because its new number depends on the document.
- */
-declare function relocationOfStep(step: Step): {
-    from: Place;
-    to: Place;
-} | undefined;
-/** The places that a step touches, as paths of version 1. */
-declare function pathsOfStep(step: Step): string[];
-
-/**
- * @yops-dev/core — YOps document validator
- *
- * Pre-flight validation surface for YOps documents and op lists. Returns
- * a list of diagnostics; never throws, never auto-fixes. Stable diagnostic
- * codes are documented in `yops.yaml` under `diagnostic_codes:` and
- * mirrored here as exported constants.
- *
- * Two entry points:
- *
- *   - `validateYOpsYaml(yaml: string)` — parses YAML, unwraps the
- *     `{ yops: [...] }` envelope (or accepts a bare array), then
- *     delegates to `validateYOpsOps`.
- *
- *   - `validateYOpsOps(ops: unknown[])` — validates an already-parsed
- *     op list. Used by callers that don't pay a YAML round-trip
- *     (API, MCP, CLI, the WebUI when it has the parsed object on hand).
- *
- * Both return `YOpsDiagnostic[]`. Empty array means the document passes
- * pre-flight; presence of any diagnostic with `severity: 'error'` means
- * apply should not proceed without consumer-level intervention.
- *
- * Out of scope for this surface (deferred to follow-up PRs / consumers):
- *
- *   - Dry-run preflight against a current document (lives in
- *     `@t3x-dev/core` because it needs the engine).
- *   - `source_span` population (reserved in the type, returns null in
- *     this version; needs a position-aware YAML reader).
- *   - Auto-apply of `suggestion` text (consumers' UI decision).
- */
-/**
- * A single validator finding. Stable shape: field names baked into UI
- * quick-fix logic, so changes here are breaking.
- */
-interface YOpsDiagnostic {
-    severity: 'error' | 'warning' | 'info';
-    /** Stable code from `yops.yaml` `diagnostic_codes:`. See {@link YOPS_DIAGNOSTIC_CODES}. */
-    code: string;
-    message: string;
-    /** Index into the op list, or `null` for envelope/document-level findings. */
-    op_index: number | null;
-    /**
-     * Dotted path naming the field this diagnostic concerns. Always uses
-     * a documented root: `document.*` for envelope-level fields,
-     * `<op_name>.*` for op-level fields. UI tooling pattern-matches on
-     * this; never invent your own format.
-     */
-    field: string | null;
-    /** The offending path string, if relevant. */
-    path: string | null;
-    /** Human-readable quick-fix hint. Never auto-applied. */
-    suggestion: string | null;
-    /**
-     * Reserved for editor red-lines. Always `null` in this version of
-     * the validator; populated in a later PR by a position-aware YAML
-     * reader.
-     */
-    source_span: {
-        line: number;
-        column: number;
-    } | null;
-}
-/**
- * Stable diagnostic codes. Adding new codes is non-breaking; removing
- * or renaming requires a major version bump on `@t3x-dev/yops`. Each
- * code's meaning is documented in `yops.yaml` under `diagnostic_codes:`.
- */
-declare const YOPS_DIAGNOSTIC_CODES: {
-    readonly YOPS_INVALID_YAML: "YOPS_INVALID_YAML";
-    readonly YOPS_YAML_PROFILE_UNSUPPORTED: "YOPS_YAML_PROFILE_UNSUPPORTED";
-    readonly YOPS_DOCUMENT_NOT_MAPPING_OR_ARRAY: "YOPS_DOCUMENT_NOT_MAPPING_OR_ARRAY";
-    readonly YOPS_DOCUMENT_YOPS_NOT_ARRAY: "YOPS_DOCUMENT_YOPS_NOT_ARRAY";
-    readonly YOPS_OP_NOT_MAPPING: "YOPS_OP_NOT_MAPPING";
-    readonly YOPS_OP_NO_KEY: "YOPS_OP_NO_KEY";
-    readonly YOPS_OP_UNKNOWN: "YOPS_OP_UNKNOWN";
-    readonly YOPS_OP_PAYLOAD_NOT_MAPPING: "YOPS_OP_PAYLOAD_NOT_MAPPING";
-    readonly YOPS_OP_FIELD_MISSING: "YOPS_OP_FIELD_MISSING";
-    readonly YOPS_OP_FIELD_UNKNOWN: "YOPS_OP_FIELD_UNKNOWN";
-    readonly YOPS_OP_FIELD_TYPE_MISMATCH: "YOPS_OP_FIELD_TYPE_MISMATCH";
-    readonly YOPS_OP_ENUM_VIOLATION: "YOPS_OP_ENUM_VIOLATION";
-    readonly YOPS_OP_REFINEMENT_VIOLATION: "YOPS_OP_REFINEMENT_VIOLATION";
-    readonly YOPS_PATH_EMPTY: "YOPS_PATH_EMPTY";
-    readonly YOPS_PATH_UNCLOSED_QUOTE: "YOPS_PATH_UNCLOSED_QUOTE";
-    readonly YOPS_PATH_INVALID_ESCAPE: "YOPS_PATH_INVALID_ESCAPE";
-    readonly YOPS_PATH_INVALID_INDEX_SYNTAX: "YOPS_PATH_INVALID_INDEX_SYNTAX";
-    readonly YOPS_PATH_INDEX_OUT_OF_RANGE: "YOPS_PATH_INDEX_OUT_OF_RANGE";
-    readonly YOPS_PATH_INVALID_MATCH_SYNTAX: "YOPS_PATH_INVALID_MATCH_SYNTAX";
-    readonly YOPS_PATH_LIKELY_DOUBLE_ESCAPED: "YOPS_PATH_LIKELY_DOUBLE_ESCAPED";
-};
-type YOpsDiagnosticCode = (typeof YOPS_DIAGNOSTIC_CODES)[keyof typeof YOPS_DIAGNOSTIC_CODES];
-/**
- * Validate a parsed YOps op list. Returns a list of diagnostics; never
- * throws, never auto-fixes. Use this when you already have the array
- * (no YAML round-trip).
- */
-declare function validateYOpsOps(ops: unknown[]): YOpsDiagnostic[];
-/**
- * Validate a YAML string holding a YOps document. Accepts both the
- * normative `{ yops: [...] }` form and a bare array.
- */
-declare function validateYOpsYaml(yamlStr: string): YOpsDiagnostic[];
 
 /** Apply YOps operations to a document. */
 declare const applyYOps: (doc: YValue, ops: YOp[]) => YOpsResult;
@@ -1118,5 +1001,5 @@ declare const spec: YOpsSpec;
 /** The initialized op registry. */
 declare const registry: OpRegistry;
 
-export { type AppendOp, type AssertOp, type CloneOp, type DefineOp, type DropOp, type FieldSpec, type FoldOp, type ItemKeys, type MergeOp, type MoveOp, type NestOp, type OmitOp, type OpHandler, OpRegistry, type OpResult, type OpSpec, type ParsePathResult, type ParseResult, type PathFields, type PathSegment, type PickOp, type Place, type PopulateOp, type RenameOp, STEP_ERRORS, STEP_WORDS, type SetOp, type SortOp, type SplitOp, type StabilityStatus, type Step, type StepError, type StepErrorCode, type StepsFromOperations, type StepsResult, type TestCase, type UniqueOp, type UnsetOp, type ValidationResult, type YDocument, YOPS_DIAGNOSTIC_CODES, YOPS_ERRORS, type YOp, YOpSchema, type YOpsDiagnostic, type YOpsDiagnosticCode, type YOpsError, type YOpsErrorCode, type YOpsResult, type YOpsSpec, type YOpsWarning, type YValue, applySteps, applyYOps, canonicalJson, canonicalKey, compareCodepoints, compareYValues, createEngine, fieldStep, formatYOps, isStep, itemStep, parsePath, parseSpec, parseYOpsYaml, pathOfPlace, pathsOfStep, placeOfPath, readItemStep, readPlace, registerAllHandlers, registry, relocationOfStep, resolvePath, spec, stepProblem, stepsBetween, stepsFromOperations, tryParsePath, validateOps, validateYOpsOps, validateYOpsYaml };
+export { type AppendOp, type AssertOp, type CloneOp, type DefineOp, type DropOp, type FieldSpec, type FoldOp, type ItemKeys, type MergeOp, type MoveOp, type NestOp, type OmitOp, type OpHandler, OpRegistry, type OpResult, type OpSpec, type ParsePathResult, type ParseResult, type PathFields, type PathSegment, type PickOp, type Place, type PopulateOp, type RenameOp, STEP_ERRORS, STEP_WORDS, type SetOp, type SortOp, type SplitOp, type StabilityStatus, type Step, type StepError, type StepErrorCode, type StepsFromOperations, type StepsResult, type TestCase, type UniqueOp, type UnsetOp, type YDocument, YOPS_ERRORS, type YOp, YOpSchema, type YOpsError, type YOpsErrorCode, type YOpsResult, type YOpsSpec, type YOpsWarning, type YValue, applySteps, applyYOps, canonicalJson, canonicalKey, compareCodepoints, compareYValues, createEngine, fieldStep, isStep, itemStep, parsePath, parseSpec, parseYOpsYaml, pathOfPlace, pathsOfStep, placeOfPath, readItemStep, readPlace, registerAllHandlers, registry, relocationOfStep, resolvePath, spec, stepProblem, stepsBetween, stepsFromOperations, tryParsePath };
 ```

@@ -1,5 +1,5 @@
 import { createYOpsState } from '@t3x-dev/core';
-import { type AnyDB, ensureMainBranch, insertProject } from '@t3x-dev/storage';
+import { type AnyDB, apiKeys, ensureMainBranch, insertProject, users } from '@t3x-dev/storage';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { factNotes, factOrigins } from '../../lib/fact-origins';
 import { commitRepositoryYOpsState } from '../../lib/repository-state-transition';
@@ -54,12 +54,12 @@ it('finds the commit that last changed each value, also when a list item moved',
   expect(older.get('["people"]')!.digest).toBe(commits[0]);
 });
 
-it('tells readers outside the project that a person approved it, but not who', async () => {
+it('tells readers outside the project that a person committed it, but not who', async () => {
   const input = { projectId, commit: commits[2]!, places: [['people']] };
   const open = (await factNotes(db, input)).get('["people"]')!;
   expect(open.lines).toEqual([
     'People',
-    expect.stringMatching(/^Approved by a person, \d+ \w+ \d{4}$/),
+    expect.stringMatching(/^Committed by a person, \d+ \w+ \d{4}$/),
   ]);
   expect(open).not.toHaveProperty('quote');
   expect(open).not.toHaveProperty('links');
@@ -73,4 +73,32 @@ it('tells readers outside the project that a person approved it, but not who', a
     share: 'yaml',
     line: '["people"]',
   });
+});
+
+it('names an AI app to people in the project only', async () => {
+  await db.insert(users).values({ id: 'user_page_origins', username: 'mia' });
+  await db.insert(apiKeys).values({
+    id: 'page_origins_app',
+    keyPrefix: 't3xk_page',
+    keyHash: 'page_origins',
+    name: 'Claude',
+    projectId,
+    principalKind: 'agent',
+    delegatorUserId: 'user_page_origins',
+    createdAt: new Date(),
+  });
+  const { commitDigest: commit } = await commitRepositoryYOpsState({
+    db,
+    projectId,
+    refName: 'main',
+    expectedHead: head,
+    target: createYOpsState({ people: 7, budget: 4200 }),
+    actor: { kind: 'agent', id: 'agent:api-key:page_origins_app' },
+    intent: 'Change',
+  });
+  const input = { projectId, commit, places: [['budget']] };
+  const open = (await factNotes(db, input)).get('["budget"]')!;
+  expect(open.lines[1]).toMatch(/^Committed \d/);
+  const inside = await factNotes(db, { ...input, member: {} });
+  expect(inside.get('["budget"]')!.lines[1]).toMatch(/^Committed by Claude for @mia, /);
 });

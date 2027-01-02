@@ -1,21 +1,14 @@
 /**
- * @yops-dev/core — YAML Parse / Serialize
- *
- * parseYOpsYaml: string → YOp[]
- * formatYOps:    YOp[] → string
- *
- * The spec's normative root is `{ yops: [...] }`. The parser also accepts
- * a bare YAML array for ergonomics and backwards compatibility; the
- * serializer always emits the keyed form.
+ * Reads a list of steps from YAML: `{ yops: [...] }`, or only the list. Operations of version 1 are
+ * read as well. It does not check them; doing them does.
  */
-
-import * as yaml from 'js-yaml';
 import type { YOp } from './types';
+import type { Step } from './v2';
 import { parseYamlDeclaration } from './yamlProfile';
 
 export interface ParseOk {
   ok: true;
-  ops: YOp[];
+  ops: (Step | YOp)[];
 }
 
 export interface ParseError {
@@ -32,32 +25,18 @@ export function parseYOpsYaml(yamlStr: string): ParseResult {
   }
 
   if (Array.isArray(parsed.value)) {
-    return { ok: true, ops: parsed.value as YOp[] };
+    return { ok: true, ops: parsed.value as ParseOk['ops'] };
   }
 
   if (parsed.value && typeof parsed.value === 'object') {
     const inner = (parsed.value as { yops?: unknown }).yops;
     if (Array.isArray(inner)) {
-      return { ok: true, ops: inner as YOp[] };
+      return { ok: true, ops: inner as ParseOk['ops'] };
     }
   }
 
   return {
     ok: false,
-    error: 'Expected a YAML array of ops, or { yops: [...] }, got ' + typeof parsed.value,
+    error: 'Expected a YAML array of steps, or { yops: [...] }, got ' + typeof parsed.value,
   };
-}
-
-export function formatYOps(ops: YOp[]): string {
-  return yaml.dump(
-    { yops: ops },
-    {
-      indent: 2,
-      lineWidth: 120,
-      noRefs: true,
-      sortKeys: false,
-      quotingType: "'",
-      forceQuotes: false,
-    }
-  );
 }

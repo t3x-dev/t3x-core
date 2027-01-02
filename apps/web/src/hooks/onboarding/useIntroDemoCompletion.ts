@@ -5,7 +5,6 @@ import { fetchProject } from '@/queries/project';
 import { fetchProjects } from '@/queries/projects';
 import { useChatStore } from '@/store/chatStore';
 import { useProjectStore } from '@/store/projectStore';
-import { useWorkspaceStore } from '@/store/workspaceStore';
 import { notifyIntroDemoProjectDeleted } from './introDemoEvents';
 import { isDemoWorkspaceProject } from './useEnsureDemoProject';
 
@@ -21,12 +20,6 @@ export function useIntroDemoCompletion(projectId?: string | null) {
     if (chatStore.activeProjectId === targetProjectId) {
       chatStore.setActiveConversation(null, null);
     }
-
-    const workspaceStore = useWorkspaceStore.getState();
-    if (workspaceStore.activeProjectId === targetProjectId) {
-      workspaceStore.setActiveProject(null);
-    }
-    workspaceStore.reset();
   }, []);
 
   const completeIntroDemo = useCallback(async () => {

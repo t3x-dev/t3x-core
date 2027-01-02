@@ -27,7 +27,7 @@ import {
 import { diffYSchemas, normalizeYSchemaObject } from '@t3x-dev/yschema';
 import { type FieldOrder, orderSchema, readFieldOrder } from './field-order';
 import { savedActionMoves, shownDraftMoves } from './recorded-moves';
-import { buildAuthoringEffect, withReportedSource } from './workspace-authoring';
+import { ledgerMakesEffect, withReportedSource } from './workspace-authoring';
 import {
   frozenWorkspaceSchemaReview,
   recoverCommittedSchema,
@@ -58,11 +58,7 @@ export async function readCommitChanges(
     preparation?.schema === 't3x.application/workspace-authoring-preparation/v1'
       ? parseDraftActionLedger(preparation.ledger)
       : null;
-  if (
-    ledger &&
-    describeTransitionObject(buildAuthoringEffect(ledger).effect).digest !==
-      describeTransitionObject(committed.effect).digest
-  )
+  if (ledger && !ledgerMakesEffect(ledger, committed.effect))
     throw new DraftAuthoringConflictError('Committed authoring manifest does not match its Effect');
   const actions = ledger
     ? listDraftActions(ledger)
