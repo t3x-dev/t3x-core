@@ -32,5 +32,5 @@ export function plainNumber(text: string | null): string | number | undefined {
 export function designRequest(path: string | undefined, name: string, branch = 'main') {
   const address = path && !path.startsWith('/project/') ? decodeURIComponent(path.slice(1)) : name;
   const on = branch === 'main' ? '' : ` on branch ${branch}`;
-  return `Use T3X to design a page for ${address}${on}, and send it to me for approval.`;
+  return `Use T3X to design a page for ${address}${on}, and send it to me to review.`;
 }
