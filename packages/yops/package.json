@@ -23,12 +23,14 @@
       "default": "./dist/paths.js"
     },
     "./yops.yaml": "./yops.yaml",
+    "./yops-v2.yaml": "./yops-v2.yaml",
     "./dist/*": "./dist/*",
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
-    "yops.yaml"
+    "yops.yaml",
+    "yops-v2.yaml"
   ],
   "scripts": {
     "generate:spec": "tsx scripts/generate-spec-data.ts",

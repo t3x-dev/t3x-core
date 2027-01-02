@@ -41,7 +41,6 @@ import { hasWaitingSchemaEdit, withoutFinishedSchemaEdit } from './finished-sche
 import {
   applyMoves,
   movedApart,
-  moveOperation,
   movesOfActions,
   movesOfShared,
   movesSince,
@@ -490,8 +489,8 @@ function carryForwardEdits(input: {
   const ledger = createDraftActionLedger(input.base);
   const { previous, current, ...action } = input;
   const moves = movesOfShared(previous.base, input.moves);
-  const { document, applied } = applyMoves(input.base, moves);
-  const placed = placeDraftEdits(input.base, applied.map(moveOperation));
+  const { document, steps } = applyMoves(input.base, moves);
+  const placed = placeDraftEdits(input.base, steps as DraftYOp[]);
   const operations: DraftYOp[] = [
     ...placed.operations,
     ...restoreDocumentOperations(document, current),

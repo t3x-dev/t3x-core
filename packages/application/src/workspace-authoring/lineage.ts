@@ -1,5 +1,11 @@
-import type { NativeYOp as YOp } from '@t3x-dev/core';
-import { parseNativeYOpsPath as parsePath } from '@t3x-dev/core';
+import {
+  isYOpsStep,
+  parseNativeYOpsPath as parsePath,
+  type NativeYOp as YOp,
+  yopsPathOfPlace,
+  yopsStepPaths,
+  yopsStepRelocation,
+} from '@t3x-dev/core';
 import { applyDraftYOps, isMapping } from './document';
 import { documentPaths, lineageIndexAt, mappingGet, nodeIdForPath, yValuesEqual } from './replay';
 import type { DraftActionLedger, DraftDocument, DraftNodeCard, DraftNodeLineage } from './types';
@@ -16,6 +22,16 @@ function renameTarget(path: string, key: string): string {
           : `[${s.key}=${s.value}]`
     );
   return [...encoded, JSON.stringify(key)].join('/');
+}
+/** Where an entry was and is, when an edit renames or moves it. */
+function relocationOf(op: YOp): { from: string; to: string } | undefined {
+  if (isYOpsStep(op)) {
+    const places = yopsStepRelocation(op);
+    return places && { from: yopsPathOfPlace(places.from), to: yopsPathOfPlace(places.to) };
+  }
+  if ('rename' in op)
+    return { from: op.rename.path, to: renameTarget(op.rename.path, op.rename.to) };
+  return 'move' in op ? op.move : undefined;
 }
 /** One spelling for a path, because quoting a segment is optional. */
 const pathKey = (path: string) => JSON.stringify(parsePath(path));
@@ -109,12 +125,7 @@ export function nextLineage(
     if (!applied.ok) throw new Error(applied.message);
     const beforePaths = paths;
     const afterPaths = documentPaths(applied.doc);
-    const relocation =
-      'rename' in op
-        ? { from: op.rename.path, to: renameTarget(op.rename.path, op.rename.to) }
-        : 'move' in op
-          ? op.move
-          : null;
+    const relocation = relocationOf(op);
     const from = relocation ? pathExists(beforePaths, relocation.from) : undefined;
     const to = relocation ? pathExists(afterPaths, relocation.to) : undefined;
     if (from !== undefined && to !== undefined) {
@@ -138,8 +149,10 @@ export function nextLineage(
   return lineage;
 }
 
+/** The places that operations of a Draft or the steps of a commit touch. */
 export function operationPaths(operations: readonly YOp[]): readonly string[] {
   return operations.flatMap((op) => {
+    if (isYOpsStep(op)) return yopsStepPaths(op);
     const fields = Object.values(op)[0] as { path?: string; from?: string; to?: string };
     if ('move' in op) return [op.move.from, op.move.to];
     return typeof fields.path === 'string' ? [fields.path] : [];

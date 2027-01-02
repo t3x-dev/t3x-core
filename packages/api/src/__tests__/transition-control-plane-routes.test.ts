@@ -214,7 +214,7 @@ describe('Transition control-plane routes', () => {
       request_kind: 'structured_yops',
       transition: {
         change: {
-          operations: [{ set: { path: 'device/name', value: 'server-selected' } }],
+          operations: [{ add: { name: 'server-selected' }, in: '', name: 'device' }],
         },
         claims: {
           actor: {

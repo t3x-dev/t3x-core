@@ -5,6 +5,7 @@ import {
   parseNativeYOpsPath,
   REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
   resolveNativeYOpsPath,
+  yopsStepsFromOperations,
   yvalueToTrees,
 } from '@t3x-dev/core';
 import { placeDraftOperations, writtenDocument } from '../workspace-authoring/placement';
@@ -34,12 +35,7 @@ export function compileSchemaContentMigration(
     throw new TypeError('Schema migration requires a mapping document.');
   const semantic = document.domain === 't3x.dev/semantic-content';
   const root = semantic ? 'content' : rootKey;
-  const value = Object.getOwnPropertyDescriptor(document, root)?.value;
-  const operations: NativeYOp[] = [
-    value === undefined
-      ? { assert: { path: JSON.stringify(root), exists: false } }
-      : { assert: { path: JSON.stringify(root), equals: structuredClone(value) } },
-  ];
+  const operations: NativeYOp[] = [];
   let result: DraftDocument = structuredClone(document);
   const check = (path: string) => {
     const segments = parseNativeYOpsPath(path);
@@ -112,10 +108,12 @@ export function compileSchemaContentMigration(
         ];
       }
     }
-    const applied = applyNativeYOps(result as NativeYValue, edits);
-    if (!applied.ok) throw new TypeError(applied.error?.message ?? 'Content migration failed.');
-    result = applied.doc as DraftDocument;
-    operations.push(...edits);
+    // Recorded merges replay these commands, so their result stays what it was. What is saved is
+    // written as the five words.
+    const written = yopsStepsFromOperations(result as NativeYValue, edits);
+    if (!written.ok) throw new TypeError(written.message);
+    result = written.document as DraftDocument;
+    operations.push(...(written.steps as NativeYOp[]));
   }
   const replay = applyNativeYOps(document as NativeYValue, operations);
   if (!replay.ok) throw new TypeError(replay.error?.message ?? 'Content migration replay failed.');

@@ -1,4 +1,5 @@
 import type { TransitionProtocolValue as Value, WorkspaceAuthoringView } from '@t3x-dev/api-client';
+import { placeOfPath } from '@t3x-dev/yops';
 import { useMemo, useState } from 'react';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
@@ -79,7 +80,8 @@ export function useShellEdits(view: WorkspaceAuthoringView, canEdit: boolean, bl
       if (!valid || parsed === undefined) return false;
       try {
         const { item } = stageDraftOp(preview.document, {
-          set: { path, value: parsed as DraftYValue },
+          set: placeOfPath(path),
+          to: parsed as DraftYValue,
         });
         if (
           !composeValuesEqual(item.card.before, value) ||

@@ -1,10 +1,12 @@
 import { normalizeYSchemaObject, sha256CompositionValue, type YSchema } from '@t3x-dev/yschema';
 import {
   applyNativeYOps,
+  isYOpsStep,
   type NativeYOp,
   NativeYOpSchema,
   type NativeYValue,
   parseNativeYOpsPath,
+  yopsStepPaths,
 } from './yopsAuthoring';
 
 export type SchemaAuthoringDigest = `sha256:${string}`;
@@ -54,20 +56,20 @@ function commandError(message: string): never {
   throw new WorkspaceSchemaYOpsError('INVALID_COMMAND', message);
 }
 
-function assertThenSet(path: string, before: NativeYValue | undefined, after: NativeYValue) {
+/** Each step holds the value it was written for, so it is refused on another version. */
+function guardedSteps(
+  name: string,
+  before: NativeYValue | undefined,
+  after: NativeYValue | undefined
+): NativeYOp[] {
+  if (before === undefined)
+    return after === undefined ? [] : [{ add: clone(after), in: '', name } as NativeYOp];
+  const was = clone(before);
   return [
-    before === undefined
-      ? ({ assert: { path, exists: false } } as const)
-      : ({ assert: { path, equals: clone(before) } } as const),
-    { set: { path, value: clone(after) } } as const,
-  ] satisfies NativeYOp[];
-}
-
-function assertThenUnset(path: string, before: NativeYValue) {
-  return [
-    { assert: { path, equals: clone(before) } } as const,
-    { unset: { path } } as const,
-  ] satisfies NativeYOp[];
+    (after === undefined
+      ? { remove: `/${name}`, was }
+      : { set: `/${name}`, to: clone(after), was }) as NativeYOp,
+  ];
 }
 
 function asYValue(value: unknown): NativeYValue {
@@ -75,6 +77,7 @@ function asYValue(value: unknown): NativeYValue {
 }
 
 function operationPaths(operation: NativeYOp): string[] {
+  if (isYOpsStep(operation)) return yopsStepPaths(operation);
   if ('move' in operation) return [operation.move.from, operation.move.to];
   if ('clone' in operation) return [operation.clone.from, operation.clone.to];
   if ('define' in operation) return [operation.define.path];
@@ -178,9 +181,7 @@ export async function compileWorkspaceSchemaDefinition(baseInput: unknown, desir
   for (const key of EDITABLE_ROOTS) {
     const before = (base as unknown as Record<string, NativeYValue>)[key];
     const after = (desired as unknown as Record<string, NativeYValue>)[key];
-    if (after === undefined) {
-      if (before !== undefined) operations.push(...assertThenUnset(key, before));
-    } else operations.push(...assertThenSet(key, before, after));
+    operations.push(...guardedSteps(key, before, after));
   }
   return applyWorkspaceSchemaYOps(base, operations);
 }

@@ -1,13 +1,3 @@
-// ── Engine ──
-
-// ── Format (from @t3x-dev/yops, with backward-compat alias) ──
-// ── Classify ──
-export {
-  classifyYOp,
-  formatYOps as formatYOpsLog,
-  parseYOpsYaml,
-  type YOpCategory,
-} from '@t3x-dev/yops';
 // ── Tree ↔ YValue conversion ──
 // Public so route handlers (e.g. yops-validate) can reuse the engine's
 // canonical recursive form instead of reconstructing it inline.

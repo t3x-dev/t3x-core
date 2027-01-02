@@ -36,6 +36,8 @@ export const RATE_LIMIT_POLICIES = {
   authEntryIp: { scope: 'auth-entry-ip', limit: 30, windowMs: WINDOW_MS },
   oauthCallbackIp: { scope: 'oauth-callback-ip', limit: 30, windowMs: WINDOW_MS },
   apiKey: { scope: 'api-key', limit: 100, windowMs: WINDOW_MS },
+  // One step of an AI app takes up to 17 requests, so it gets as many as a signed-in person.
+  app: { scope: 'api-key', limit: 300, windowMs: WINDOW_MS },
   registerIp: { scope: 'register-ip', limit: 5, windowMs: WINDOW_MS },
   loginUsername: { scope: 'login-username', limit: 10, windowMs: WINDOW_MS },
 } as const satisfies Record<string, RateLimitPolicy>;
@@ -180,7 +182,8 @@ export function createRateLimitL2(store: RateLimitStore) {
     const apiKey = c.get('apiKey');
     if (!apiKey) return next();
 
-    const policy = RATE_LIMIT_POLICIES.apiKey;
+    const policy =
+      apiKey.credential_kind === 'mcp' ? RATE_LIMIT_POLICIES.app : RATE_LIMIT_POLICIES.apiKey;
     const preconsumed = c.get('principalRateLimit');
     const result =
       preconsumed?.keyId === apiKey.id

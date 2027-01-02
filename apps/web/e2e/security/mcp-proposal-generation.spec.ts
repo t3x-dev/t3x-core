@@ -336,9 +336,8 @@ test('extract a compatibility proposal from one immutable Source turn through st
     const expectedActor = { kind: 'agent', id: `agent:api-key:${key.id}` };
     expect(proposed.view.transition.claims.actor).toEqual(expectedActor);
     expect(proposed.view.transition.change.operations).toEqual([
-      { define: { path: 'device' } },
-      { assert: { path: 'device', equals: {} } },
-      { set: { path: 'device', value: { name: extractionQuote } } },
+      { add: {}, in: '', name: 'device' },
+      { add: extractionQuote, in: '/device', name: 'name' },
     ]);
     const verified = await invoke<ProposeTransitionResult>(agent, 'verify_transition', {
       project_id,
@@ -357,7 +356,11 @@ test('extract a compatibility proposal from one immutable Source turn through st
     });
     expect(direct.view).toMatchObject({
       precondition: { ref_head: null, workspace_revision: extracted.workspace.revision },
-      transition: { change: { operations } },
+      transition: {
+        change: {
+          operations: [{ add: { name: 'Explicit fixture name' }, in: '', name: 'device' }],
+        },
+      },
     });
     expect(direct.view.transition.claims.actor).toEqual(expectedActor);
     expect(model.calls()).toBe(1);

@@ -493,7 +493,9 @@ function ProjectPicker({
           onChange={() => choose('projects', 'all')}
         />
         <span>All my projects</span>
-        <small id={`${name}-all`}>Every project you manage, including ones you add later.</small>
+        <small id={`${name}-all`}>
+          Every project you can open, with the rights you have there, also later ones.
+        </small>
       </label>
       <label className={s.action}>
         <input
@@ -537,6 +539,7 @@ function ProjectPicker({
                     }
                   />
                   {projectLabel(item.name, repositories)}
+                  {item.readOnly && <small>Read only</small>}
                 </label>
               </li>
             ))}

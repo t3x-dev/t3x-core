@@ -20,8 +20,12 @@ import {
 } from './mcp-authorization';
 import { findAppAccess } from './mcp-connections';
 import { contentSchemaReadiness } from './open-workspace';
-import { evaluateProjectAccess, getProjectListAuthority } from './project-access';
-import { previewRepositoryAgentDelegation } from './repository-agent-delegation';
+import {
+  evaluateProjectAccess,
+  getProjectListAuthority,
+  listAuthorizedProjectActionsForPage,
+} from './project-access';
+import { connectAction, previewRepositoryAgentDelegation } from './repository-agent-delegation';
 
 type OAuthRequest = ReturnType<typeof authorizationRequest>;
 export const delegationDays = z.union([z.literal(1), z.literal(7), z.literal(30)]);
@@ -31,10 +35,15 @@ export async function canDelegate(db: AnyDB, userId: string, projectId: string) 
     db,
     projectId,
     { userId, principalKind: 'human', projectId: null },
-    'project:guests:manage'
+    'project:read'
   );
   if (!result.allowed) throw new AuthorizationError(404, 'Repository unavailable for delegation.');
   return result.project;
+}
+
+async function canEdit(db: AnyDB, userId: string, projectId: string) {
+  const principal = { userId, principalKind: 'human' as const, projectId: null };
+  return (await evaluateProjectAccess(db, projectId, principal, connectAction('commit'))).allowed;
 }
 
 async function resolveSelection(
@@ -58,13 +67,13 @@ async function resolveSelection(
 export async function repositoryChoices(c: Context, db: AnyDB) {
   const authority = getProjectListAuthority(c);
   if (!authority) return [];
-  const repositories: { id: string; name: string }[] = [];
+  const repositories: { id: string; name: string; readOnly?: true }[] = [];
   let cursor: string | null = '';
   do {
     const page: { items: { projectId: string; name: string }[]; next_cursor: string | null } =
       await findProjects(db, {
         authority,
-        required_action: 'project:guests:manage',
+        required_action: 'project:read',
         cursor,
         limit: 100,
       });
@@ -72,10 +81,18 @@ export async function repositoryChoices(c: Context, db: AnyDB) {
       db,
       page.items.map((p) => p.projectId)
     );
+    const actions = await listAuthorizedProjectActionsForPage(
+      c,
+      db,
+      page.items.map((p) => p.projectId)
+    );
     repositories.push(
       ...page.items.map((p) => ({
         id: p.projectId,
         name: addresses.get(p.projectId)?.canonical_path?.slice(1) ?? p.name,
+        ...(!actions.get(p.projectId)?.includes(connectAction('commit')) && {
+          readOnly: true as const,
+        }),
       }))
     );
     cursor = page.next_cursor;
@@ -240,13 +257,15 @@ export async function consentTerms(
   const scope = scopeAllows(deployment, request.mode) ? request.mode : deployment;
   // Write is the default. The project says whether an app may merge.
   const requested = z.enum(delegationModes).parse(params.get('requestedMode') ?? scope);
-  const mode = scopeAllows(scope, requested) ? requested : scope;
+  const { project, branch, saved } = selection;
+  // Someone who can only read a project cannot hand out more than reading it.
+  const readOnly = project !== null && !(await canEdit(db, userId, project.projectId));
+  const mode = readOnly ? 'read' : scopeAllows(scope, requested) ? requested : scope;
   const flag = (name: string, initial: boolean) =>
     z.enum(['true', 'false']).parse(params.get(name) ?? String(initial)) === 'true';
   const schemaWrite = flag('schemaWrite', true) && mode !== 'read';
   const days = delegationDays.parse(Number(params.get('days') ?? 7));
   const branchOnly = flag('branchOnly', false);
-  const { project, branch, saved } = selection;
   const selected = project
     ? await describeTarget(db, userId, project, branch, mode, deployment, {
         branchOnly,

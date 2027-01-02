@@ -49,7 +49,7 @@ it('saves what is typed without a Save button, and shows the old value next to i
   type('6.1');
   expect(mocks.publish).not.toHaveBeenCalled();
   await waitFor(() => expect(mocks.publish).toHaveBeenCalledOnce(), { timeout: 2000 });
-  expect(operations()).toEqual([{ set: { path: 'files/bread.yaml/rye', value: 6.1 } }]);
+  expect(operations()).toEqual([{ set: '/files/bread.yaml/rye', to: 6.1, was: 5.8 }]);
   await waitFor(() => expect(screen.getByRole('status')).toBeEmptyDOMElement());
   expect(screen.getByRole('region', { name: 'In your draft' })).toHaveTextContent(/5\.8.*6\.1/);
 });
@@ -105,7 +105,7 @@ it('puts the committed value back', async () => {
   render(edit());
   fireEvent.click(screen.getByRole('button', { name: 'Put the committed value back' }));
   await waitFor(() => expect(mocks.publish).toHaveBeenCalledOnce(), { timeout: 2000 });
-  expect(operations()).toEqual([{ set: { path: 'files/bread.yaml/rye', value: 5.8 } }]);
+  expect(operations()).toEqual([{ set: '/files/bread.yaml/rye', to: 5.8, was: 7 }]);
 });
 
 it('shows a section as its fields, and names only the one that changed', async () => {
@@ -127,7 +127,7 @@ it('shows a section as its fields, and names only the one that changed', async (
   const audience = screen.getByLabelText('audience');
   fireEvent.change(audience, { target: { value: 'Graduates' } });
   fireEvent.blur(audience);
-  expect(operations()).toEqual([{ set: { path: 'summary/audience', value: 'Graduates' } }]);
+  expect(operations()).toEqual([{ set: '/summary/audience', to: 'Graduates', was: 'Students' }]);
   const change = await screen.findByRole('region', { name: 'In your draft' });
   expect(change).toHaveTextContent(/Students.*Graduates/);
   expect(change).not.toHaveTextContent('No practice');

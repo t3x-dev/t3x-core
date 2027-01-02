@@ -18,14 +18,12 @@ import {
   groupComposeActivity,
 } from '@/domain/composeActivity';
 import { composeCardsAtPath, savedChangeCards } from '@/domain/workspaces/composeDraftChanges';
-import {
-  composeObjectChangeCards,
-  composeValuesEqual,
-} from '@/domain/workspaces/composeObjectChanges';
+import { composeObjectChangeCards } from '@/domain/workspaces/composeObjectChanges';
 import {
   composeActionOperationItems,
   type OperationStackItem,
 } from '@/domain/workspaces/composeOperationStacks';
+import { sameDraftEdit } from '@/domain/workspaces/draftOperations';
 import { isSemanticEnvelope } from '@/domain/workspaces/draftStructure';
 import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
@@ -880,7 +878,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
         data.basis.refHead !== input.expected_ref_head ||
         data.basis.contentEpoch !== base.contentEpoch ||
         data.basis.baseDigest !== base.baseDigest ||
-        !composeValuesEqual(action.operations, input.operations)
+        !sameDraftEdit(data.selected?.before, action.operations, input.operations)
       )
         return;
       const result: WorkspaceAuthoringOutcome = {
@@ -974,7 +972,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
             outcome.action.beforeRevision === command.expected_revision &&
             // Where content is stored as trees, the server saves each edit at its stored path.
             (isSemanticEnvelope(view.current) ||
-              composeValuesEqual(outcome.action.operations, command.operations));
+              sameDraftEdit(view.current, outcome.action.operations, command.operations));
       if (
         !matches ||
         (outcome.receipt && outcome.receipt.actionId !== command.request_id) ||

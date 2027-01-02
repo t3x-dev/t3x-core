@@ -57,7 +57,7 @@ const found = (files: Record<string, string>) =>
   );
 const paths = () =>
   mocks.publish.mock.calls[0]![0].operations.map(
-    (entry: Record<string, { path: string }>) => Object.values(entry)[0]!.path
+    (step: { in: string; name: string }) => `${step.in}/${step.name}`
   );
 const shop = {
   'shop/README.md': '# Shop',
@@ -71,7 +71,7 @@ it('adds new files without another question and keeps the person on the page', a
   await waitFor(() => expect(closed).toHaveBeenCalled());
   expect(mocks.publish).toHaveBeenCalledOnce();
   expect(JSON.stringify(mocks.publish.mock.calls[0]![0].operations)).toContain('bread.yaml');
-  expect(paths().every((path: string) => path.startsWith('files/prices'))).toBe(true);
+  expect(paths().every((path: string) => path.startsWith('/files/prices'))).toBe(true);
 });
 
 it('asks first when a file would replace values', async () => {
@@ -110,9 +110,9 @@ it('writes a new file into the folder in its name', async () => {
   fireEvent.change(screen.getByLabelText('Content'), { target: { value: 'rye: 5.80' } });
   fireEvent.click(add);
   await waitFor(() => expect(closed).toHaveBeenCalled());
-  const operations = JSON.stringify(mocks.publish.mock.calls[0]![0].operations);
-  expect(operations).toContain('files/prices');
-  expect(operations).toContain('bread.yaml');
+  expect(mocks.publish.mock.calls[0]![0].operations).toEqual([
+    { add: { 'bread.yaml': { rye: 5.8 } }, in: '/files', name: 'prices' },
+  ]);
 });
 
 it('says when nothing that was dropped can be used', async () => {

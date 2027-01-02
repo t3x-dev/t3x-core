@@ -14,6 +14,7 @@ import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigat
 import { generatedActionReasons } from '@/domain/workspaces/authoringReview';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import { commitCardGroups } from '@/domain/workspaces/commitCards';
+import { draftOperationName } from '@/domain/workspaces/draftOperations';
 import { useActorLabel } from '@/hooks/accounts/useActorLabel';
 import type { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
 import type { ApiCommit } from '@/types/api';
@@ -24,18 +25,11 @@ export type CommitArchive = ReturnType<typeof useWorkspaceCommitChanges>;
 
 /** Manual edits can record the operation itself in the reason field. */
 function operationDescription(action: WorkspaceAuthoringAction) {
-  const op = action.operations[0];
-  if (action.operations.length !== 1 || !op || typeof op !== 'object' || Array.isArray(op)) return;
-  for (const [name, body] of Object.entries(op)) {
-    if (
-      body &&
-      typeof body === 'object' &&
-      !Array.isArray(body) &&
-      typeof body.path === 'string' &&
-      action.reason === name + ' ' + body.path
-    )
-      return name + ' ' + (authoringSemanticPath(body.path) ?? body.path);
-  }
+  const [word, ...rest] = (action.reason ?? '').split(' ');
+  const path = rest.join(' ');
+  if (action.operations.length !== 1 || !path) return;
+  if (draftOperationName(action.operations[0])?.path !== path) return;
+  return word + ' ' + (authoringSemanticPath(path) ?? path);
 }
 
 function ArchivedActions({ archive, projectId }: { archive: CommitArchive; projectId: string }) {

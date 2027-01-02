@@ -75,7 +75,8 @@ const commonProposalProperties = {
   },
   operations: {
     type: 'array',
-    description: 'YOps operations or exact-source replace_scalar operations, depending on kind.',
+    description:
+      'Steps, or exact-source replace_scalar operations, depending on kind. Each step is one of five steps: {"set":place,"to":value}, {"add":value,"in":place,"name"?,"before"?,"after"?}, {"remove":place}, {"rename":place,"to":name}, {"move":place,"in"?,"name"?,"before"?,"after"?}. A place is a JSON Pointer such as /trip/days/[id=3]/city.',
     items: { type: 'object' },
   },
   extraction_candidate_id: {

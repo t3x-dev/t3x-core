@@ -4,6 +4,7 @@ import {
   REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
   REPOSITORY_SEMANTIC_CONTENT_VERSION,
   repositorySemanticYSchemaTree,
+  yopsPlaceOfPath,
 } from '@t3x-dev/core';
 import {
   generatePromptContract,
@@ -15,6 +16,7 @@ import {
   validateTree,
   type YSchema,
 } from '@t3x-dev/yschema';
+import { readGeneratedEdit } from './proposal-operation-intent';
 import { schemaRootKeyFromBinding } from './yschema-registry';
 
 const LIMITS = [
@@ -205,6 +207,21 @@ export function semanticSchemaLayout(schema: YSchema, rootKey: string): Semantic
   };
 }
 
+/** The layout with places, the way that steps write them. */
+export function layoutInPlaces(layout: SemanticSchemaLayout): SemanticSchemaLayout {
+  return {
+    ...layout,
+    rootPath: yopsPlaceOfPath(layout.rootPath),
+    ...(layout.slotsPath ? { slotsPath: yopsPlaceOfPath(layout.slotsPath) } : {}),
+    nodes: layout.nodes.map((node) => ({
+      ...node,
+      path: yopsPlaceOfPath(node.path),
+      ...(node.itemPath ? { itemPath: yopsPlaceOfPath(node.itemPath) } : {}),
+      slotsPath: yopsPlaceOfPath(node.slotsPath),
+    })),
+  };
+}
+
 export interface SemanticLayoutIssue {
   code: string;
   path: string;
@@ -213,6 +230,15 @@ export interface SemanticLayoutIssue {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Where a generated operation writes, before it is known to work. */
+function writtenField(operation: unknown): { path: string; value?: unknown } | undefined {
+  if (!isRecord(operation)) return;
+  const edit = readGeneratedEdit(operation);
+  if (edit) return { path: edit.paths[0]!.replace(/^\//, ''), value: edit.value };
+  const older = Object.values(operation).find(isRecord);
+  return typeof older?.path === 'string' ? { path: older.path, value: older.value } : undefined;
 }
 
 /** Include the transport fields in the replayable first action without changing its empty Base. */
@@ -224,46 +250,33 @@ export function prepareGeneratedSemanticDraft(draft: ProposalGenerationDraftV1, 
     before.version === REPOSITORY_SEMANTIC_CONTENT_VERSION;
   if (!empty) return { draft, requireEnvelope: existing };
 
-  const operations = draft.changes.flatMap((change) => change.operations);
-  const writesSemanticContent = operations.some((operation) => {
-    if (!isRecord(operation)) return false;
-    const set = operation.set;
-    return (
-      (isRecord(set) &&
-        ((set.path === 'domain' && set.value === REPOSITORY_SEMANTIC_CONTENT_DOMAIN) ||
-          (set.path === 'content' && isRecord(set.value) && Array.isArray(set.value.trees)))) ||
-      Object.values(operation).some(
-        (payload) =>
-          isRecord(payload) &&
-          typeof payload.path === 'string' &&
-          (payload.path === 'content/trees' || payload.path.startsWith('content/trees/'))
-      )
-    );
-  });
+  const edits = draft.changes.flatMap((change) => change.operations.map(writtenField));
+  const writesSemanticContent = edits.some(
+    (edit) =>
+      (edit?.path === 'domain' && edit.value === REPOSITORY_SEMANTIC_CONTENT_DOMAIN) ||
+      (edit?.path === 'content' && isRecord(edit.value) && Array.isArray(edit.value.trees)) ||
+      edit?.path === 'content/trees' ||
+      edit?.path.startsWith('content/trees/')
+  );
   if (!writesSemanticContent) return { draft, requireEnvelope: false };
 
-  const sets = new Set(
-    operations.flatMap((operation) =>
-      isRecord(operation) && isRecord(operation.set) ? [operation.set.path] : []
-    )
-  );
+  const written = new Set(edits.map((edit) => edit?.path));
   const bootstrap = [
-    { set: { path: 'domain', value: REPOSITORY_SEMANTIC_CONTENT_DOMAIN } },
-    { set: { path: 'version', value: REPOSITORY_SEMANTIC_CONTENT_VERSION } },
-    { set: { path: 'content', value: { trees: [], relations: [] } } },
-  ].filter((operation) => !sets.has(operation.set.path));
+    { add: REPOSITORY_SEMANTIC_CONTENT_DOMAIN, in: '', name: 'domain' },
+    { add: REPOSITORY_SEMANTIC_CONTENT_VERSION, in: '', name: 'version' },
+    { add: { trees: [], relations: [] }, in: '', name: 'content' },
+  ].filter(({ name }) => !written.has(name));
   const changes = draft.changes.map((change, index) => {
     const normalized = change.operations.map((operation) => {
-      if (!isRecord(operation) || !isRecord(operation.set)) return operation;
-      const { path, value } = operation.set;
+      const edit = writtenField(operation);
       if (
-        path !== 'content' ||
-        !isRecord(value) ||
-        !Array.isArray(value.trees) ||
-        Object.hasOwn(value, 'relations')
+        edit?.path !== 'content' ||
+        !isRecord(edit.value) ||
+        !Array.isArray(edit.value.trees) ||
+        Object.hasOwn(edit.value, 'relations')
       )
         return operation;
-      return { set: { path, value: { ...value, relations: [] } } };
+      return { add: { ...edit.value, relations: [] }, in: '', name: 'content' } as typeof operation;
     });
     return {
       ...change,
