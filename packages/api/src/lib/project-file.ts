@@ -122,12 +122,19 @@ const draftMove = z.object({
   actionId: id,
   moves: z.array(z.object({ from: names, to: names })).min(1),
 });
-const requestNote = z.object({
-  workspaceId: id,
-  actionId: id,
-  digest: z.string().regex(/^sha256:[0-9a-f]{64}$/),
-  note: z.string().min(1),
-});
+const requestNote = z
+  .object({
+    workspaceId: id,
+    actionId: id,
+    digest: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+    note: z.string().min(1).nullable(),
+    removedBy: actorName.nullable().default(null),
+    removedAt: instant.nullable().default(null),
+  })
+  .refine(
+    ({ note, removedBy, removedAt }) =>
+      (note === null) === (removedAt !== null) && (removedAt === null) === (removedBy === null)
+  );
 
 const version = z.object({
   digest,
@@ -171,11 +178,14 @@ const proposal = z.object({
   requestKind: z.string().min(1),
   requestCanonicalJson: z.string(),
   requestDigest: digest,
+  reducedRequestDigest: digest.nullish(),
   actorKind,
   actorId: id,
   requestId: id,
   createdAt: instant,
-  preparation: z.object({ canonicalJson: z.string(), digest }).nullable(),
+  preparation: z
+    .object({ canonicalJson: z.string(), digest, reducedDigest: digest.nullish() })
+    .nullable(),
   statements: z.array(
     z.object({
       statementDigest: digest,
@@ -470,7 +480,7 @@ function holdsTogether({ graph, versions, decisions, proposals, presentations }:
         receipts.every(({ resultDigest }) => objects.has(resultDigest)) &&
         (!preparation ||
           digestTransitionPreparationCanonicalJson(preparation.canonicalJson) ===
-            preparation.digest)
+            (preparation.reducedDigest ?? preparation.digest))
     ) &&
     presentations.every(
       ({ commitDigest, presentationDigest, document }) =>

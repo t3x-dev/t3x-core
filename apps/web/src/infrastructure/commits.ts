@@ -8,7 +8,7 @@ import type {
   WorkspaceMove,
 } from '@t3x-dev/api-client';
 import type { SemanticContent, TransitionViewV1 } from '@t3x-dev/core';
-import { readCommitted } from './committedReads';
+import { forgetCommittedReads, readCommitted } from './committedReads';
 import { API_V1, ApiError, buildQueryString, fetchWithTimeout, handleResponse } from './core';
 
 export async function getCommitChanges(
@@ -25,6 +25,18 @@ export async function getCommitChanges(
   );
   if (signal?.aborted) throw new ApiError('ABORTED', 'Request was cancelled');
   return changes;
+}
+
+/** Remove the words behind a committed change for good. */
+export async function removeCommittedWords(
+  projectId: string,
+  hash: string,
+  actionId: string
+): Promise<void> {
+  const url = `${API_V1}/projects/${encodeURIComponent(projectId)}/commits/${encodeURIComponent(hash)}/actions/${encodeURIComponent(actionId)}/words-removal`;
+  await handleResponse(await fetchWithTimeout(url, { method: 'POST' }));
+  // The same words can stand behind other values of the commit.
+  forgetCommittedReads();
 }
 
 // ============================================================================

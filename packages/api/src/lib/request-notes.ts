@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { KeptWords } from '@t3x-dev/api-client';
+import type { WorkspaceAuthoringAction } from '@t3x-dev/api-client';
 import type { DraftActionLedger, DraftActionRecord } from '@t3x-dev/application';
 import {
   type RequestNote,
@@ -123,6 +123,8 @@ export async function keepDraftRequestNotes(
   });
 }
 
+export type CheckedWords = Pick<WorkspaceAuthoringAction, 'words' | 'wordsRemoval'>;
+
 /** What a person reads: the words, and where they are. Nothing else can make them look changed. */
 const readable = (sources: readonly RequestSource[]) =>
   JSON.stringify(
@@ -141,32 +143,42 @@ export async function checkRequestNotes(
   proposal: ProposalStatement,
   actions: DraftActionLedger['actions'],
   shown: ReadonlyMap<string, ChangeSource>
-): Promise<Map<string, KeptWords>> {
+): Promise<Map<string, CheckedWords>> {
   const references = requestNoteReferences(proposal);
   const saved = await findRequestNotes(
     db,
     projectId,
     references.map(({ digest }) => digest)
   );
-  const notes = new Map(saved.map(({ digest, note }) => [digest, note]));
-  const checked = new Map<string, KeptWords>();
+  const notes = new Map(saved.map((row) => [row.digest, row]));
+  const checked = new Map<string, CheckedWords>();
   for (const { edit, digest } of references) {
     const action = actions.find(({ sequence }) => sequence === edit);
     if (!action) continue;
-    const bytes = notes.get(digest);
-    const note = bytes === undefined ? undefined : readRequestNote(bytes, digest);
+    const row = notes.get(digest);
+    if (row?.removal) {
+      checked.set(action.actionId, { words: 'removed', wordsRemoval: row.removal });
+      continue;
+    }
+    const note = row?.note ? readRequestNote(row.note, digest) : undefined;
     const source = shown.get(action.actionId);
     const words = source ? reported(source, new Map()) : cited(action);
-    if (note === undefined) checked.set(action.actionId, 'missing');
-    else if (note === null) checked.set(action.actionId, 'changed');
+    if (note === undefined) checked.set(action.actionId, { words: 'missing' });
+    else if (note === null) checked.set(action.actionId, { words: 'changed' });
     // The note only points to a message, which the person who wrote it can open.
     else if (!note.sources.some(({ text }) => text)) continue;
-    else if (!words.length) checked.set(action.actionId, 'missing');
+    else if (!words.length) checked.set(action.actionId, { words: 'missing' });
     else
-      checked.set(action.actionId, readable(note.sources) === readable(words) ? 'same' : 'changed');
+      checked.set(action.actionId, {
+        words: readable(note.sources) === readable(words) ? 'same' : 'changed',
+      });
   }
   return checked;
 }
+
+/** Two notes with the same words from the same place. Each note has its own salt. */
+export const sameWords = (left: RequestNote, right: RequestNote) =>
+  JSON.stringify(left.sources) === JSON.stringify(right.sources);
 
 const MAX_REQUESTS = 20;
 const MAX_WORDS = 600;
@@ -182,11 +194,12 @@ export async function readRequests(db: AnyDB, projectId: string, proposal: Propo
     projectId,
     listed.map(({ digest }) => digest)
   );
-  const notes = new Map(saved.map(({ digest, note }) => [digest, note]));
+  const notes = new Map(saved.map((row) => [row.digest, row]));
   const asked = listed.map(({ digest }) => {
-    const bytes = notes.get(digest);
-    if (bytes === undefined) return { words: 'missing' as const };
-    const note = readRequestNote(bytes, digest);
+    const row = notes.get(digest);
+    if (row?.removal) return { words: 'removed' as const };
+    if (!row?.note) return { words: 'missing' as const };
+    const note = readRequestNote(row.note, digest);
     if (!note) return { words: 'changed' as const };
     return {
       words: 'same' as const,

@@ -51,13 +51,9 @@ export function publishDraftAction(
   );
 }
 
-/** Saves an action as it is. Only for actions that were saved before, whatever their form. */
-export function recordDraftAction(
-  ledger: DraftActionLedger,
-  input: PublishDraftActionInput
-): PublishDraftActionResult {
-  input = cloneDocument(input);
-  const requestDigest = canonicalJson({
+/** The exact facts of a request. The same request again gives the same text. */
+export function draftRequestDigest(input: PublishDraftActionInput): string {
+  return canonicalJson({
     actionId: input.actionId,
     actor: input.actor,
     channel: input.channel,
@@ -68,6 +64,15 @@ export function recordDraftAction(
     generation: input.generation ?? null,
     reason: input.reason ?? null,
   });
+}
+
+/** Saves an action as it is. Only for actions that were saved before, whatever their form. */
+export function recordDraftAction(
+  ledger: DraftActionLedger,
+  input: PublishDraftActionInput
+): PublishDraftActionResult {
+  input = cloneDocument(input);
+  const requestDigest = draftRequestDigest(input);
   const priorReceipt = ledger.receipts?.find((r) => r.actionId === input.actionId);
   const existing = actionById(ledger, input.actionId);
   const digest = operationsDigest(input.operations);

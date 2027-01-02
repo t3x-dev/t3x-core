@@ -14,10 +14,12 @@ import {
   findMaterialsByProject,
   findTurnsByConversation,
   findWorkspaceDraft,
+  getTransitionRefHead,
   insertBranch,
   insertConversation,
   insertProject,
   insertTurn,
+  resolveTransitionProposalGraph,
   saveMaterialFile,
   transactWorkspaceAuthoring,
   updatePullRequest,
@@ -27,6 +29,8 @@ import {
 import { normalizeYSchemaObject, sha256CompositionValue } from '@t3x-dev/yschema';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { readCommitChanges } from '../lib/commit-changes';
+import { removeCommittedWords } from '../lib/request-note-removal';
 import { extraSchemaEcosystemStarters } from '../lib/schema-ecosystem-extra-starters';
 import { parseSourceAttachment } from '../lib/source-attachments';
 import { explanationInstructions } from '../lib/workspace-assistant/tool-policy';
@@ -40,8 +44,10 @@ import {
   previewWorkspaceGeneration,
   publishWorkspaceGeneration,
 } from '../lib/workspace-generation-publication';
+import { decideWorkspaceTransition } from '../lib/workspace-transition';
 import { workspaceAssistantRoutes } from '../routes/workspace-assistant.openapi';
 import { pdfWithPages } from './fixtures/pdf';
+import { placesHolding } from './helpers/places-holding';
 import { setupTestDB } from './setup';
 
 const explains = ({ messages }: LLMPrompt) =>
@@ -184,7 +190,8 @@ describe('Workspace conversation', () => {
   });
   afterAll(async () => setup?.cleanup());
   async function fixture(
-    requireOwner: boolean | 'weekly' | 'sourced' | 'empty' | 'no-schema' = false
+    requireOwner: boolean | 'weekly' | 'sourced' | 'empty' | 'no-schema' = false,
+    inProject = projectId
   ) {
     const { db } = setup;
     const schema =
@@ -194,9 +201,9 @@ describe('Workspace conversation', () => {
           ? sourced
           : fixtureSchema(requireOwner === true);
     const workspaceId = randomUUID();
-    const scope = { projectId, workspaceId };
+    const scope = { projectId: inProject, workspaceId };
     await upsertWorkspaceDraft(db, {
-      project_id: projectId,
+      project_id: inProject,
       workspace_id: workspaceId,
       title: 'Synthetic',
       target_branch: 'main',
@@ -249,7 +256,10 @@ describe('Workspace conversation', () => {
           { set: { path: 'content', value: content } },
         ],
       });
-    const { conversationId } = await insertConversation(db, { projectId, title: 'Test' });
+    const { conversationId } = await insertConversation(db, {
+      projectId: inProject,
+      title: 'Test',
+    });
     const view = () => readWorkspaceAuthoring(db, scope);
     return async function ask(
       content: string,
@@ -260,7 +270,7 @@ describe('Workspace conversation', () => {
     ) {
       const before = await view();
       const { turnHash } = await insertTurn(db, {
-        projectId,
+        projectId: inProject,
         conversationId,
         role: 'user',
         content,
@@ -304,7 +314,7 @@ describe('Workspace conversation', () => {
       runtime.generate.mockReset();
       const response = await app.request(
         '/v1/projects/' +
-          projectId +
+          inProject +
           '/workspaces/' +
           workspaceId +
           '/source-chat/assistant/stream',
@@ -940,6 +950,77 @@ describe('Workspace conversation', () => {
     expect(runtime.generateStructured).not.toHaveBeenCalled();
     expect(unsafe.after.current).toEqual(clarification.before.current);
     expect(unsafe.after.pendingCandidates).toEqual([]);
+  });
+  it('removes the words of a chat edit from everything but the chat itself', async () => {
+    const own = await insertProject(setup.db, { name: 'Words' });
+    await insertBranch(setup.db, { projectId: own.projectId, name: 'main' });
+    const ask = await fixture('no-schema', own.projectId);
+    const secret = 'pelican forty-five';
+    const { scope, candidate } = await ask(
+      `Hello, please use ${secret} seconds for the timeout`,
+      [write([{ operations: [set(timeout, 45)], quotes: [secret], reason: 'Because asked.' }])],
+      [],
+      rich
+    );
+    const { db } = setup;
+    await publishWorkspaceGeneration({
+      ...scope,
+      db,
+      actor,
+      requestId: 'compose:words',
+      transitionId: candidate.transitionId,
+    });
+    const view = await readWorkspaceAuthoring(db, scope);
+    const prepared = await prepareWorkspaceAuthoringReview({
+      db,
+      ...scope,
+      requestId: randomUUID(),
+      actor,
+      expectedRevision: view.compositionRevision,
+      expectedWorkspaceRevision: view.workspaceRevision,
+      expectedRefHead: view.basis.refHead,
+    });
+    await decideWorkspaceTransition(db, {
+      ...scope,
+      transitionId: prepared.view.transitionId,
+      actor,
+      policyBinding: null,
+      outcome: 'accepted',
+      precondition: prepared.view.precondition,
+    });
+    const { head } = await getTransitionRefHead(db, {
+      projectId: scope.projectId,
+      refName: prepared.view.precondition.refName,
+    });
+    const read = async () => (await readCommitChanges(db, scope.projectId, head!))!;
+    const before = await read();
+    const { action } = before.actions.find(({ action }) => action.generation)!;
+    expect(action.words).toBe('same');
+    expect((await placesHolding(setup.sql, secret)).length).toBeGreaterThan(1);
+
+    expect(
+      await removeCommittedWords(
+        db,
+        { projectId: scope.projectId, commit: head!, actionId: action.actionId },
+        { actorId: actor.id, owner: false }
+      )
+    ).toBe('removed');
+
+    // The chat is the person's own, and they delete it there.
+    expect(await placesHolding(setup.sql, secret)).toEqual(['turns.content']);
+    const after = await read();
+    expect(after.actions.map(({ action }) => action.operations)).toEqual(
+      before.actions.map(({ action }) => action.operations)
+    );
+    expect(after.actions.find(({ action }) => action.generation)!.action).toMatchObject({
+      words: 'removed',
+      wordsRemoval: { actorId: actor.id },
+    });
+    expect((await readWorkspaceAuthoring(db, scope)).basis.refHead).toBe(head);
+    for (const transitionId of [candidate.transitionId, prepared.view.transitionId])
+      await expect(
+        resolveTransitionProposalGraph(db, scope.projectId, transitionId)
+      ).resolves.toBeTruthy();
   });
   it('keeps a whole request as evidence while the user answers questions about it', async () => {
     const ask = await fixture();

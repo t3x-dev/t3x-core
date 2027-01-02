@@ -82,6 +82,8 @@ export const transitionProposalMemberships = pgTable(
     requestKind: text('request_kind').notNull(),
     requestCanonicalJson: text('request_canonical_json').notNull(),
     requestDigest: text('request_digest').notNull(),
+    /** Of the bytes that are left, when a person removed words. */
+    reducedRequestDigest: text('reduced_request_digest'),
     actorKind: text('actor_kind').notNull(),
     actorId: text('actor_id').notNull(),
     requestId: text('request_id').notNull(),
@@ -128,7 +130,10 @@ export const transitionProposalPreparations = pgTable('transition_proposal_prepa
     .primaryKey()
     .references(() => transitionProposalMemberships.transitionId, { onDelete: 'cascade' }),
   canonicalJson: text('canonical_json').notNull(),
+  /** Of the first bytes, also after a person removed words from them. Others refer to it. */
   digest: text('digest').notNull(),
+  /** Of the bytes that are left, when a person removed words. */
+  reducedDigest: text('reduced_digest'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

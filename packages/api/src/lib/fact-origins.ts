@@ -310,7 +310,7 @@ export async function factNotes(
         key,
         {
           lines,
-          ...(source ? { quote: source.quote } : {}),
+          ...(source?.quote ? { quote: source.quote } : {}),
           ...linksTo(place, origin),
         },
       ];

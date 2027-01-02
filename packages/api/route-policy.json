@@ -385,6 +385,14 @@
     },
     {
       "source": "commits.openapi.ts",
+      "method": "POST",
+      "path": "/v1/projects/{projectId}/commits/{hash}/actions/{actionId}/words-removal",
+      "policy": "project",
+      "rationale": "A person who reads the project can remove words they wrote, also after they lost edit access. The route checks the writer or the owner.",
+      "action": "project:read"
+    },
+    {
+      "source": "commits.openapi.ts",
       "method": "GET",
       "path": "/v1/projects/{projectId}/commits/{hash}/moves",
       "policy": "project",

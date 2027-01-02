@@ -46,7 +46,7 @@ import {
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { arrangeAsWritten } from '../lib/field-order';
-import { assertProjectAccess } from '../lib/project-access';
+import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
 import { movesBetweenCommits } from '../lib/recorded-moves';
 import {
   commitRepositoryYOpsState,
@@ -56,6 +56,8 @@ import {
   RepositoryStateDomainUnsupportedError,
   TransitionReviewStaleError,
 } from '../lib/repository-state-transition';
+import { removeCommittedWords, type WordsRemover } from '../lib/request-note-removal';
+import { editChannel } from '../lib/request-principal';
 import {
   requireTransitionAuthority,
   resolveCompatibilityTransitionWriteAuthority,
@@ -220,14 +222,17 @@ const getCommitChangesRoute = createRoute({
 commitRoutes.openapi(getCommitChangesRoute, async (c) => {
   const { projectId, hash } = c.req.valid('param');
   const db = await getDB();
-  const access = await assertProjectAccess(c, db, projectId);
+  const access = await assertProjectReadWithEditPermission(c, db, projectId);
   if (access instanceof Response) return access;
+  let remover: WordsRemover | undefined;
   try {
-    requireTransitionAuthority({
+    const { actor } = requireTransitionAuthority({
       apiKey: transitionApiKey(c),
       projectId,
       scope: 'transition:inspect',
     });
+    if (editChannel(c) === 'manual')
+      remover = { actorId: actor.id, owner: access.canDelete === true };
   } catch {
     return c.json(
       {
@@ -239,7 +244,13 @@ commitRoutes.openapi(getCommitChangesRoute, async (c) => {
   }
   c.header('Cache-Control', 'private, no-store');
   try {
-    const data = await readCommitChanges(db, projectId, hash, c.req.valid('query').before_sequence);
+    const data = await readCommitChanges(
+      db,
+      projectId,
+      hash,
+      c.req.valid('query').before_sequence,
+      remover
+    );
     if (!data) return errorResponse(c, 'COMMIT_NOT_FOUND', 'Commit not found in this project');
     return c.json({ success: true as const, data }, 200);
   } catch {
@@ -254,6 +265,69 @@ commitRoutes.openapi(getCommitChangesRoute, async (c) => {
       409
     );
   }
+});
+
+const removeWordsRoute = createRoute({
+  method: 'post',
+  path: '/v1/projects/{projectId}/commits/{hash}/actions/{actionId}/words-removal',
+  tags: ['Commits'],
+  summary: 'Remove the words behind a committed change for good. The commit stays valid.',
+  request: {
+    params: z.object({
+      projectId: z.string().min(1),
+      hash: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+      actionId: z.string().min(1).max(500),
+    }),
+  },
+  responses: {
+    200: {
+      description: 'The words are removed',
+      content: {
+        'application/json': {
+          schema: z.object({
+            success: z.literal(true),
+            data: z.object({ words: z.literal('removed') }),
+          }),
+        },
+      },
+    },
+    403: {
+      description: 'Only the person who wrote the words or the owner can remove them',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: 'No words are saved for this change',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+commitRoutes.openapi(removeWordsRoute, async (c) => {
+  const { projectId, hash, actionId } = c.req.valid('param');
+  const db = await getDB();
+  const access = await assertProjectReadWithEditPermission(c, db, projectId);
+  if (access instanceof Response) return access as never;
+  // Removed words do not come back, so an app cannot do this for a person.
+  if (editChannel(c) !== 'manual')
+    return errorResponse(c, 'FORBIDDEN', 'Only a person can remove words, in T3X');
+  const { actor } = requireTransitionAuthority({
+    apiKey: transitionApiKey(c),
+    projectId,
+    scope: 'transition:inspect',
+  });
+  const result = await removeCommittedWords(
+    db,
+    { projectId, commit: hash, actionId },
+    { actorId: actor.id, owner: access.canDelete === true }
+  );
+  if (result === 'not_found')
+    return errorResponse(c, 'NOT_FOUND', 'No words are saved for this change');
+  if (result === 'forbidden')
+    return errorResponse(
+      c,
+      'FORBIDDEN',
+      'Only the person who wrote these words or the owner can remove them'
+    );
+  return c.json({ success: true as const, data: { words: result } }, 200);
 });
 
 const exportStateRoute = createRoute({

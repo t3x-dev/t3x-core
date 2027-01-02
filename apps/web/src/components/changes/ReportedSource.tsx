@@ -1,4 +1,3 @@
-import type { KeptWords } from '@t3x-dev/api-client';
 import type { ReactNode } from 'react';
 import {
   describeReportedSource,
@@ -6,7 +5,8 @@ import {
   needsVerification,
   type ReportedSourceDetails,
 } from '@/domain/workspaces/reportedSource';
-import { KeptWordsTag, SourceBox, SourceLink, SourceStatement } from './SourceBox';
+import { type KeptAction, KeptWords } from './KeptWords';
+import { SourceBox, SourceLink, SourceStatement } from './SourceBox';
 
 /** What an AI tool said led to an edit. */
 export function ReportedSource({
@@ -18,7 +18,7 @@ export function ReportedSource({
   panel,
   children,
 }: {
-  action: { channel: string; words?: KeptWords };
+  action: { channel: string } & KeptAction;
   projectId: string;
   source?: ReportedSourceDetails;
   /** The reason the AI gave for its edit. */
@@ -28,7 +28,11 @@ export function ReportedSource({
   children?: ReactNode;
 }) {
   if (lacksSource(action, source))
-    return action.words ? <KeptWordsTag words={action.words} /> : <p>No source given.</p>;
+    return action.words ? (
+      <KeptWords action={action} projectId={projectId} />
+    ) : (
+      <p>No source given.</p>
+    );
   if (!source) return null;
   const { kind, name, open, fact } = describeReportedSource(projectId, source);
   return (
@@ -39,7 +43,7 @@ export function ReportedSource({
       before={source.file?.before}
       after={source.file?.after}
       note={note}
-      words={action.words}
+      words={action.words && <KeptWords action={action} projectId={projectId} />}
       open={open}
       panel={panel}
     >

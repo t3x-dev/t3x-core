@@ -213,3 +213,16 @@
   color: var(--status-error);
   font-weight: 500;
 }
+
+.kept[data-words="removed"] {
+  color: inherit;
+  font-weight: 400;
+}
+
+.remove {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
+}

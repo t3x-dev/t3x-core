@@ -5,8 +5,32 @@ import { requestNotes } from '../schema';
 export interface SavedRequestNote {
   actionId: string;
   digest: string;
-  note: string;
+  /** The exact bytes, or null after a person removed them. */
+  note: string | null;
+  removal?: { actorId: string; removedAt: string };
 }
+
+const columns = {
+  actionId: requestNotes.actionId,
+  digest: requestNotes.digest,
+  note: requestNotes.note,
+  removedBy: requestNotes.removedBy,
+  removedAt: requestNotes.removedAt,
+};
+
+const saved = ({
+  removedBy,
+  removedAt,
+  ...row
+}: Omit<SavedRequestNote, 'removal'> & {
+  removedBy: string | null;
+  removedAt: Date | null;
+}): SavedRequestNote => ({
+  ...row,
+  ...(removedBy && removedAt
+    ? { removal: { actorId: removedBy, removedAt: removedAt.toISOString() } }
+    : {}),
+});
 
 interface WorkspaceKey {
   projectId: string;
@@ -17,19 +41,15 @@ interface WorkspaceKey {
 export async function keepRequestNotes(
   db: AnyDB,
   { projectId, workspaceId }: WorkspaceKey,
-  notes: readonly SavedRequestNote[]
+  notes: readonly { actionId: string; digest: string; note: string }[]
 ): Promise<SavedRequestNote[]> {
   if (!notes.length) return [];
   await db
     .insert(requestNotes)
     .values(notes.map((note) => ({ projectId, workspaceId, ...note })))
     .onConflictDoNothing();
-  return db
-    .select({
-      actionId: requestNotes.actionId,
-      digest: requestNotes.digest,
-      note: requestNotes.note,
-    })
+  const rows = await db
+    .select(columns)
     .from(requestNotes)
     .where(
       and(
@@ -41,6 +61,7 @@ export async function keepRequestNotes(
         )
       )
     );
+  return rows.map(saved);
 }
 
 /** The kept notes that a commit names. */
@@ -50,12 +71,9 @@ export async function findRequestNotes(
   digests: readonly string[]
 ): Promise<SavedRequestNote[]> {
   if (!digests.length) return [];
-  return db
-    .select({
-      actionId: requestNotes.actionId,
-      digest: requestNotes.digest,
-      note: requestNotes.note,
-    })
+  const rows = await db
+    .select(columns)
     .from(requestNotes)
     .where(and(eq(requestNotes.projectId, projectId), inArray(requestNotes.digest, [...digests])));
+  return rows.map(saved);
 }

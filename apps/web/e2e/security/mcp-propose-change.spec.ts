@@ -198,6 +198,19 @@ test('an app proposes in one call and only a person changes the branch', async (
     await page.getByText('One shared plan').first().click();
     await expect(page.getByText('Same words as in the commit').first()).toBeVisible();
 
+    // The person takes the words out. The commit stays, and says so to everyone.
+    await page.getByRole('button', { name: 'Remove words' }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove words' }).click();
+    await expect(page.getByText(/Words removed by/).first()).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await head()).toBe(approved);
+    const after = await invoke<{ asked: { words: string }[] }>(app, 't3x_read', {
+      action: 'commit',
+      repository,
+      ref: 'main',
+    });
+    expect(after.asked.map(({ words }) => words).sort()).toEqual(['removed', 'same']);
+
     // A person's unfinished edit is never swept into a Review without asking.
     const { workspace_id } = await invoke<{ workspace_id: string }>(human, 't3x_open_workspace', {
       project_id,

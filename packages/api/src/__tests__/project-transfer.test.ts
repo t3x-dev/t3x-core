@@ -335,6 +335,30 @@ describe('moving a project between two T3X installations', () => {
     expect(await findRequestNotes(db, data.project_id, [NOTE.digest])).toEqual([NOTE]);
   });
 
+  it('carries who removed the words and when, and never the words', async () => {
+    const { about, records } = await readProjectFile(file);
+    const [kept] = records.requestNotes;
+    const pack = (change: object) =>
+      writeProjectFile({
+        projectId,
+        coreSchemaVersion: 1,
+        about,
+        records: { ...records, requestNotes: [{ ...kept!, ...change }] },
+      });
+    const removal = { note: null, removedBy: 'editor', removedAt: '2027-01-02T00:00:00.000Z' };
+    const first = (await imported('ana', await pack(removal), 'Removed')).data.project_id;
+    const again = (await imported('ana', await exported('ana', first), 'Removed-again')).data;
+    for (const id of [first, again.project_id])
+      expect(await findRequestNotes(db, id, [NOTE.digest])).toEqual([
+        {
+          ...NOTE,
+          note: null,
+          removal: { actorId: 'imported:editor', removedAt: removal.removedAt },
+        },
+      ]);
+    await expect(pack({ note: null })).rejects.toThrow('could not be packed');
+  });
+
   it('holds only the conversations of the person who exports', async () => {
     const parts = Object.values(unzipSync(file)).map((bytes) => strFromU8(bytes));
     expect(parts.join('')).not.toContain(PRIVATE);

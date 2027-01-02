@@ -1,7 +1,4 @@
-import type { KeptWords } from '@t3x-dev/api-client';
 import {
-  Check,
-  CircleAlert,
   ExternalLink,
   FileText,
   Globe,
@@ -20,23 +17,6 @@ const icons: Record<SourceDescription['kind'], LucideIcon> = {
   chat: MessageSquare,
   comment: MessageCircle,
 };
-
-const kept: Record<KeptWords, string> = {
-  same: 'Same words as in the commit',
-  changed: 'Changed after the commit',
-  missing: 'Words missing',
-};
-
-/** Whether the words are still the ones that were saved with the commit. */
-export function KeptWordsTag({ words }: { words: KeptWords }) {
-  const Icon = words === 'same' ? Check : CircleAlert;
-  return (
-    <span className={styles.kept} data-words={words}>
-      <Icon size={14} aria-hidden="true" />
-      {kept[words]}
-    </span>
-  );
-}
 
 /** Opens the original beside T3X, so the change stays on screen. */
 export function SourceLink({ href, children }: { href: string; children: ReactNode }) {
@@ -80,7 +60,7 @@ export function SourceBox({
   after?: string;
   note?: string;
   /** Only for a committed change whose words T3X kept. */
-  words?: KeptWords;
+  words?: ReactNode;
   /** The words lead in large type, for the side panel of a value card. */
   panel?: boolean;
   children?: ReactNode;
@@ -102,7 +82,7 @@ export function SourceBox({
           <Icon size={16} aria-hidden="true" />
           {open ? <SourceLink href={open.href}>{name}</SourceLink> : <span>{name}</span>}
           {children}
-          {words && <KeptWordsTag words={words} />}
+          {words}
         </figcaption>
         {note && (
           <p className={styles.note} title="Not part of the source">
@@ -133,7 +113,7 @@ export function SourceBox({
       {(children || words) && (
         <div className={styles.foot}>
           {children}
-          {words && <KeptWordsTag words={words} />}
+          {words}
         </div>
       )}
     </figure>

@@ -27,8 +27,9 @@ import { lacksSource } from '@/domain/workspaces/reportedSource';
 import { useActorName, useAppNames } from '@/hooks/accounts/useActorLabel';
 import { useApproval } from '@/hooks/projects/useChangeOrigins';
 import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
+import { KeptWords, RemoveWords } from './KeptWords';
 import { ReportedSource } from './ReportedSource';
-import { KeptWordsTag, SourceBox } from './SourceBox';
+import { SourceBox } from './SourceBox';
 import styles from './ValueStory.module.css';
 
 export const channels: Partial<Record<string, string>> = {
@@ -157,6 +158,14 @@ export function StorySource({ projectId, story }: { projectId: string; story?: V
         />
       )}
       <ActionSources projectId={projectId} action={action} place={story?.path} expanded panel />
+      {story && action.wordsRemovable && (
+        <RemoveWords
+          projectId={projectId}
+          commit={story.commit.hash}
+          action={action}
+          onRemoved={story.changes.reload}
+        />
+      )}
     </>
   );
 }
@@ -218,7 +227,7 @@ export function StoryAuthor({ story }: { story: ValueStoryFacts }) {
         lacksSource(action, action.reportedSource) &&
         !action.generation &&
         (action.words ? (
-          <KeptWordsTag words={action.words} />
+          <KeptWords action={action} projectId={projectId ?? ''} />
         ) : (
           <p className={styles.quiet}>No source given.</p>
         ))}

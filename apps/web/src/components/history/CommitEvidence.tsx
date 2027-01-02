@@ -4,6 +4,7 @@ import type { WorkspaceAuthoringAction } from '@t3x-dev/api-client';
 import Link from 'next/link';
 import { useMemo } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
+import { RemoveWords } from '@/components/changes/KeptWords';
 import { ReportedSource } from '@/components/changes/ReportedSource';
 import { changeCrumbs } from '@/domain/changes/changePresentation';
 import { formatChangeValue } from '@/domain/diff/structuredStateDiff';
@@ -32,8 +33,16 @@ function operationDescription(action: WorkspaceAuthoringAction) {
   return word + ' ' + (authoringSemanticPath(path) ?? path);
 }
 
-function ArchivedActions({ archive, projectId }: { archive: CommitArchive; projectId: string }) {
-  const { data, loading, error, retry, loadMore } = archive;
+function ArchivedActions({
+  archive,
+  projectId,
+  commit,
+}: {
+  archive: CommitArchive;
+  projectId: string;
+  commit: string;
+}) {
+  const { data, loading, error, retry, reload, loadMore } = archive;
   const groups = useMemo(
     () => (data?.source === 'authoring' ? commitCardGroups(data) : []),
     [data]
@@ -91,6 +100,14 @@ function ArchivedActions({ archive, projectId }: { archive: CommitArchive; proje
                 source={action.reportedSource}
                 verifiedBy={confirmer && label(confirmer)}
               />
+              {action.reportedSource && (
+                <RemoveWords
+                  projectId={projectId}
+                  commit={commit}
+                  action={action}
+                  onRemoved={reload}
+                />
+              )}
               {reasons.map((reason) => (
                 <p key={reason}>Generated explanation · {reason}</p>
               ))}
@@ -255,7 +272,7 @@ export function CommitEvidence({
         ))}
       </dl>
       <h4>Archived actions</h4>
-      <ArchivedActions projectId={commit.project_id} archive={archive} />
+      <ArchivedActions projectId={commit.project_id} commit={commit.hash} archive={archive} />
       <details className={styles.commitId} data-change-id="identity">
         <summary>Commit details</summary>
         <dl>

@@ -330,6 +330,7 @@ export async function createTransitionProposalMembership(
       createdAt: new Date(existing.createdAt),
       actorKind: existing.actor.kind,
       actorId: existing.actor.id,
+      reducedRequestDigest: null,
     } as TransitionProposalMembershipRecord;
     const preparation = await getTransitionProposalPreparation(db, existing.transitionId);
     if (!proposalFactsEqual(row, input) || !preparationFactsEqual(preparation, input)) {
@@ -390,6 +391,7 @@ export async function createTransitionProposalMembership(
     createdAt: new Date(stored.createdAt),
     actorKind: stored.actor.kind,
     actorId: stored.actor.id,
+    reducedRequestDigest: null,
   } as TransitionProposalMembershipRecord;
   const preparation = await getTransitionProposalPreparation(db, stored.transitionId);
   if (!proposalFactsEqual(storedRow, input) || !preparationFactsEqual(preparation, input))
@@ -742,7 +744,7 @@ export async function resolveTransitionProposalGraph(
     membership.workspaceRevision < 1 ||
     !DIGEST_PATTERN.test(membership.requestDigest) ||
     digestTransitionRequestCanonicalJson(membership.requestCanonicalJson) !==
-      membership.requestDigest
+      (row.membership.reducedRequestDigest ?? membership.requestDigest)
   ) {
     throw new TransitionMembershipIntegrityError('Stored Proposal membership facts are invalid');
   }
@@ -750,7 +752,8 @@ export async function resolveTransitionProposalGraph(
   if (
     preparation !== null &&
     (!DIGEST_PATTERN.test(preparation.digest) ||
-      digestTransitionPreparationCanonicalJson(preparation.canonicalJson) !== preparation.digest)
+      digestTransitionPreparationCanonicalJson(preparation.canonicalJson) !==
+        (row.preparation!.reducedDigest ?? preparation.digest))
   ) {
     throw new TransitionMembershipIntegrityError('Stored Proposal preparation facts are invalid');
   }

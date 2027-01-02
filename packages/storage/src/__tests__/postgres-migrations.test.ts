@@ -11,6 +11,7 @@ import {
 } from '../adapters/postgres';
 import { insertDraftMoves, listDraftMoves } from '../queries/draft-moves';
 import { findRepositoryObjectAddress } from '../queries/repository-object-addresses';
+import { removeRequestNote } from '../queries/request-note-removal';
 import { findRequestNotes, keepRequestNotes } from '../queries/request-notes';
 import { createValidationRun } from '../queries/validation-runs';
 import { projects } from '../schema';
@@ -304,6 +305,38 @@ describe('PostgreSQL schema migrations', () => {
     ).toEqual([first]);
     expect(await findRequestNotes(setup.db, 'asked', ['sha256:first'])).toEqual([first]);
     expect(await findRequestNotes(setup.db, 'other', ['sha256:first'])).toEqual([]);
+  });
+
+  it('lets a person remove the words of a v121 database, with who and when', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      INSERT INTO projects(project_id, name, namespace_id, created_at)
+      VALUES ('asked', 'Asked', 'ns_t3x_dev', NOW());
+      ALTER TABLE request_notes DROP COLUMN removed_by, DROP COLUMN removed_at;
+      ALTER TABLE request_notes ALTER COLUMN note SET NOT NULL;
+      ALTER TABLE transition_proposal_preparations DROP COLUMN reduced_digest;
+      ALTER TABLE transition_proposal_memberships DROP COLUMN reduced_request_digest;
+      INSERT INTO request_notes(project_id, workspace_id, action_id, digest, note)
+      VALUES ('asked', 'ws', 'edit', 'sha256:first', 'first');
+      UPDATE _schema_version SET version = 121;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    const key = { projectId: 'asked', workspaceId: 'ws', actionId: 'edit' };
+    await expect(setup.sql`UPDATE request_notes SET note = NULL`).rejects.toThrow(
+      'request_notes_removal'
+    );
+    await removeRequestNote(setup.db, key, 'user:ann');
+    await migratePostgresStorage(config);
+    expect(await findRequestNotes(setup.db, 'asked', ['sha256:first'])).toEqual([
+      {
+        actionId: 'edit',
+        digest: 'sha256:first',
+        note: null,
+        removal: { actorId: 'user:ann', removedAt: expect.any(String) },
+      },
+    ]);
   });
 
   it('gives older conversations an owner only where one person is possible', async () => {

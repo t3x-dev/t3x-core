@@ -152,7 +152,8 @@ export const changeSources = pgTable(
 
 /**
  * What was asked for one edit: the exact bytes whose digest a commit names. Written when a Review is
- * prepared, so that preparing it again names the same digest.
+ * prepared, so that preparing it again names the same digest. A person can remove the bytes. The
+ * digest stays, and so does who removed them and when.
  */
 export const requestNotes = pgTable(
   'request_notes',
@@ -163,9 +164,15 @@ export const requestNotes = pgTable(
     workspaceId: text('workspace_id').notNull(),
     actionId: text('action_id').notNull(),
     digest: text('digest').notNull(),
-    note: text('note').notNull(),
+    note: text('note'),
+    removedBy: text('removed_by'),
+    removedAt: timestamp('removed_at', { withTimezone: true, precision: 3 }),
   },
   (table) => [
+    check(
+      'request_notes_removal',
+      sql`(${table.note} IS NULL) = (${table.removedAt} IS NOT NULL) AND (${table.removedAt} IS NULL) = (${table.removedBy} IS NULL)`
+    ),
     primaryKey({ columns: [table.projectId, table.workspaceId, table.actionId] }),
     index('idx_request_notes_digest').on(table.projectId, table.digest),
   ]
